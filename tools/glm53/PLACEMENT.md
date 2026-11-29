@@ -51,7 +51,11 @@ float32 scores tagged with the destination layer. The parser drops incomplete
 infers tokens from layer wrap and assumes predictor precision. Since patch 0081
 the hook is written from the split paths too (`fill_early`, `fill_early_cols`),
 so the variable works on the deployed servers; before it, only unsplit `fill()`
-wrote it. Do not disable split just to infer latency.
+wrote it. Collection and parsing are separate things: `place.py --format fill`
+accepts eight ids per record and complete 75-layer steps (K3), so it cannot read
+a Flash trace (42 routed layers, records of 8 x columns ids from
+`fill_early_cols`); use `trace_hist.py` for the per-expert histogram of such a
+file. Do not disable split just to infer latency.
 `REMOTE_TRACE` is a different request-timing diagnostic, not routing hotness.
 
 Outputs: `owners.csv` uniquely covers 75x256 experts, `spark.set` is the desired

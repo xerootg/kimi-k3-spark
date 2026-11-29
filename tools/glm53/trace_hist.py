@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Expert routing histogram from an LLAMA_EXPERT_STORE_TRACE file (int32 records: layer, n_ids, ids...).
+
+Written for the cold-expert study on GLM-5.3-Flash (2026-11-29): the file comes from the split fill paths too
+(patch 0081), so a record may carry several decode columns (n_ids = 8 * columns, up to 64) or a single-token
+fill (8 ids). Any layer set is accepted (Flash has 42 routed layers in a 46-layer model); nothing is inferred
+about tokens. Prints, per layer and overall, how many experts were never selected, the share of selections
+covered by the hottest N experts, and the store bytes those never-selected experts occupy.
+Usage: trace_hist.py TRACE [--n-expert 288] [--record-mb 8.4] [--top 8912] [--csv out.csv]
+"""
+import argparse, collections, struct, sys
+
+ap = argparse.ArgumentParser()
+ap.add_argument("trace"); ap.add_argument("--n-expert", type=int, default=288)
+ap.add_argument("--record-mb", type=float, default=8.4, help="store record size for the GB figures")
+ap.add_argument("--top", type=int, default=8912, help="cache slots: coverage of the hottest TOP experts overall")
+ap.add_argument("--csv", default="", help="write layer,expert,count rows")
+a = ap.parse_args()
+
+counts = collections.defaultdict(lambda: [0] * a.n_expert)
+records = selections = bad = 0
+with open(a.trace, "rb") as f:
+    while True:
+        hdr = f.read(8)
+        if len(hdr) < 8:
+            break
+        layer, n_ids = struct.unpack("<ii", hdr)
+        data = f.read(4 * n_ids)
+        if len(data) < 4 * n_ids or n_ids <= 0 or n_ids > 4096:
+            bad += 1
+            break
+        ids = struct.unpack("<%di" % n_ids, data)
+        row = counts[layer]
+        for e in ids:
+            if 0 <= e < a.n_expert:
+                row[e] += 1
+                selections += 1
+            else:
+                bad += 1
+        records += 1
+
+layers = sorted(counts)
+print(f"{a.trace}: {records} fill records, {selections} expert selections over {len(layers)} layers, {bad} bad ids/records")
+never_total = 0
+for l in layers:
+    row = counts[l]
+    never = sum(1 for c in row if c == 0)
+    never_total += never
+    srt = sorted(row, reverse=True)
+    tot = sum(row) or 1
+    cover = [sum(srt[:k]) / tot for k in (64, 128, 192, 256)]
+    print(f"  layer {l:3d}: never selected {never:3d}/{a.n_expert}, hottest 64/128/192/256 cover "
+          + "/".join(f"{100*c:5.1f}" for c in cover) + " % of selections")
+all_pairs = sorted(((c, l, e) for l in layers for e, c in enumerate(counts[l])), reverse=True)
+tot = sum(c for c, l, e in all_pairs) or 1
+cover_top = sum(c for c, l, e in all_pairs[:a.top]) / tot
+n_pairs = len(layers) * a.n_expert
+print(f"overall: {never_total} of {n_pairs} experts never selected ({100*never_total/n_pairs:.1f} %, {never_total*a.record_mb/1024:.1f} GB of store); "
+      f"the hottest {a.top} experts cover {100*cover_top:.2f} % of selections")
+if a.csv:
+    with open(a.csv, "w") as out:
+        out.write("layer,expert,count\n")
+        for l in layers:
+            for e, c in enumerate(counts[l]):
+                out.write(f"{l},{e},{c}\n")
