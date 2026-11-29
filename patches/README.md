@@ -1948,3 +1948,19 @@ Measured single stream on the Spark (production env, `kw-leg.sh`): `..._MULTI=1`
 17.86 / 17.91 / 17.88 tok/s against 17.58 / 17.66 / 17.66 without (+1.5 %); 16k decode 14.77 / 14.54 vs 14.61
 (level); gold `ce2fc95752` / `145c14aa8b` in every pass. Decode steps with several sequences keep the gather (the
 fusion needs n_seqs == 1).
+
+## 0081-trace-split-fills
+
+No variable of its own. `LLAMA_EXPERT_STORE_TRACE=<file>` (patch 0003: int32 `[layer, n_ids, ids...]` per real
+fill) was written from `fill_decode` only, which the split servers (`LLAMA_EXPERT_STORE_SPLIT=1`, production since
+October) never call; `tools/glm53/PLACEMENT.md` warned about it. The write moves into `trace_fill()`, called from
+`fill_decode`, `fill_early` and `fill_early_cols` (one record per decode step with all columns' ids), `fill_bank`
+(prefill bank: one record per layer per prompt ubatch) and `fill_prefill` (staged prefill: the used experts), so a
+production server traces its routing on every path. The record gains a kind field: `[layer, n_ids, kind, ids...]`,
+kind 0 one-token decode (8 real ids), 1 decode columns (8 x columns), 2 prompt ubatch through the prefill bank (the
+ubatch's selections, with multiplicity), 3 staged prefill (the set of used experts); readers use it instead of
+guessing from the length (`place.py --format fill` reads pre-0081 traces only). Short prompts (up to 32 tokens) go
+through the decode fill and are therefore kind 1 with n_ids = 8 x tokens: the decode frequencies include them. Purpose (Haley, 2026-11-29): find experts real traffic never routes to and size the
+hot/cold split; ~1.7 KB per generated token, flushed every 1024 records, opened with `wb` at the first fill. Reader:
+`tools/glm53/trace_hist.py` (any layer set, multi-column records); `place.py --format fill` cannot read a Flash
+trace (eight ids per record, 75-layer steps).
