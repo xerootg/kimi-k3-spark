@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Expert routing histogram from an LLAMA_EXPERT_STORE_TRACE file (int32 records: layer, n_ids, ids...).
 
-Written for the cold-expert study on GLM-5.3-Flash (2026-11-29): the file comes from the split fill paths too
-(patch 0081), so a record may carry several decode columns (n_ids = 8 * columns, up to 64) or a single-token
-fill (8 ids). Any layer set is accepted (Flash has 42 routed layers in a 46-layer model); nothing is inferred
+Written for the cold-expert study on GLM-5.3-Flash (2026-11-29): the file comes from every fill path (patch
+0081), so a record may be a single-token fill (8 ids), several decode columns (8 * columns, up to 64) or a prompt
+ubatch's selections for one layer (up to tokens * 8, 16384 for a 2048-token ubatch). Partial trailing records of
+a live file are counted as bad and stop the read. Any layer set is accepted (Flash has 42 routed layers in a 46-layer model); nothing is inferred
 about tokens. Prints, per layer and overall, how many experts were never selected, the share of selections
 covered by the hottest N experts, and the store bytes those never-selected experts occupy.
 Usage: trace_hist.py TRACE [--n-expert 288] [--record-mb 8.4] [--top 8912] [--csv out.csv]
@@ -22,12 +23,19 @@ records = selections = bad = 0
 with open(a.trace, "rb") as f:
     while True:
         hdr = f.read(8)
+        if len(hdr) == 0:
+            break
         if len(hdr) < 8:
+            bad += 1  # a header cut short: the writer flushes every 1024 records, so a live file ends like this
             break
         layer, n_ids = struct.unpack("<ii", hdr)
-        data = f.read(4 * n_ids)
-        if len(data) < 4 * n_ids or n_ids <= 0 or n_ids > 4096:
+        # a prompt ubatch of 2048 tokens x 8 experts is 16384 ids per layer; anything far above that is corruption
+        if n_ids <= 0 or n_ids > (1 << 20):
             bad += 1
+            break
+        data = f.read(4 * n_ids)
+        if len(data) < 4 * n_ids:
+            bad += 1  # a record cut short (live file)
             break
         ids = struct.unpack("<%di" % n_ids, data)
         row = counts[layer]

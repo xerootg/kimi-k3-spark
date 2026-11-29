@@ -1,14 +1,23 @@
 diff --git a/src/llama-moe-cache.cpp b/src/llama-moe-cache.cpp
-index ffd6316..5855a35 100644
+index ffd6316..a0fec5f 100644
 --- a/src/llama-moe-cache.cpp
 +++ b/src/llama-moe-cache.cpp
-@@ -4709,6 +4709,26 @@ struct llama_moe_cache::impl {
+@@ -4665,6 +4665,7 @@ struct llama_moe_cache::impl {
+     void fill_bank(int32_t il, const int32_t * selected, size_t n) {
+         const auto t0 = std::chrono::steady_clock::now();
+         lock_memory_once();
++        trace_fill(il, selected, n); // prompt batches select experts too (one record per layer per ubatch)
+         la_finish();
+         prediction_discard();
+         layer & l = layers[il];
+@@ -4709,6 +4710,27 @@ struct llama_moe_cache::impl {
          }
      }
  
 +    // LLAMA_EXPERT_STORE_TRACE=<file>: append every real fill as int32 [layer, n_ids, ids...] (cache policy studies).
-+    // kimi-k3-spark patch 0081: written from every decode fill path, the split ones included (fill_early,
-+    // fill_early_cols); it used to sit in fill_decode only, which the split production servers never call.
++    // kimi-k3-spark patch 0081: written from every fill path: the split decode ones (fill_early, fill_early_cols)
++    // and the prompt-batch bank fill (fill_bank, a record of the whole ubatch's selections per layer); it used to
++    // sit in fill_decode only, which the split production servers never call.
 +    void trace_fill(int32_t il, const int32_t * ids_data, size_t n_ids) {
 +        static FILE * trace = [] {
 +            const char * p = getenv("LLAMA_EXPERT_STORE_TRACE");
@@ -29,7 +38,7 @@ index ffd6316..5855a35 100644
      void fill_decode(int32_t il, const int32_t * ids_data, size_t n_ids) {
          lock_memory_once();
          la_finish();
-@@ -4730,20 +4750,7 @@ struct llama_moe_cache::impl {
+@@ -4730,20 +4752,7 @@ struct llama_moe_cache::impl {
                  n_dec_gaps++;
              }
          }
@@ -51,7 +60,7 @@ index ffd6316..5855a35 100644
          size_t n_hit = 0;
          // a batch of more than 32 tokens is prefill: its fills must not evict the generation's working set
          const bool promote = prefill_promote || n_expert_used <= 0 || n_ids <= (size_t) 32*n_expert_used;
-@@ -4973,6 +4980,7 @@ struct llama_moe_cache::impl {
+@@ -4973,6 +4982,7 @@ struct llama_moe_cache::impl {
      void fill_early_cols(int32_t il, const int32_t * ids_data, size_t n_ids) {
          lock_memory_once();
          GGML_ASSERT(split_cols && n_ids > 8 && n_ids <= 8*8 && n_ids % 8 == 0);
@@ -59,7 +68,7 @@ index ffd6316..5855a35 100644
          layer & l = layers[il];
          group & g = groups[l.ig];
          if (split_il >= 0) {
-@@ -5058,6 +5066,7 @@ struct llama_moe_cache::impl {
+@@ -5058,6 +5068,7 @@ struct llama_moe_cache::impl {
          layer & l = layers[il];
          group & g = groups[l.ig];
          GGML_ASSERT(split && n_ids == (size_t) n_expert_used);
