@@ -3,7 +3,7 @@
 
 Kinds: 0 decode fill of one token, 1 decode fill of several columns, 2 prompt ubatch through the prefill bank (selections
 with multiplicity), 3 staged prefill (the set of used experts). Frequencies and coverage come from kinds 0 and 1 only;
-the never-selected set from every kind. Traces written before patch 0081 (no kind field) are not readable here.
+the never-selected set from every kind. Prompts of up to 32 tokens pass through the decode fill and appear as kind 1. Traces written before patch 0081 (no kind field) are not readable here.
 
 Written for the cold-expert study on GLM-5.3-Flash (2026-11-29): the file comes from every fill path (patch
 0081), so a record may be a single-token fill (8 ids), several decode columns (8 * columns, up to 64) or a prompt

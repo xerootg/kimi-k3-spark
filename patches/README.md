@@ -1959,7 +1959,8 @@ October) never call; `tools/glm53/PLACEMENT.md` warned about it. The write moves
 production server traces its routing on every path. The record gains a kind field: `[layer, n_ids, kind, ids...]`,
 kind 0 one-token decode (8 real ids), 1 decode columns (8 x columns), 2 prompt ubatch through the prefill bank (the
 ubatch's selections, with multiplicity), 3 staged prefill (the set of used experts); readers use it instead of
-guessing from the length (`place.py --format fill` reads pre-0081 traces only). Purpose (Haley, 2026-11-29): find experts real traffic never routes to and size the
+guessing from the length (`place.py --format fill` reads pre-0081 traces only). Short prompts (up to 32 tokens) go
+through the decode fill and are therefore kind 1 with n_ids = 8 x tokens: the decode frequencies include them. Purpose (Haley, 2026-11-29): find experts real traffic never routes to and size the
 hot/cold split; ~1.7 KB per generated token, flushed every 1024 records, opened with `wb` at the first fill. Reader:
 `tools/glm53/trace_hist.py` (any layer set, multi-column records); `place.py --format fill` cannot read a Flash
 trace (eight ids per record, 75-layer steps).
