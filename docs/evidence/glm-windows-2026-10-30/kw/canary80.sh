@@ -1,7 +1,7 @@
 #!/bin/bash
 # Container canary for patch 0080 (kimi-k3-spark PR #8): the CI image with the production env, args and mounts of
 # argo-things glm53-spark (parallel 5, ctx 1024000), port 18100, memory watchdog. glm53-spark must be at 0 replicas.
-# Usage: canary79.sh IMAGE_TAG
+# Usage: canary80.sh IMAGE_TAG
 set -u
 IMG=ghcr.io/xerootg/llamacpp-spark:$1
 OUT=/srv/glm-5.3-flash/legs-canary80; mkdir -p $OUT
