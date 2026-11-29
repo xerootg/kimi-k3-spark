@@ -1948,3 +1948,12 @@ Measured single stream on the Spark (production env, `kw-leg.sh`): `..._MULTI=1`
 17.86 / 17.91 / 17.88 tok/s against 17.58 / 17.66 / 17.66 without (+1.5 %); 16k decode 14.77 / 14.54 vs 14.61
 (level); gold `ce2fc95752` / `145c14aa8b` in every pass. Decode steps with several sequences keep the gather (the
 fusion needs n_seqs == 1).
+
+## 0081-trace-split-fills
+
+No variable of its own. `LLAMA_EXPERT_STORE_TRACE=<file>` (patch 0003: int32 `[layer, n_ids, ids...]` per real
+fill) was written from `fill_decode` only, which the split servers (`LLAMA_EXPERT_STORE_SPLIT=1`, production since
+October) never call; `tools/glm53/PLACEMENT.md` warned about it. The write moves into `trace_fill()`, called from
+`fill_decode`, `fill_early` and `fill_early_cols` (one record per decode step with all columns' ids), so a production
+server traces its routing. Purpose (Haley, 2026-11-29): find experts real traffic never routes to and size the
+hot/cold split; ~1.7 KB per generated token, flushed every 1024 records, opened with `wb` at the first fill.

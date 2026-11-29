@@ -1,0 +1,69 @@
+diff --git a/src/llama-moe-cache.cpp b/src/llama-moe-cache.cpp
+index ffd6316..5855a35 100644
+--- a/src/llama-moe-cache.cpp
++++ b/src/llama-moe-cache.cpp
+@@ -4709,6 +4709,26 @@ struct llama_moe_cache::impl {
+         }
+     }
+ 
++    // LLAMA_EXPERT_STORE_TRACE=<file>: append every real fill as int32 [layer, n_ids, ids...] (cache policy studies).
++    // kimi-k3-spark patch 0081: written from every decode fill path, the split ones included (fill_early,
++    // fill_early_cols); it used to sit in fill_decode only, which the split production servers never call.
++    void trace_fill(int32_t il, const int32_t * ids_data, size_t n_ids) {
++        static FILE * trace = [] {
++            const char * p = getenv("LLAMA_EXPERT_STORE_TRACE");
++            return p != nullptr ? fopen(p, "wb") : nullptr;
++        }();
++        if (trace == nullptr) {
++            return;
++        }
++        const int32_t hdr[2] = { il, (int32_t) n_ids };
++        fwrite(hdr, sizeof(hdr), 1, trace);
++        fwrite(ids_data, sizeof(int32_t), n_ids, trace);
++        static uint32_t n_traced = 0;
++        if (++n_traced % 1024 == 0) {
++            fflush(trace);
++        }
++    }
++
+     void fill_decode(int32_t il, const int32_t * ids_data, size_t n_ids) {
+         lock_memory_once();
+         la_finish();
+@@ -4730,20 +4750,7 @@ struct llama_moe_cache::impl {
+                 n_dec_gaps++;
+             }
+         }
+-        // LLAMA_EXPERT_STORE_TRACE=<file>: append every fill as int32 [layer, n_ids, ids...] (cache policy studies)
+-        static FILE * trace = [] {
+-            const char * p = getenv("LLAMA_EXPERT_STORE_TRACE");
+-            return p != nullptr ? fopen(p, "wb") : nullptr;
+-        }();
+-        if (trace != nullptr) {
+-            const int32_t hdr[2] = { il, (int32_t) n_ids };
+-            fwrite(hdr, sizeof(hdr), 1, trace);
+-            fwrite(ids_data, sizeof(int32_t), n_ids, trace);
+-            static uint32_t n_traced = 0;
+-            if (++n_traced % 1024 == 0) {
+-                fflush(trace);
+-            }
+-        }
++        trace_fill(il, ids_data, n_ids);
+         size_t n_hit = 0;
+         // a batch of more than 32 tokens is prefill: its fills must not evict the generation's working set
+         const bool promote = prefill_promote || n_expert_used <= 0 || n_ids <= (size_t) 32*n_expert_used;
+@@ -4973,6 +4980,7 @@ struct llama_moe_cache::impl {
+     void fill_early_cols(int32_t il, const int32_t * ids_data, size_t n_ids) {
+         lock_memory_once();
+         GGML_ASSERT(split_cols && n_ids > 8 && n_ids <= 8*8 && n_ids % 8 == 0);
++        trace_fill(il, ids_data, n_ids);
+         layer & l = layers[il];
+         group & g = groups[l.ig];
+         if (split_il >= 0) {
+@@ -5058,6 +5066,7 @@ struct llama_moe_cache::impl {
+         layer & l = layers[il];
+         group & g = groups[l.ig];
+         GGML_ASSERT(split && n_ids == (size_t) n_expert_used);
++        trace_fill(il, ids_data, n_ids);
+         prediction_measure(il, ids_data, n_ids);
+         const auto t0 = std::chrono::steady_clock::now();
+         if (split_il >= 0) {
