@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Expert routing histogram from an LLAMA_EXPERT_STORE_TRACE file (int32 records: layer, n_ids, ids...).
+"""Expert routing histogram from an LLAMA_EXPERT_STORE_TRACE file (patch 0081 records: int32 layer, n_ids, kind, ids...).
+
+Kinds: 0 decode fill of one token, 1 decode fill of several columns, 2 prompt ubatch through the prefill bank (selections
+with multiplicity), 3 staged prefill (the set of used experts). Frequencies and coverage come from kinds 0 and 1 only;
+the never-selected set from every kind. Traces written before patch 0081 (no kind field) are not readable here.
 
 Written for the cold-expert study on GLM-5.3-Flash (2026-11-29): the file comes from every fill path (patch
 0081), so a record may be a single-token fill (8 ids), several decode columns (8 * columns, up to 64) or a prompt
@@ -18,21 +22,24 @@ ap.add_argument("--top", type=int, default=8912, help="cache slots: coverage of 
 ap.add_argument("--csv", default="", help="write layer,expert,count rows")
 a = ap.parse_args()
 
-# two tallies: `seen` counts every record (decode steps, prompt ubatches, staged-prefill sets) for the never-selected
-# question; `counts` (frequencies, coverage) uses decode records only (n_ids <= 64: one token or up to 8 columns),
-# because a prompt record lists a ubatch's selections with multiplicity and a staged-prefill record is a set
+# two tallies: `seen` counts every record for the never-selected question; `counts` (frequencies, coverage) uses the
+# decode kinds only, because a prompt record lists a ubatch's selections with multiplicity and a staged record is a set
 counts = collections.defaultdict(lambda: [0] * a.n_expert)
 seen = collections.defaultdict(lambda: [0] * a.n_expert)
 records = selections = bad = prompt_records = 0
+by_kind = collections.Counter()
 with open(a.trace, "rb") as f:
     while True:
-        hdr = f.read(8)
+        hdr = f.read(12)
         if len(hdr) == 0:
             break
-        if len(hdr) < 8:
+        if len(hdr) < 12:
             bad += 1  # a header cut short: the writer flushes every 1024 records, so a live file ends like this
             break
-        layer, n_ids = struct.unpack("<ii", hdr)
+        layer, n_ids, kind = struct.unpack("<iii", hdr)
+        if kind not in (0, 1, 2, 3):
+            bad += 1  # not a patch-0081 record (an older trace, or corruption)
+            break
         # a prompt ubatch of 2048 tokens x 8 experts is 16384 ids per layer; anything far above that is corruption
         if n_ids <= 0 or n_ids > (1 << 20):
             bad += 1
@@ -42,7 +49,8 @@ with open(a.trace, "rb") as f:
             bad += 1  # a record cut short (live file)
             break
         ids = struct.unpack("<%di" % n_ids, data)
-        decode = n_ids <= 64
+        decode = kind in (0, 1)
+        by_kind[kind] += 1
         row = counts[layer] if decode else None
         srow = seen[layer]
         if not decode:
@@ -58,7 +66,7 @@ with open(a.trace, "rb") as f:
         records += 1
 
 layers = sorted(seen)
-print(f"{a.trace}: {records} fill records ({prompt_records} prompt/staged), {selections} decode expert selections over {len(layers)} layers, {bad} bad ids/records")
+print(f"{a.trace}: {records} fill records (kinds {dict(sorted(by_kind.items()))}), {selections} decode expert selections over {len(layers)} layers, {bad} bad ids/records")
 if not layers:
     print("no complete records: nothing to report")
     sys.exit(2)
