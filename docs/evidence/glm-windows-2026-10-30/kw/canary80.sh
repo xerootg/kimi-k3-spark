@@ -34,6 +34,23 @@ if [ $ready = 1 ]; then
   sudo -n docker logs glm-canary 2>&1 | grep -a -c "CUDA0" | sed "s/^/CUDA0 lines: /" >> $OUT/result.txt
   python3 /srv/glm-5.3-flash/bench.py conc --url http://127.0.0.1:18100 --tag C80 --n 1 --rounds 3 --n-predict 256 >> $OUT/result.txt 2>&1 || rc=1
   python3 /srv/glm-5.3-flash/bench.py depth --url http://127.0.0.1:18100 --tag C80-d16k --lens 16384 --n-predict 128 >> $OUT/result.txt 2>&1 || rc=1
+  # the byte-identity gate: every measured answer must carry the gold md5 of its fixture (missing or different = fail)
+  python3 - $OUT/result.txt <<"PY" >> $OUT/result.txt 2>&1 || rc=1
+import json, sys
+GOLD = { "C80": "ce2fc95752", "C80-d16k": "145c14aa8b" }
+seen = { k: 0 for k in GOLD }
+bad = []
+for line in open(sys.argv[1]):
+    if not line.startswith("{"): continue
+    d = json.loads(line)
+    tag = d.get("tag"); md5s = d["md5"] if isinstance(d.get("md5"), list) else [d.get("md5")]
+    if tag not in GOLD or d.get("round") == "warm": continue
+    seen[tag] += 1
+    bad += [f"{tag}: {m} != {GOLD[tag]}" for m in md5s if m != GOLD[tag]]
+missing = [k for k, n in seen.items() if n == 0]
+print("md5 gate:", "PASS" if not bad and not missing else "FAIL " + "; ".join(bad + [f"{k}: no result" for k in missing]))
+sys.exit(1 if bad or missing else 0)
+PY
 else
   echo "NOT HEALTHY after 480 s" > $OUT/result.txt; rc=1
 fi
