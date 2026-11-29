@@ -18,8 +18,12 @@ ap.add_argument("--top", type=int, default=8912, help="cache slots: coverage of 
 ap.add_argument("--csv", default="", help="write layer,expert,count rows")
 a = ap.parse_args()
 
+# two tallies: `seen` counts every record (decode steps, prompt ubatches, staged-prefill sets) for the never-selected
+# question; `counts` (frequencies, coverage) uses decode records only (n_ids <= 64: one token or up to 8 columns),
+# because a prompt record lists a ubatch's selections with multiplicity and a staged-prefill record is a set
 counts = collections.defaultdict(lambda: [0] * a.n_expert)
-records = selections = bad = 0
+seen = collections.defaultdict(lambda: [0] * a.n_expert)
+records = selections = bad = prompt_records = 0
 with open(a.trace, "rb") as f:
     while True:
         hdr = f.read(8)
@@ -38,24 +42,30 @@ with open(a.trace, "rb") as f:
             bad += 1  # a record cut short (live file)
             break
         ids = struct.unpack("<%di" % n_ids, data)
-        row = counts[layer]
+        decode = n_ids <= 64
+        row = counts[layer] if decode else None
+        srow = seen[layer]
+        if not decode:
+            prompt_records += 1
         for e in ids:
             if 0 <= e < a.n_expert:
-                row[e] += 1
-                selections += 1
+                srow[e] += 1
+                if decode:
+                    row[e] += 1
+                    selections += 1
             else:
                 bad += 1
         records += 1
 
-layers = sorted(counts)
-print(f"{a.trace}: {records} fill records, {selections} expert selections over {len(layers)} layers, {bad} bad ids/records")
+layers = sorted(seen)
+print(f"{a.trace}: {records} fill records ({prompt_records} prompt/staged), {selections} decode expert selections over {len(layers)} layers, {bad} bad ids/records")
 if not layers:
     print("no complete records: nothing to report")
     sys.exit(2)
 never_total = 0
 for l in layers:
     row = counts[l]
-    never = sum(1 for c in row if c == 0)
+    never = sum(1 for c in seen[l] if c == 0)  # never selected by any path, prompts included
     never_total += never
     srt = sorted(row, reverse=True)
     tot = sum(row) or 1
@@ -66,11 +76,11 @@ all_pairs = sorted(((c, l, e) for l in layers for e, c in enumerate(counts[l])),
 tot = sum(c for c, l, e in all_pairs) or 1
 cover_top = sum(c for c, l, e in all_pairs[:a.top]) / tot
 n_pairs = len(layers) * a.n_expert
-print(f"overall: {never_total} of {n_pairs} experts never selected ({100*never_total/n_pairs:.1f} %, {never_total*a.record_mb/1024:.1f} GB of store); "
-      f"the hottest {a.top} experts cover {100*cover_top:.2f} % of selections")
+print(f"overall: {never_total} of {n_pairs} experts never selected by any path ({100*never_total/n_pairs:.1f} %, {never_total*a.record_mb/1024:.1f} GB of store); "
+      f"the hottest {a.top} experts cover {100*cover_top:.2f} % of decode selections")
 if a.csv:
     with open(a.csv, "w") as out:
-        out.write("layer,expert,count\n")
+        out.write("layer,expert,decode_count,any_count\n")
         for l in layers:
             for e, c in enumerate(counts[l]):
-                out.write(f"{l},{e},{c}\n")
+                out.write(f"{l},{e},{c},{seen[l][e]}\n")
