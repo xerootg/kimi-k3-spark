@@ -26,6 +26,8 @@ sudo -n docker run -d --name glm-canary --gpus all --cap-add IPC_LOCK --ulimit m
 ( low=999999; while sudo -n docker inspect -f "{{.State.Running}}" glm-canary 2>/dev/null | grep -q true; do
     a=$(awk "/MemAvailable/{print int(\$2/1024)}" /proc/meminfo); [ $a -lt $low ] && low=$a && echo $low > $OUT/lowmem.txt
     if [ $a -lt 3072 ]; then echo "WATCHDOG KILL at $a MiB" >> $OUT/lowmem.txt; sudo -n docker kill glm-canary; fi; sleep 1; done ) &
+# the health probe must answer from this container, not from a server that already held the port
+if ! sudo -n docker inspect -f "{{.State.Running}}" glm-canary 2>/dev/null | grep -q true; then echo "CONTAINER DID NOT START"; cat $OUT/run.txt; exit 1; fi
 ready=0
 for i in $(seq 1 240); do curl -sf -m 2 http://127.0.0.1:18100/health > /dev/null && { ready=1; break; }; sleep 2; done
 rc=0
