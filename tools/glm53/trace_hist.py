@@ -49,6 +49,9 @@ with open(a.trace, "rb") as f:
 
 layers = sorted(counts)
 print(f"{a.trace}: {records} fill records, {selections} expert selections over {len(layers)} layers, {bad} bad ids/records")
+if not layers:
+    print("no complete records: nothing to report")
+    sys.exit(2)
 never_total = 0
 for l in layers:
     row = counts[l]

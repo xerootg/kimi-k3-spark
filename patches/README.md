@@ -1954,8 +1954,9 @@ fusion needs n_seqs == 1).
 No variable of its own. `LLAMA_EXPERT_STORE_TRACE=<file>` (patch 0003: int32 `[layer, n_ids, ids...]` per real
 fill) was written from `fill_decode` only, which the split servers (`LLAMA_EXPERT_STORE_SPLIT=1`, production since
 October) never call; `tools/glm53/PLACEMENT.md` warned about it. The write moves into `trace_fill()`, called from
-`fill_decode`, `fill_early` and `fill_early_cols` (one record per decode step with all columns' ids), so a production
-server traces its routing. Purpose (Haley, 2026-11-29): find experts real traffic never routes to and size the
+`fill_decode`, `fill_early` and `fill_early_cols` (one record per decode step with all columns' ids), `fill_bank`
+(prefill bank: one record per layer per prompt ubatch) and `fill_prefill` (staged prefill: the used experts), so a
+production server traces its routing on every path. Purpose (Haley, 2026-11-29): find experts real traffic never routes to and size the
 hot/cold split; ~1.7 KB per generated token, flushed every 1024 records, opened with `wb` at the first fill. Reader:
 `tools/glm53/trace_hist.py` (any layer set, multi-column records); `place.py --format fill` cannot read a Flash
 trace (eight ids per record, 75-layer steps).

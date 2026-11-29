@@ -1,5 +1,5 @@
 diff --git a/src/llama-moe-cache.cpp b/src/llama-moe-cache.cpp
-index ffd6316..a0fec5f 100644
+index ffd6316..0c723d6 100644
 --- a/src/llama-moe-cache.cpp
 +++ b/src/llama-moe-cache.cpp
 @@ -4665,6 +4665,7 @@ struct llama_moe_cache::impl {
@@ -76,3 +76,16 @@ index ffd6316..a0fec5f 100644
          prediction_measure(il, ids_data, n_ids);
          const auto t0 = std::chrono::steady_clock::now();
          if (split_il >= 0) {
+@@ -6375,6 +6386,12 @@ struct llama_moe_cache::impl {
+         const binding & b = it->second;
+         group & g = groups[layers[b.il].ig];
+         const expert_store_entry * e = store.find(b.il);
++        {
++            // patch 0081: the staged prefill (prefill bank off) selects experts too: one record of the used ids
++            std::vector<int32_t> sel;
++            for (size_t x = 0; x < used.size(); ++x) { if (used[x]) { sel.push_back((int32_t) x); } }
++            trace_fill(b.il, sel.data(), sel.size());
++        }
+         GGML_ASSERT(e != nullptr);
+         const size_t  rec      = g.record_size;
+         const int64_t n_expert = (int64_t) store.n_expert;
