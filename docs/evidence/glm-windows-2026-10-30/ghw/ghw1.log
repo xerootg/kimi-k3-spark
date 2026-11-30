@@ -1,0 +1,76 @@
+=== LEG A mode=bench extra=[] 08:46:10
+READY A after 42s
+0.23.066.234 W impl: expert store: LLAMA_EXPERT_STORE_SPLIT=1 needs the slot maps on the GPU and no HBM tier, off
+0.42.919.386 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.9 s (9.3 GB/s)
+0.42.919.706 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not wri
+{"kind": "conc", "tag": "A", "n": 1, "round": "warm", "agg_tps": 44.01, "wall_s": 5.82, "gen": 256, "per_stream_tps": [45.59], "md5": ["8e312d7bdd"], "t0": 1796028416.0039437, "t1": 1796028421.8202574
+{"kind": "conc", "tag": "A", "n": 1, "round": 1, "agg_tps": 49.89, "wall_s": 5.13, "gen": 256, "per_stream_tps": [51.63], "md5": ["8e312d7bdd"], "t0": 1796028421.8206265, "t1": 1796028426.9515955}
+{"kind": "conc", "tag": "A", "n": 1, "round": 2, "agg_tps": 52.94, "wall_s": 4.84, "gen": 256, "per_stream_tps": [54.23], "md5": ["8e312d7bdd"], "t0": 1796028426.9519405, "t1": 1796028431.7875447}
+{"kind": "conc", "tag": "A", "n": 1, "round": 3, "agg_tps": 55.26, "wall_s": 4.63, "gen": 256, "per_stream_tps": [56.61], "md5": ["8e312d7bdd"], "t0": 1796028431.78788, "t1": 1796028436.4207566}
+{"kind": "depth", "tag": "A-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1622.38, "prefill_s": 10.12, "decode_n": 128, "decode_tps": 41.92, "md5": "145c14aa8b", "t0": 1796028436.4669566, 
+1.19.195.637 I llama_moe_cache: ubatch  > 8: hits = 36802, misses = 0, hit rate = 100.00%, uploaded = 0.00 MiB
+1.19.221.268 I host bank hooks: early=0/0.000ms real=48804/1050.874ms post=0/0.000ms idle_sleeps=466578 lean=1
+gpu mem max 80877 MiB
+GHW-LEG-DONE A 08:47:31
+=== LEG N mode=nsys extra=[] 08:47:31
+LEG-FAIL N died
+/home/ubuntu/kf/src/build/bin/llama-server: error while loading shared libraries: libToolsInjectionMemoryAllocator.so: cannot open shared object file: No such file or directory
+gpu mem max 12 MiB
+GHW-LEG-DONE N 08:47:33
+=== LEG B mode=bench extra=[GGML_CUDA_FUSE_GDN_STATE_MULTI=1] 08:47:33
+READY B after 42s
+0.22.840.850 W impl: expert store: LLAMA_EXPERT_STORE_SPLIT=1 needs the slot maps on the GPU and no HBM tier, off
+0.42.605.932 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.8 s (9.4 GB/s)
+0.42.606.240 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not wri
+{"kind": "conc", "tag": "B", "n": 1, "round": "warm", "agg_tps": 44.17, "wall_s": 5.8, "gen": 256, "per_stream_tps": [45.76], "md5": ["8e312d7bdd"], "t0": 1796028499.2251408, "t1": 1796028505.021318}
+{"kind": "conc", "tag": "B", "n": 1, "round": 1, "agg_tps": 50.1, "wall_s": 5.11, "gen": 256, "per_stream_tps": [51.87], "md5": ["8e312d7bdd"], "t0": 1796028505.0216951, "t1": 1796028510.1314013}
+{"kind": "conc", "tag": "B", "n": 1, "round": 2, "agg_tps": 53.2, "wall_s": 4.81, "gen": 256, "per_stream_tps": [54.5], "md5": ["8e312d7bdd"], "t0": 1796028510.1317391, "t1": 1796028514.944186}
+{"kind": "conc", "tag": "B", "n": 1, "round": 3, "agg_tps": 55.56, "wall_s": 4.61, "gen": 256, "per_stream_tps": [56.93], "md5": ["8e312d7bdd"], "t0": 1796028514.944536, "t1": 1796028519.5520334}
+{"kind": "depth", "tag": "B-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1621.86, "prefill_s": 10.12, "decode_n": 128, "decode_tps": 42.1, "md5": "145c14aa8b", "t0": 1796028519.5974917, "
+1.18.978.362 I llama_moe_cache: ubatch  > 8: hits = 36802, misses = 0, hit rate = 100.00%, uploaded = 0.00 MiB
+1.19.016.401 I host bank hooks: early=0/0.000ms real=48804/961.785ms post=0/0.000ms idle_sleeps=470092 lean=1
+gpu mem max 80877 MiB
+GHW-LEG-DONE B 08:48:54
+=== LEG C mode=bench extra=[GGML_CUDA_FUSE_GDN_STATE_MULTI=1 LLAMA_EXPERT_STORE_SPLIT_LATE=1] 08:48:54
+READY C after 42s
+0.22.855.463 W impl: expert store: LLAMA_EXPERT_STORE_SPLIT=1 needs the slot maps on the GPU and no HBM tier, off
+0.42.650.465 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.8 s (9.4 GB/s)
+0.42.650.756 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not wri
+{"kind": "conc", "tag": "C", "n": 1, "round": "warm", "agg_tps": 44.28, "wall_s": 5.78, "gen": 256, "per_stream_tps": [45.87], "md5": ["8e312d7bdd"], "t0": 1796028580.0237937, "t1": 1796028585.8054469
+{"kind": "conc", "tag": "C", "n": 1, "round": 1, "agg_tps": 50.24, "wall_s": 5.1, "gen": 256, "per_stream_tps": [52.0], "md5": ["8e312d7bdd"], "t0": 1796028585.805832, "t1": 1796028590.9017444}
+{"kind": "conc", "tag": "C", "n": 1, "round": 2, "agg_tps": 53.29, "wall_s": 4.8, "gen": 256, "per_stream_tps": [54.6], "md5": ["8e312d7bdd"], "t0": 1796028590.9021037, "t1": 1796028595.7064044}
+{"kind": "conc", "tag": "C", "n": 1, "round": 3, "agg_tps": 55.61, "wall_s": 4.6, "gen": 256, "per_stream_tps": [56.98], "md5": ["8e312d7bdd"], "t0": 1796028595.7067354, "t1": 1796028600.3100662}
+{"kind": "depth", "tag": "C-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1622.04, "prefill_s": 10.12, "decode_n": 128, "decode_tps": 42.2, "md5": "145c14aa8b", "t0": 1796028600.3562365, "
+1.18.772.571 I llama_moe_cache: ubatch  > 8: hits = 36802, misses = 0, hit rate = 100.00%, uploaded = 0.00 MiB
+1.19.077.802 I host bank hooks: early=0/0.000ms real=48804/995.094ms post=0/0.000ms idle_sleeps=471127 lean=1
+gpu mem max 80877 MiB
+GHW-LEG-DONE C 08:50:15
+=== LEG D mode=bench extra=[GGML_CUDA_FUSE_GDN_STATE_MULTI=1 LLAMA_EXPERT_STORE_SPLIT_LATE=1 LLAMA_EXPERT_STORE_HBM_MIB=48000] 08:50:15
+READY D after 42s
+0.23.611.605 W impl: expert store: LLAMA_EXPERT_STORE_SPLIT=1 needs the slot maps on the GPU and no HBM tier, off
+0.43.356.426 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.7 s (9.4 GB/s)
+0.43.356.736 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not wri
+{"kind": "conc", "tag": "D", "n": 1, "round": "warm", "agg_tps": 45.95, "wall_s": 5.57, "gen": 256, "per_stream_tps": [47.63], "md5": ["8e312d7bdd"], "t0": 1796028661.0063515, "t1": 1796028666.5771658
+{"kind": "conc", "tag": "D", "n": 1, "round": 1, "agg_tps": 52.28, "wall_s": 4.9, "gen": 256, "per_stream_tps": [54.11], "md5": ["8e312d7bdd"], "t0": 1796028666.5775373, "t1": 1796028671.4741833}
+{"kind": "conc", "tag": "D", "n": 1, "round": 2, "agg_tps": 55.36, "wall_s": 4.62, "gen": 256, "per_stream_tps": [56.71], "md5": ["8e312d7bdd"], "t0": 1796028671.4745119, "t1": 1796028676.0986314}
+{"kind": "conc", "tag": "D", "n": 1, "round": 3, "agg_tps": 57.98, "wall_s": 4.42, "gen": 256, "per_stream_tps": [59.35], "md5": ["8e312d7bdd"], "t0": 1796028676.0989714, "t1": 1796028680.5145793}
+{"kind": "depth", "tag": "D-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1627.54, "prefill_s": 10.09, "decode_n": 128, "decode_tps": 43.56, "md5": "145c14aa8b", "t0": 1796028680.5607545, 
+1.18.095.501 I llama_moe_cache: ubatch  > 8: hits = 36802, misses = 0, hit rate = 100.00%, uploaded = 0.00 MiB
+1.18.368.635 I host bank hooks: early=0/0.000ms real=48804/1009.160ms post=0/0.000ms idle_sleeps=462896 lean=1
+gpu mem max 87927 MiB
+GHW-LEG-DONE D 08:51:35
+=== LEG A2 mode=bench extra=[] 08:51:35
+READY A2 after 42s
+0.23.010.833 W impl: expert store: LLAMA_EXPERT_STORE_SPLIT=1 needs the slot maps on the GPU and no HBM tier, off
+0.42.784.243 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.8 s (9.4 GB/s)
+0.42.784.558 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not wri
+{"kind": "conc", "tag": "A2", "n": 1, "round": "warm", "agg_tps": 44.14, "wall_s": 5.8, "gen": 256, "per_stream_tps": [45.72], "md5": ["8e312d7bdd"], "t0": 1796028741.004561, "t1": 1796028746.8040674}
+{"kind": "conc", "tag": "A2", "n": 1, "round": 1, "agg_tps": 50.05, "wall_s": 5.11, "gen": 256, "per_stream_tps": [51.8], "md5": ["8e312d7bdd"], "t0": 1796028746.8044832, "t1": 1796028751.9192677}
+{"kind": "conc", "tag": "A2", "n": 1, "round": 2, "agg_tps": 53.12, "wall_s": 4.82, "gen": 256, "per_stream_tps": [54.41], "md5": ["8e312d7bdd"], "t0": 1796028751.9195893, "t1": 1796028756.7390015}
+{"kind": "conc", "tag": "A2", "n": 1, "round": 3, "agg_tps": 55.4, "wall_s": 4.62, "gen": 256, "per_stream_tps": [56.75], "md5": ["8e312d7bdd"], "t0": 1796028756.7394037, "t1": 1796028761.360392}
+{"kind": "depth", "tag": "A2-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1622.41, "prefill_s": 10.12, "decode_n": 128, "decode_tps": 42.09, "md5": "145c14aa8b", "t0": 1796028761.4058719,
+1.18.996.704 I llama_moe_cache: ubatch  > 8: hits = 36802, misses = 0, hit rate = 100.00%, uploaded = 0.00 MiB
+1.19.195.765 I host bank hooks: early=0/0.000ms real=48804/970.245ms post=0/0.000ms idle_sleeps=468867 lean=1
+gpu mem max 80877 MiB
+GHW-LEG-DONE A2 08:52:56
+GHW1-DONE
