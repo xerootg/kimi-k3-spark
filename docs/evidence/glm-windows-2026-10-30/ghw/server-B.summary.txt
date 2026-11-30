@@ -1,0 +1,31 @@
+0.42.605.932 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.8 s (9.4 GB/s)
+0.42.606.240 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not writable), released slots re-armed after 10
+0.42.606.253 I impl: 39 layers, q5_K: 13832 slots (123.1%), 2600 of them on the HBM node, stride 15204352 B (bytes)
+0.42.606.255 I impl:  1 layers, q6_K:   354 slots (122.9%), 66 of them on the HBM node, stride 18415616 B (bytes)
+0.42.606.256 I impl:  2 layers, q6_K:   709 slots (123.1%), 133 of them on the HBM node, stride 16318464 B (bytes)
+0.47.623.984 I fill_decode: expert store: 34621 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+0.47.624.006 I fill_decode: expert store: memory valve: host MemAvailable 139.33 GB (lowest 139.33, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 16925 MB (lowest 16925), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wa
+0.49.682.367 I fill_decode: expert store: 67389 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+0.49.682.381 I fill_decode: expert store: memory valve: host MemAvailable 139.32 GB (lowest 139.32, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 16925 MB (lowest 16925), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wa
+0.51.937.885 I fill_decode: expert store: 101725 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+0.51.937.900 I fill_decode: expert store: memory valve: host MemAvailable 138.97 GB (lowest 138.97, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 16917 MB (lowest 16917), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wa
+0.53.714.034 I fill_decode: expert store: 134493 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+0.53.714.050 I fill_decode: expert store: memory valve: host MemAvailable 138.97 GB (lowest 138.96, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 16911 MB (lowest 16911), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wa
+0.55.588.559 I fill_decode: expert store: 167261 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+0.55.588.572 I fill_decode: expert store: memory valve: host MemAvailable 138.97 GB (lowest 138.96, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 16911 MB (lowest 16911), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wa
+0.57.557.561 I fill_decode: expert store: 201597 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+0.57.557.576 I fill_decode: expert store: memory valve: host MemAvailable 138.96 GB (lowest 138.96, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 16911 MB (lowest 16911), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wa
+0.59.256.011 I fill_decode: expert store: 234365 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+0.59.256.024 I fill_decode: expert store: memory valve: host MemAvailable 138.96 GB (lowest 138.96, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 16911 MB (lowest 16911), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wa
+1.01.304.120 I fill_decode: expert store: 268701 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+1.01.304.133 I fill_decode: expert store: memory valve: host MemAvailable 138.96 GB (lowest 138.96, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 16911 MB (lowest 16911), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wa
+1.02.887.649 I fill_decode: expert store: 301469 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+1.02.887.664 I fill_decode: expert store: memory valve: host MemAvailable 138.96 GB (lowest 138.96, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 16911 MB (lowest 16911), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wa
+1.04.579.615 I fill_decode: expert store: 334237 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+1.04.579.631 I fill_decode: expert store: memory valve: host MemAvailable 138.96 GB (lowest 138.96, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 16911 MB (lowest 16911), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wa
+1.16.812.067 I fill_decode: expert store: 402679 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+1.16.812.085 I fill_decode: expert store: memory valve: host MemAvailable 138.50 GB (lowest 138.50, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 16663 MB (lowest 16663), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wa
+1.18.978.352 I llama_moe_cache: ubatch <= 8: hits = 395861, misses = 0, hit rate = 100.00%, uploaded = 0.00 MiB
+1.18.978.362 I llama_moe_cache: ubatch  > 8: hits = 36802, misses = 0, hit rate = 100.00%, uploaded = 0.00 MiB
+1.18.978.372 I llama_moe_cache: expert store: memory valve: host MemAvailable 138.50 GB (lowest 138.50, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 16663 MB (lowest 16663), 0 HBM slots released; 0 releases, 0 re-arms, 0 PS
+1.19.016.401 I host bank hooks: early=0/0.000ms real=48804/961.785ms post=0/0.000ms idle_sleeps=470092 lean=1

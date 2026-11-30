@@ -1,0 +1,93 @@
+0.43.186.646 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.8 s (9.4 GB/s)
+0.43.186.945 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not writable), released slots re-armed after 10
+0.43.186.967 I impl: 39 layers, q5_K: 14279 slots (127.1%), 3047 of them on the HBM node, stride 15204352 B (bytes)
+0.43.186.967 I impl:  1 layers, q6_K:   366 slots (127.1%), 78 of them on the HBM node, stride 18415616 B (bytes)
+0.43.186.968 I impl:  2 layers, q6_K:   732 slots (127.1%), 156 of them on the HBM node, stride 16318464 B (bytes)
+0.56.646.828 I fill_decode: expert store: prefill: 172 batch fills in 9.9 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+1.09.548.879 I fill_decode: expert store: prefill: 344 batch fills in 22.8 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+1.20.515.135 I fill_decode: expert store: prefill: 516 batch fills in 33.8 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+1.32.163.941 I fill_decode: expert store: prefill: 688 batch fills in 45.4 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+1.44.503.220 I fill_decode: expert store: prefill: 860 batch fills in 57.8 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+1.57.539.293 I fill_decode: expert store: prefill: 1032 batch fills in 70.8 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+2.11.264.559 I fill_decode: expert store: prefill: 1204 batch fills in 84.5 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+2.25.687.894 I fill_decode: expert store: prefill: 1376 batch fills in 99.0 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+2.40.818.592 I fill_decode: expert store: prefill: 1548 batch fills in 114.1 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+2.56.651.540 I fill_decode: expert store: prefill: 1720 batch fills in 129.9 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+3.13.566.383 I fill_decode: expert store: prefill: 1892 batch fills in 146.8 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+3.30.876.526 I fill_decode: expert store: prefill: 2064 batch fills in 164.2 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+3.48.892.124 I fill_decode: expert store: prefill: 2236 batch fills in 182.2 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+4.07.609.301 I fill_decode: expert store: prefill: 2408 batch fills in 200.9 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+4.27.024.231 I fill_decode: expert store: prefill: 2580 batch fills in 220.3 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+4.47.170.894 I fill_decode: expert store: prefill: 2752 batch fills in 240.5 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+5.08.032.885 I fill_decode: expert store: prefill: 2924 batch fills in 261.3 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+5.29.601.489 I fill_decode: expert store: prefill: 3096 batch fills in 282.9 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+5.51.924.978 I fill_decode: expert store: prefill: 3268 batch fills in 305.2 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+6.14.958.865 I fill_decode: expert store: prefill: 3440 batch fills in 328.2 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+6.38.693.817 I fill_decode: expert store: prefill: 3612 batch fills in 352.0 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+7.03.413.097 I fill_decode: expert store: prefill: 3784 batch fills in 376.7 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+7.28.612.105 I fill_decode: expert store: prefill: 3956 batch fills in 401.9 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+7.43.383.608 I fill_decode: expert store: 771088 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+7.43.383.633 I fill_decode: expert store: memory valve: host MemAvailable 140.61 GB (lowest 140.60, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 8997 MB (lowest 8997), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wake
+7.54.554.290 I fill_decode: expert store: prefill: 4128 batch fills in 427.8 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+8.21.225.276 I fill_decode: expert store: prefill: 4300 batch fills in 454.5 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+8.48.640.247 I fill_decode: expert store: prefill: 4472 batch fills in 481.9 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+9.16.789.295 I fill_decode: expert store: prefill: 4644 batch fills in 510.1 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+9.45.693.265 I fill_decode: expert store: prefill: 4816 batch fills in 539.0 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+10.15.274.904 I fill_decode: expert store: prefill: 4988 batch fills in 568.6 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+10.45.605.368 I fill_decode: expert store: prefill: 5160 batch fills in 598.9 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+11.16.657.351 I fill_decode: expert store: prefill: 5332 batch fills in 629.9 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+11.49.310.104 I fill_decode: expert store: prefill: 5504 batch fills in 662.6 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+12.21.862.299 I fill_decode: expert store: prefill: 5676 batch fills in 695.1 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+12.55.126.700 I fill_decode: expert store: prefill: 5848 batch fills in 728.4 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+13.29.099.979 I fill_decode: expert store: prefill: 6020 batch fills in 762.4 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+14.03.777.638 I fill_decode: expert store: prefill: 6192 batch fills in 797.1 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+14.39.175.189 I fill_decode: expert store: prefill: 6364 batch fills in 832.5 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+15.15.286.998 I fill_decode: expert store: prefill: 6536 batch fills in 868.6 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+15.52.118.810 I fill_decode: expert store: prefill: 6708 batch fills in 905.4 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+16.29.675.853 I fill_decode: expert store: prefill: 6880 batch fills in 943.0 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+17.07.907.453 I fill_decode: expert store: prefill: 7052 batch fills in 981.2 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+17.46.834.139 I fill_decode: expert store: prefill: 7224 batch fills in 1020.1 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+18.26.980.642 I fill_decode: expert store: prefill: 7396 batch fills in 1060.3 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+19.07.388.677 I fill_decode: expert store: prefill: 7568 batch fills in 1100.7 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+19.48.538.828 I fill_decode: expert store: prefill: 7740 batch fills in 1141.8 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+20.30.393.708 I fill_decode: expert store: prefill: 7912 batch fills in 1183.7 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+21.12.944.655 I fill_decode: expert store: prefill: 8084 batch fills in 1226.2 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+21.30.012.439 W valve_release: expert store: memory valve: HBM node free 8.59 GB under the 8.59 GB reserve (sample): released 142 slots (2.16 GB), 2.16 GB of the HBM cache released in all
+21.30.203.460 I fill_decode: expert store: 1552136 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+21.30.203.477 I fill_decode: expert store: memory valve: host MemAvailable 140.45 GB (lowest 140.41, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 8586 MB (lowest 8586), 142 HBM slots released; 1 releases, 0 re-arms, 0 PSI w
+21.56.208.582 I fill_decode: expert store: prefill: 8256 batch fills in 1269.5 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+22.40.214.097 I fill_decode: expert store: prefill: 8428 batch fills in 1313.5 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+22.45.076.561 W valve_release: expert store: memory valve: HBM node free 8.59 GB under the 8.59 GB reserve (sample): released 142 slots (2.16 GB), 4.32 GB of the HBM cache released in all
+23.24.922.813 I fill_decode: expert store: prefill: 8600 batch fills in 1358.2 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+24.10.344.832 I fill_decode: expert store: prefill: 8772 batch fills in 1403.6 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+24.47.154.459 W valve_release: expert store: memory valve: HBM node free 8.59 GB under the 8.59 GB reserve (sample): released 142 slots (2.16 GB), 6.48 GB of the HBM cache released in all
+24.56.497.929 I fill_decode: expert store: prefill: 8944 batch fills in 1449.8 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+25.21.705.350 W valve_release: expert store: memory valve: HBM node free 8.59 GB under the 8.59 GB reserve (sample): released 142 slots (2.16 GB), 8.64 GB of the HBM cache released in all
+25.44.742.370 I fill_decode: expert store: prefill: 9116 batch fills in 1498.0 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+26.32.359.064 I fill_decode: expert store: prefill: 9288 batch fills in 1545.6 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+27.20.710.304 I fill_decode: expert store: prefill: 9460 batch fills in 1594.0 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+27.29.784.676 W valve_release: expert store: memory valve: HBM node free 8.59 GB under the 8.59 GB reserve (sample): released 142 slots (2.16 GB), 10.80 GB of the HBM cache released in all
+28.09.771.410 I fill_decode: expert store: prefill: 9632 batch fills in 1643.1 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+28.17.838.513 W valve_release: expert store: memory valve: HBM node free 8.59 GB under the 8.59 GB reserve (sample): released 142 slots (2.16 GB), 12.95 GB of the HBM cache released in all
+28.18.376.318 W valve_release: expert store: memory valve: HBM node free 8.59 GB under the 8.59 GB reserve (sample): released 142 slots (2.16 GB), 15.11 GB of the HBM cache released in all
+28.18.912.409 W valve_release: expert store: memory valve: HBM node free 8.59 GB under the 8.59 GB reserve (sample): released 142 slots (2.16 GB), 17.27 GB of the HBM cache released in all
+28.59.830.546 I fill_decode: expert store: prefill: 9804 batch fills in 1693.1 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.0 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+29.50.514.933 I fill_decode: expert store: prefill: 9976 batch fills in 1743.8 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.1 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+30.41.843.966 I fill_decode: expert store: prefill: 10148 batch fills in 1795.1 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.1 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+31.33.854.741 I fill_decode: expert store: prefill: 10320 batch fills in 1847.1 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.1 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+32.26.554.473 I fill_decode: expert store: prefill: 10492 batch fills in 1899.8 s, hit rate 100.0%, 0.0 records read per fill in the fill (0.1 ms), 0.0 by the lookahead per post (0 posts, 0.0 ms waited per post)
+33.03.568.558 W valve_release: expert store: memory valve: HBM node free 7.12 GB under the 8.59 GB reserve (sample): released 238 slots (3.62 GB), 20.89 GB of the HBM cache released in all
+33.04.124.406 W valve_release: expert store: memory valve: HBM node free 7.15 GB under the 8.59 GB reserve (sample): released 237 slots (3.60 GB), 24.49 GB of the HBM cache released in all
+33.04.683.642 W valve_release: expert store: memory valve: HBM node free 7.19 GB under the 8.59 GB reserve (sample): released 234 slots (3.56 GB), 28.05 GB of the HBM cache released in all
+33.05.239.800 W valve_release: expert store: memory valve: HBM node free 7.21 GB under the 8.59 GB reserve (sample): released 232 slots (3.53 GB), 31.58 GB of the HBM cache released in all
+33.05.795.148 W valve_release: expert store: memory valve: HBM node free 7.24 GB under the 8.59 GB reserve (sample): released 230 slots (3.50 GB), 35.08 GB of the HBM cache released in all
+33.05.902.393 I fill_decode: expert store: 2022828 lookups, hit rate 100.0%, 7.4 GB read for decode, 0.0 GB for prefill
+33.05.902.409 I fill_decode: expert store: memory valve: host MemAvailable 139.97 GB (lowest 139.97, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 7243 MB (lowest 7123), 2307 HBM slots released; 13 releases, 0 re-arms, 0 PSI
+33.06.352.968 W valve_release: expert store: memory valve: HBM node free 7.30 GB under the 8.59 GB reserve (sample): released 227 slots (3.45 GB), 38.53 GB of the HBM cache released in all
+33.06.899.901 W valve_release: expert store: memory valve: HBM node free 7.87 GB under the 8.59 GB reserve (sample): released 189 slots (2.87 GB), 41.40 GB of the HBM cache released in all
+33.14.294.120 I fill_decode: expert store: 2057164 lookups, hit rate 99.9%, 27.8 GB read for decode, 0.0 GB for prefill
+33.14.294.137 I fill_decode: expert store: memory valve: host MemAvailable 118.93 GB (lowest 118.93, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 10118 MB (lowest 7123), 2723 HBM slots released; 15 releases, 0 re-arms, 0 PS
+33.16.543.949 I llama_moe_cache: ubatch <= 8: hits = 65861, misses = 1737, hit rate = 97.43%, uploaded = 25186.50 MiB
+33.16.543.958 I llama_moe_cache: ubatch  > 8: hits = 2008320, misses = 366, hit rate = 99.98%, uploaded = 5307.00 MiB
+33.16.543.969 I llama_moe_cache: expert store: memory valve: host MemAvailable 118.93 GB (lowest 118.91, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 10118 MB (lowest 7123), 2723 HBM slots released; 15 releases, 0 re-arms, 
+33.16.924.070 I host bank hooks: early=0/0.000ms real=18774/10618.847ms post=0/0.000ms idle_sleeps=27238644 lean=1

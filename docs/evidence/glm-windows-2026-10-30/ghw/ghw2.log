@@ -1,0 +1,22 @@
+=== LEG N2 mode=nsys extra=[GGML_CUDA_FUSE_GDN_STATE_MULTI=1 LLAMA_EXPERT_STORE_HBM_MIB=48000] 08:55:24
+READY N2 after 42s
+0.23.451.938 W impl: expert store: LLAMA_EXPERT_STORE_SPLIT=1 needs the slot maps on the GPU and no HBM tier, off
+0.43.260.864 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.8 s (9.4 GB/s)
+0.43.261.164 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not wri
+traced 50.77 tok/s md5 befb980f36
+./ghw-leg.sh: line 39: T/mem-N2.txt: No such file or directory
+{"kind": "long", "req": "1M-cold", "prompt_n": 1034583, "prefill_tps": 534.6, "prefill_s": 1935.1, "decode_tps": 17.2, "md5": "cab887b606", "wall_s": 1939.5}
+{"kind": "long", "req": "after-1M-std", "prompt_n": 10, "prefill_tps": 8.1, "prefill_s": 1.2, "decode_tps": 23.5, "md5": "bc32ecab82", "wall_s": 9.1}
+awk: fatal: cannot open file `legs-ghw/mem-N2.txt' for reading: No such file or directory
+awk: fatal: cannot open file `legs-ghw/mem-N2.txt' for reading: No such file or directory
+mem during long: gpu max  MiB, host MemAvailable min  MiB
+33.10.374.121 W valve_release: expert store: memory valve: HBM node free 7.21 GB under the 8.59 GB reserve (sample): released 233 slots (3.54 GB), 35.26 GB of the HBM cache released in all
+33.10.932.144 W valve_release: expert store: memory valve: HBM node free 7.27 GB under the 8.59 GB reserve (sample): released 228 slots (3.47 GB), 38.73 GB of the HBM cache released in all
+33.11.478.801 W valve_release: expert store: memory valve: HBM node free 7.84 GB under the 8.59 GB reserve (sample): released 191 slots (2.90 GB), 41.63 GB of the HBM cache released in all
+33.18.077.971 I fill_decode: expert store: memory valve: host MemAvailable 116.41 GB (lowest 116.41, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 9008 MB (lowest 7120), 2738 HBM slots
+./ghw-leg.sh: line 53: syntax error near unexpected token `else'
+./ghw-leg.sh: line 53: `  else'
+ABORT E: a llama-server is running
+ABORT F: a llama-server is running
+GHW2-DONE
+WATCHDOG kill N2 1728 MiB

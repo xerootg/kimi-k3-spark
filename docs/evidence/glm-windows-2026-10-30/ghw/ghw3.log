@@ -1,0 +1,57 @@
+=== LEG N3 mode=nsys extra=[GGML_CUDA_FUSE_GDN_STATE_MULTI=1 LLAMA_EXPERT_STORE_HBM_MIB=48000] 09:35:38
+READY N3 after 44s
+0.23.729.791 W impl: expert store: LLAMA_EXPERT_STORE_SPLIT=1 needs the slot maps on the GPU and no HBM tier, off
+0.43.516.851 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.8 s (9.4 GB/s)
+0.43.517.142 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not wri
+traced 50.22 tok/s md5 befb980f36
+0.53.735.078 I llama_moe_cache: ubatch <= 8: hits = 47437, misses = 0, hit rate = 100.00%, uploaded = 0.00 MiB
+0.53.988.038 I host bank hooks: early=0/0.000ms real=5502/693.090ms post=0/0.000ms idle_sleeps=377676 lean=1
+gpu mem max 87709 MiB
+GHW-LEG-DONE N3 09:36:34
+=== LEG E mode=bench extra=[GGML_CUDA_FUSE_GDN_STATE_MULTI=1 LLAMA_EXPERT_STORE_HBM_MIB=52000] 09:36:34
+READY E after 44s
+0.23.615.789 W impl: expert store: LLAMA_EXPERT_STORE_SPLIT=1 needs the slot maps on the GPU and no HBM tier, off
+0.43.421.640 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.8 s (9.4 GB/s)
+0.43.421.929 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not wri
+{"kind": "conc", "tag": "E", "n": 1, "round": "warm", "agg_tps": 41.64, "wall_s": 6.15, "gen": 256, "per_stream_tps": [43.72], "md5": ["8e312d7bdd"], "t0": 1796031441.8706086, "t1": 1796031448.018672}
+{"kind": "conc", "tag": "E", "n": 1, "round": 1, "agg_tps": 51.81, "wall_s": 4.94, "gen": 256, "per_stream_tps": [53.6], "md5": ["8e312d7bdd"], "t0": 1796031448.019068, "t1": 1796031452.9602578}
+{"kind": "conc", "tag": "E", "n": 1, "round": 2, "agg_tps": 54.91, "wall_s": 4.66, "gen": 256, "per_stream_tps": [56.25], "md5": ["8e312d7bdd"], "t0": 1796031452.960633, "t1": 1796031457.622674}
+{"kind": "conc", "tag": "E", "n": 1, "round": 3, "agg_tps": 57.19, "wall_s": 4.48, "gen": 256, "per_stream_tps": [58.57], "md5": ["8e312d7bdd"], "t0": 1796031457.6230214, "t1": 1796031462.0994418}
+{"kind": "depth", "tag": "E-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1590.87, "prefill_s": 10.32, "decode_n": 128, "decode_tps": 42.91, "md5": "145c14aa8b", "t0": 1796031462.1456034, 
+{"kind": "depth", "tag": "E-d16k", "target": 102400, "prompt_n": 102080, "prefill_tps": 1419.9, "prefill_s": 71.89, "decode_n": 128, "decode_tps": 47.32, "md5": "145c14aa8b", "t0": 1796031475.4802995,
+2.35.571.631 I llama_moe_cache: ubatch  > 8: hits = 237670, misses = 101, hit rate = 99.96%, uploaded = 1464.50 MiB
+2.35.857.829 I host bank hooks: early=0/0.000ms real=55230/2344.911ms post=0/0.000ms idle_sleeps=1475464 lean=1
+gpu mem max 87259 MiB
+GHW-LEG-DONE E 09:39:12
+=== LEG F mode=bench extra=[GGML_CUDA_FUSE_GDN_STATE_MULTI=1 LLAMA_EXPERT_STORE_HBM_MIB=48000] 09:39:12
+READY F after 42s
+0.23.241.505 W impl: expert store: LLAMA_EXPERT_STORE_SPLIT=1 needs the slot maps on the GPU and no HBM tier, off
+0.43.123.021 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.9 s (9.3 GB/s)
+0.43.123.337 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not wri
+{"kind": "conc", "tag": "F", "n": 1, "round": "warm", "agg_tps": 45.59, "wall_s": 5.62, "gen": 256, "per_stream_tps": [47.24], "md5": ["8e312d7bdd"], "t0": 1796031597.5619943, "t1": 1796031603.1777952
+{"kind": "conc", "tag": "F", "n": 1, "round": 1, "agg_tps": 51.93, "wall_s": 4.93, "gen": 256, "per_stream_tps": [53.73], "md5": ["8e312d7bdd"], "t0": 1796031603.178187, "t1": 1796031608.1079707}
+{"kind": "conc", "tag": "F", "n": 1, "round": 2, "agg_tps": 55.03, "wall_s": 4.65, "gen": 256, "per_stream_tps": [56.36], "md5": ["8e312d7bdd"], "t0": 1796031608.1083543, "t1": 1796031612.7605991}
+{"kind": "conc", "tag": "F", "n": 1, "round": 3, "agg_tps": 57.58, "wall_s": 4.45, "gen": 256, "per_stream_tps": [58.94], "md5": ["8e312d7bdd"], "t0": 1796031612.760907, "t1": 1796031617.2069905}
+{"kind": "depth", "tag": "F-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1626.48, "prefill_s": 10.09, "decode_n": 128, "decode_tps": 43.2, "md5": "145c14aa8b", "t0": 1796031617.252104, "t
+{"kind": "depth", "tag": "F-d16k", "target": 102400, "prompt_n": 102080, "prefill_tps": 1421.73, "prefill_s": 71.8, "decode_n": 128, "decode_tps": 47.58, "md5": "145c14aa8b", "t0": 1796031630.3407063,
+2.32.770.691 I llama_moe_cache: ubatch  > 8: hits = 237771, misses = 0, hit rate = 100.00%, uploaded = 0.00 MiB
+2.33.043.899 I host bank hooks: early=0/0.000ms real=55230/1643.781ms post=0/0.000ms idle_sleeps=1452340 lean=1
+gpu mem max 87931 MiB
+GHW-LEG-DONE F 09:41:46
+=== LEG L48 mode=long extra=[GGML_CUDA_FUSE_GDN_STATE_MULTI=1 LLAMA_EXPERT_STORE_HBM_MIB=48000] 09:41:46
+READY L48 after 42s
+0.23.353.643 W impl: expert store: LLAMA_EXPERT_STORE_SPLIT=1 needs the slot maps on the GPU and no HBM tier, off
+0.43.186.646 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.8 s (9.4 GB/s)
+0.43.186.945 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not wri
+{"kind": "long", "req": "1M-cold", "prompt_n": 1034583, "prefill_tps": 534.1, "prefill_s": 1937.2, "decode_tps": 17.57, "md5": "cab887b606", "wall_s": 1941.5}
+{"kind": "long", "req": "after-1M-std", "prompt_n": 10, "prefill_tps": 11.2, "prefill_s": 0.9, "decode_tps": 22.27, "md5": "bc32ecab82", "wall_s": 9.0}
+mem during long: gpu max 89977 MiB, host MemAvailable min 123055 MiB
+33.05.902.409 I fill_decode: expert store: memory valve: host MemAvailable 139.97 GB (lowest 139.97, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 7243 MB (lowest 7123), 2307 HBM slots
+33.06.352.968 W valve_release: expert store: memory valve: HBM node free 7.30 GB under the 8.59 GB reserve (sample): released 227 slots (3.45 GB), 38.53 GB of the HBM cache released in all
+33.06.899.901 W valve_release: expert store: memory valve: HBM node free 7.87 GB under the 8.59 GB reserve (sample): released 189 slots (2.87 GB), 41.40 GB of the HBM cache released in all
+33.14.294.137 I fill_decode: expert store: memory valve: host MemAvailable 118.93 GB (lowest 118.93, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 10118 MB (lowest 7123), 2723 HBM slot
+33.16.543.958 I llama_moe_cache: ubatch  > 8: hits = 2008320, misses = 366, hit rate = 99.98%, uploaded = 5307.00 MiB
+33.16.924.070 I host bank hooks: early=0/0.000ms real=18774/10618.847ms post=0/0.000ms idle_sleeps=27238644 lean=1
+gpu mem max 89951 MiB
+GHW-LEG-DONE L48 10:15:05
+GHW3-DONE

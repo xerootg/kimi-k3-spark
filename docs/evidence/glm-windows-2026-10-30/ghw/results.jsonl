@@ -1,0 +1,41 @@
+{"kind": "conc", "tag": "A", "n": 1, "round": "warm", "agg_tps": 44.01, "wall_s": 5.82, "gen": 256, "per_stream_tps": [45.59], "md5": ["8e312d7bdd"], "t0": 1796028416.0039437, "t1": 1796028421.8202574}
+{"kind": "conc", "tag": "A", "n": 1, "round": 1, "agg_tps": 49.89, "wall_s": 5.13, "gen": 256, "per_stream_tps": [51.63], "md5": ["8e312d7bdd"], "t0": 1796028421.8206265, "t1": 1796028426.9515955}
+{"kind": "conc", "tag": "A", "n": 1, "round": 2, "agg_tps": 52.94, "wall_s": 4.84, "gen": 256, "per_stream_tps": [54.23], "md5": ["8e312d7bdd"], "t0": 1796028426.9519405, "t1": 1796028431.7875447}
+{"kind": "conc", "tag": "A", "n": 1, "round": 3, "agg_tps": 55.26, "wall_s": 4.63, "gen": 256, "per_stream_tps": [56.61], "md5": ["8e312d7bdd"], "t0": 1796028431.78788, "t1": 1796028436.4207566}
+{"kind": "depth", "tag": "A-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1622.38, "prefill_s": 10.12, "decode_n": 128, "decode_tps": 41.92, "md5": "145c14aa8b", "t0": 1796028436.4669566, "t1": 1796028449.6549196}
+{"kind": "conc", "tag": "B", "n": 1, "round": "warm", "agg_tps": 44.17, "wall_s": 5.8, "gen": 256, "per_stream_tps": [45.76], "md5": ["8e312d7bdd"], "t0": 1796028499.2251408, "t1": 1796028505.021318}
+{"kind": "conc", "tag": "B", "n": 1, "round": 1, "agg_tps": 50.1, "wall_s": 5.11, "gen": 256, "per_stream_tps": [51.87], "md5": ["8e312d7bdd"], "t0": 1796028505.0216951, "t1": 1796028510.1314013}
+{"kind": "conc", "tag": "B", "n": 1, "round": 2, "agg_tps": 53.2, "wall_s": 4.81, "gen": 256, "per_stream_tps": [54.5], "md5": ["8e312d7bdd"], "t0": 1796028510.1317391, "t1": 1796028514.944186}
+{"kind": "conc", "tag": "B", "n": 1, "round": 3, "agg_tps": 55.56, "wall_s": 4.61, "gen": 256, "per_stream_tps": [56.93], "md5": ["8e312d7bdd"], "t0": 1796028514.944536, "t1": 1796028519.5520334}
+{"kind": "depth", "tag": "B-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1621.86, "prefill_s": 10.12, "decode_n": 128, "decode_tps": 42.1, "md5": "145c14aa8b", "t0": 1796028519.5974917, "t1": 1796028532.7755613}
+{"kind": "conc", "tag": "C", "n": 1, "round": "warm", "agg_tps": 44.28, "wall_s": 5.78, "gen": 256, "per_stream_tps": [45.87], "md5": ["8e312d7bdd"], "t0": 1796028580.0237937, "t1": 1796028585.8054469}
+{"kind": "conc", "tag": "C", "n": 1, "round": 1, "agg_tps": 50.24, "wall_s": 5.1, "gen": 256, "per_stream_tps": [52.0], "md5": ["8e312d7bdd"], "t0": 1796028585.805832, "t1": 1796028590.9017444}
+{"kind": "conc", "tag": "C", "n": 1, "round": 2, "agg_tps": 53.29, "wall_s": 4.8, "gen": 256, "per_stream_tps": [54.6], "md5": ["8e312d7bdd"], "t0": 1796028590.9021037, "t1": 1796028595.7064044}
+{"kind": "conc", "tag": "C", "n": 1, "round": 3, "agg_tps": 55.61, "wall_s": 4.6, "gen": 256, "per_stream_tps": [56.98], "md5": ["8e312d7bdd"], "t0": 1796028595.7067354, "t1": 1796028600.3100662}
+{"kind": "depth", "tag": "C-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1622.04, "prefill_s": 10.12, "decode_n": 128, "decode_tps": 42.2, "md5": "145c14aa8b", "t0": 1796028600.3562365, "t1": 1796028613.5259335}
+{"kind": "conc", "tag": "D", "n": 1, "round": "warm", "agg_tps": 45.95, "wall_s": 5.57, "gen": 256, "per_stream_tps": [47.63], "md5": ["8e312d7bdd"], "t0": 1796028661.0063515, "t1": 1796028666.5771658}
+{"kind": "conc", "tag": "D", "n": 1, "round": 1, "agg_tps": 52.28, "wall_s": 4.9, "gen": 256, "per_stream_tps": [54.11], "md5": ["8e312d7bdd"], "t0": 1796028666.5775373, "t1": 1796028671.4741833}
+{"kind": "conc", "tag": "D", "n": 1, "round": 2, "agg_tps": 55.36, "wall_s": 4.62, "gen": 256, "per_stream_tps": [56.71], "md5": ["8e312d7bdd"], "t0": 1796028671.4745119, "t1": 1796028676.0986314}
+{"kind": "conc", "tag": "D", "n": 1, "round": 3, "agg_tps": 57.98, "wall_s": 4.42, "gen": 256, "per_stream_tps": [59.35], "md5": ["8e312d7bdd"], "t0": 1796028676.0989714, "t1": 1796028680.5145793}
+{"kind": "depth", "tag": "D-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1627.54, "prefill_s": 10.09, "decode_n": 128, "decode_tps": 43.56, "md5": "145c14aa8b", "t0": 1796028680.5607545, "t1": 1796028693.6027095}
+{"kind": "conc", "tag": "A2", "n": 1, "round": "warm", "agg_tps": 44.14, "wall_s": 5.8, "gen": 256, "per_stream_tps": [45.72], "md5": ["8e312d7bdd"], "t0": 1796028741.004561, "t1": 1796028746.8040674}
+{"kind": "conc", "tag": "A2", "n": 1, "round": 1, "agg_tps": 50.05, "wall_s": 5.11, "gen": 256, "per_stream_tps": [51.8], "md5": ["8e312d7bdd"], "t0": 1796028746.8044832, "t1": 1796028751.9192677}
+{"kind": "conc", "tag": "A2", "n": 1, "round": 2, "agg_tps": 53.12, "wall_s": 4.82, "gen": 256, "per_stream_tps": [54.41], "md5": ["8e312d7bdd"], "t0": 1796028751.9195893, "t1": 1796028756.7390015}
+{"kind": "conc", "tag": "A2", "n": 1, "round": 3, "agg_tps": 55.4, "wall_s": 4.62, "gen": 256, "per_stream_tps": [56.75], "md5": ["8e312d7bdd"], "t0": 1796028756.7394037, "t1": 1796028761.360392}
+{"kind": "depth", "tag": "A2-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1622.41, "prefill_s": 10.12, "decode_n": 128, "decode_tps": 42.09, "md5": "145c14aa8b", "t0": 1796028761.4058719, "t1": 1796028774.5811193}
+{"kind": "long", "req": "1M-cold", "prompt_n": 1034583, "prefill_tps": 534.6, "prefill_s": 1935.1, "decode_tps": 17.2, "md5": "cab887b606", "wall_s": 1939.5}
+{"kind": "long", "req": "after-1M-std", "prompt_n": 10, "prefill_tps": 8.1, "prefill_s": 1.2, "decode_tps": 23.5, "md5": "bc32ecab82", "wall_s": 9.1}
+{"kind": "conc", "tag": "E", "n": 1, "round": "warm", "agg_tps": 41.64, "wall_s": 6.15, "gen": 256, "per_stream_tps": [43.72], "md5": ["8e312d7bdd"], "t0": 1796031441.8706086, "t1": 1796031448.018672}
+{"kind": "conc", "tag": "E", "n": 1, "round": 1, "agg_tps": 51.81, "wall_s": 4.94, "gen": 256, "per_stream_tps": [53.6], "md5": ["8e312d7bdd"], "t0": 1796031448.019068, "t1": 1796031452.9602578}
+{"kind": "conc", "tag": "E", "n": 1, "round": 2, "agg_tps": 54.91, "wall_s": 4.66, "gen": 256, "per_stream_tps": [56.25], "md5": ["8e312d7bdd"], "t0": 1796031452.960633, "t1": 1796031457.622674}
+{"kind": "conc", "tag": "E", "n": 1, "round": 3, "agg_tps": 57.19, "wall_s": 4.48, "gen": 256, "per_stream_tps": [58.57], "md5": ["8e312d7bdd"], "t0": 1796031457.6230214, "t1": 1796031462.0994418}
+{"kind": "depth", "tag": "E-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1590.87, "prefill_s": 10.32, "decode_n": 128, "decode_tps": 42.91, "md5": "145c14aa8b", "t0": 1796031462.1456034, "t1": 1796031475.4638963}
+{"kind": "depth", "tag": "E-d16k", "target": 102400, "prompt_n": 102080, "prefill_tps": 1419.9, "prefill_s": 71.89, "decode_n": 128, "decode_tps": 47.32, "md5": "145c14aa8b", "t0": 1796031475.4802995, "t1": 1796031550.1347947}
+{"kind": "conc", "tag": "F", "n": 1, "round": "warm", "agg_tps": 45.59, "wall_s": 5.62, "gen": 256, "per_stream_tps": [47.24], "md5": ["8e312d7bdd"], "t0": 1796031597.5619943, "t1": 1796031603.1777952}
+{"kind": "conc", "tag": "F", "n": 1, "round": 1, "agg_tps": 51.93, "wall_s": 4.93, "gen": 256, "per_stream_tps": [53.73], "md5": ["8e312d7bdd"], "t0": 1796031603.178187, "t1": 1796031608.1079707}
+{"kind": "conc", "tag": "F", "n": 1, "round": 2, "agg_tps": 55.03, "wall_s": 4.65, "gen": 256, "per_stream_tps": [56.36], "md5": ["8e312d7bdd"], "t0": 1796031608.1083543, "t1": 1796031612.7605991}
+{"kind": "conc", "tag": "F", "n": 1, "round": 3, "agg_tps": 57.58, "wall_s": 4.45, "gen": 256, "per_stream_tps": [58.94], "md5": ["8e312d7bdd"], "t0": 1796031612.760907, "t1": 1796031617.2069905}
+{"kind": "depth", "tag": "F-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1626.48, "prefill_s": 10.09, "decode_n": 128, "decode_tps": 43.2, "md5": "145c14aa8b", "t0": 1796031617.252104, "t1": 1796031630.324064}
+{"kind": "depth", "tag": "F-d16k", "target": 102400, "prompt_n": 102080, "prefill_tps": 1421.73, "prefill_s": 71.8, "decode_n": 128, "decode_tps": 47.58, "md5": "145c14aa8b", "t0": 1796031630.3407063, "t1": 1796031704.8881168}
+{"kind": "long", "req": "1M-cold", "prompt_n": 1034583, "prefill_tps": 534.1, "prefill_s": 1937.2, "decode_tps": 17.57, "md5": "cab887b606", "wall_s": 1941.5}
+{"kind": "long", "req": "after-1M-std", "prompt_n": 10, "prefill_tps": 11.2, "prefill_s": 0.9, "decode_tps": 22.27, "md5": "bc32ecab82", "wall_s": 9.0}

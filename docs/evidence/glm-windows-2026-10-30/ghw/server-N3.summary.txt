@@ -1,0 +1,10 @@
+0.43.516.851 I snapshot_restore: expert store: cache snapshot restored: 12096 experts, 185.5 GB read in 19.8 s (9.4 GB/s)
+0.43.517.142 I valve_start: expert store: memory valve on: host reserve 8192 MiB, HBM node reserve 8192 MiB, floor 10% of the slots, sampled every 500 ms (no PSI trigger: /proc/pressure/memory not writable), released slots re-armed after 10
+0.43.517.155 I impl: 39 layers, q5_K: 14279 slots (127.1%), 3047 of them on the HBM node, stride 15204352 B (bytes)
+0.43.517.156 I impl:  1 layers, q6_K:   366 slots (127.1%), 78 of them on the HBM node, stride 18415616 B (bytes)
+0.43.517.157 I impl:  2 layers, q6_K:   732 slots (127.1%), 156 of them on the HBM node, stride 16318464 B (bytes)
+0.51.660.616 I fill_decode: expert store: 36189 lookups, hit rate 100.0%, 0.0 GB read for decode, 0.0 GB for prefill
+0.51.660.636 I fill_decode: expert store: memory valve: host MemAvailable 140.25 GB (lowest 140.25, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 9505 MB (lowest 9505), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI wake
+0.53.735.078 I llama_moe_cache: ubatch <= 8: hits = 47437, misses = 0, hit rate = 100.00%, uploaded = 0.00 MiB
+0.53.735.099 I llama_moe_cache: expert store: memory valve: host MemAvailable 140.17 GB (lowest 140.17, reserve 8.59), 0 host slots released (0.00 GB), HBM node free 9499 MB (lowest 9499), 0 HBM slots released; 0 releases, 0 re-arms, 0 PSI 
+0.53.988.038 I host bank hooks: early=0/0.000ms real=5502/693.090ms post=0/0.000ms idle_sleeps=377676 lean=1
