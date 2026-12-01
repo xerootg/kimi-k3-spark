@@ -1,0 +1,86 @@
+nuc2 USB 10 GbE latency tuning, Monday 2026-12-01  (Spark 192.168.4.209 <-> nuc2 192.168.4.249, MTU 1500)
+=============================================================================================
+Hardware/driver facts
+- NIC: Realtek RTL8159 (0bda:815a), USB 3.2 Gen2x2 (20 Gb/s, 2 lanes), on the Meteor Lake Thunderbolt-4 xHCI 0000:00:0d.0
+  (BAR0 0x5020100000, IRQ 126, pinned to CPU 8; irqbalance inactive). USB autosuspend off (power/control=on).
+- Driver: Realtek out-of-tree DKMS realtek-r8152 2.22.1 (/usr/src/realtek-r8152-2.22.1/src/r8152.c, 34908 lines), not in-tree.
+  No module parameters. Chip is RTL_VER_16/17 class in the driver.
+- xhci_hcd is BUILT-IN (CONFIG_USB_XHCI_HCD=y), xhci_pci is a module. No imod parameter exists; IR0_IMOD = 0xa0 = 160 x 250 ns = 40 us
+  (kernel default, settable only via a DT property on non-PCI platforms). /dev/mem MMIO access works (IO_STRICT_DEVMEM unset).
+- r8152 ethtool rx-usecs (default 15) -> tp->coalesce -> for this chip: USB_RX_EXTRA_AGGR_TMR = coalesce/8 (units of 8 ns);
+  USB_RX_EARLY_TIMEOUT is FIXED at 640 ns; USB_RX_EARLY_SIZE = (rx_buf_sz 32 KiB - mtu_to_size(mtu) - desc) / 16, i.e. the device
+  flushes an RX bulk transfer when the 32 KiB buffer is nearly full or the timers expire. tx-usecs is not implemented.
+- TX path: start_xmit -> skb_queue_tail -> tasklet_schedule(tx_tl) -> tx_bottom -> r8152_tx_agg_fill: skb_copy_bits into a 16 KiB agg
+  buffer (or SG fill when tp->sg_use) -> usb_submit_urb. One copy + one softirq hop per send.
+- RX path: read_bulk_callback (xHCI IRQ context) -> list_add_tail(rx_done) -> napi_schedule -> r8152_poll -> rx_bottom: per frame
+  napi_alloc_skb + memcpy + napi_gro_receive. One copy + irq->softirq hop. r8152's NAPI is fed by USB completions, so
+  SO_BUSY_POLL / napi_defer_hard_irqs / gro_flush_timeout cannot drive it (confirmed: no effect).
+
+Changes made during the test (ALL restored at the end, verified: IMOD 0xa0, rx-usecs 15, irq126 affinity 8, gro knobs 0, bond active slave unchanged)
+- IR0_IMOD written live through /dev/mem with xhci_imod.py (values 0, 4, back to 160). Non-persistent; reverts on reboot/xhci reset/resume.
+- ethtool -C enx34c8d6b3077e rx-usecs {0,2,5,8,15,30} -> back to 15.
+- /proc/irq/126/smp_affinity_list 8 -> 2 -> 8.
+- /sys/class/net/enx.../gro_flush_timeout 50000 and napi_defer_hard_irqs 10 -> both back to 0.
+- Server processes ran as root with cpu_dma_latency 0 where noted (released on exit).
+No reboot, no module reload, nothing written to disk on nuc2 except ~/kf/rtt/ sources and /tmp pid files.
+
+Results: 16 KiB request + 16 KiB reply, TCP (rrlat, TCP_NODELAY), Spark client -> nuc2 server, 2000 rounds, p50/p90/p99 [min] us,
+irq/rt = nuc2 xHCI interrupts per round trip
+ step                                              p50  p90  p99 [min]  irq/rt
+ baseline, spin both ends                          118  149  237 [88]   3.8
+ baseline, spin + cpu_dma_latency 0                107  144  201 [83]   3.4
+ r8152 rx-usecs 0 only                             132  189  235 [108]  4.5    (worse: 16 KiB burst split into many URBs)
+ IMOD 0 + rx-usecs 0                               123  178  248 [86]   16.1
+ IMOD 1 us + rx-usecs 0                            118  154  201 [95]   9.5
+ IMOD 0 + rx-usecs 15                               95  121  158 [78]   5.5
+ IMOD 0 + rx-usecs 2                                85  143  180 [74]   6.7
+ IMOD 0 + rx-usecs 5  (3 runs)                   81-86 145-153 181-228 [71-73] 7-8   <- best, ~ -25 us p50 vs baseline
+ IMOD 0 + rx-usecs 8                                84  131  184 [73]   7.1
+ IMOD 0 + rx-usecs 30                              100  120  219 [87]   4.8
+ IMOD 0 + rx5, spin but C-states on                 89  148  189 [69]
+ IMOD 0 + rx5, blocking recv both ends             120  201  233 [68]          (vs default blocking 156/223/270 [95])
+ IMOD 0 + rx15, server on IRQ CPU 8                106  162  232 [92]          (same core as IRQ: slightly worse)
+ IMOD 0 + rx15, irq moved to CPU 2, server CPU 3    92  146  195 [79]          (no gain from placement)
+ IMOD 0 + rx15, gro_flush 50 us, defer 10           96  136  173 [80]          (no effect)
+ Stack comparison at IMOD 0 + rx-usecs 5, spin + L0:
+   TCP                                              81-86                 (above)
+   UDP one sendmsg with UDP_SEGMENT + UDP_GRO       96  122  154 [91]   4.9
+   UDP GSO send, no GRO on receive                 138  235  256 [100]  6.4
+   UDP as 12 separate datagrams                    152  219  238 [117]  13.9
+   (same, DEFAULT IMOD 40/rx15: UDP GSO+GRO 137/179/250, TCP 110/138/188, TCP blocking 156/223/270)
+ 64 B UDP ping-pong (spin + L0): default 45/82/157 [36] -> rx-usecs 0: 41/70/100 [33] -> IMOD 0 + rx0: 37.5/62/99 [31]
+   -> IMOD 1 us + rx0: 35.5/43/106 [31] -> IMOD 0 + rx15: 41/48/81 [37]; blocking at IMOD 0 + rx0: 39/55/105 [32]
+ Run-to-run noise: about +-8 us on p50, +-20 us on p90 (nuc2 runs k8s workloads).
+
+Where the remaining ~85 us goes (estimate, 16 KiB each way): wire serialization 2 x 13 us at 10 Gb/s = 26; USB bulk transfer of 16 KiB
+over 20 Gb/s USB, 2 x ~8 us = 16; device RX aggregation timers 2 x ~5 = 10; four host hops (irq -> softirq -> socket wake -> send),
+~16; Spark mlx5 + switch ~10. Observed minimum 68-73 us is the practical floor for this adapter at MTU 1500.
+
+Patch candidates
+A. No rebuild (knobs)
+ A1. xHCI IR0_IMOD 40 us -> 0 (or 1 us). Gain: -25 us p50 on 16 KiB TCP, -7 us on 64 B, p90/p99 improve too. How: xhci_imod.py
+     0x5020100000 0 (needs root), make persistent with a systemd oneshot at boot + a udev rule on resume of 0000:00:0d.0.
+     Risk: more interrupts under bulk load (one IRQ per USB event; still bounded by r8152 URB aggregation, ~10 k irq/s at 9.4 Gb/s
+     measured earlier was fine at 40 us; at 0 expect a few x more). IMOD 4 (1 us) is a safe middle. Note IMODC must not be touched;
+     the script writes only the interval half.
+ A2. ethtool -C enx... rx-usecs 5 (2..8 all fine). Gain alone small; needed with A1 (keeps a 16 KiB burst in one URB; rx-usecs 0 fragments
+     it and loses 30-40 us). Persistent: networkd .link or a udev rule. Risk: none meaningful.
+ A3. Receiver must not sleep: spinning or cpu_dma_latency 0 (-L 0) is worth ~35 us on 16 KiB; blocking recv costs that back.
+ A4. Use TCP (TSO+GRO) or UDP with UDP_SEGMENT + UDP_GRO for 16 KiB; never per-MTU datagrams (+65 us).
+ A5. Not worth doing: IRQ affinity games, napi_defer_hard_irqs/gro_flush_timeout, SO_BUSY_POLL, threadirqs (would add a wakeup).
+B. Driver patch (DKMS r8152, out-of-tree rebuild on the NUCs is fine)
+ B1. Skip the TX tasklet hop: in rtl8152_start_xmit, when tx_free is non-empty, call tx_bottom() directly under tx_lock instead of
+     tasklet_schedule. Expected -2..-5 us per send (softirq dispatch; more when ksoftirqd is involved). Risk: medium (reentrancy with
+     write_bulk_callback which also schedules the tasklet; must keep the tasklet for the completion path).
+ B2. Expose USB_RX_EARLY_SIZE via ethtool rx-frames (or a module param) so the device flushes a URB after e.g. 16 KiB instead of
+     waiting for USB_RX_EXTRA_AGGR_TMR. Expected -2..-5 us on 16 KiB. Risk: low (register already written at enable; needs re-enable).
+ B3. Module parameter for the default coalesce (hardcoded 15000 ns in six places) and the 640 ns early timeout. Convenience only.
+ B4. RX zero-copy (build_skb over the URB page instead of napi_alloc_skb + memcpy): ~1 us per frame, ~10 us per 16 KiB at most.
+     Risk: medium-high (URB buffers are reused; needs page refcounting). Lowest value per risk.
+C. Kernel patch (rebuild Ubuntu 6.8 kernel; xhci_hcd is built-in)
+ C1. Add module_param imod_interval to drivers/usb/host/xhci.c (default 40000 ns) and use it in xhci_gen_setup/xhci_add_interrupter;
+     boot with xhci_hcd.imod_interval=0 (or 1000). Same gain as A1, cleanly persistent. Risk: low; A1 gives the same result without a rebuild.
+
+Realistic target with A1+A2+A3+A4 only: 16 KiB round trip ~80-85 us p50, ~70 us min, ~150 us p90, <=230 us p99 (from 118/149/237).
+Driver patches B1+B2 might buy another ~5-10 us. The rest is wire + USB serialization: new hardware (PCIe/Thunderbolt NIC) is the only
+way below ~60 us.
