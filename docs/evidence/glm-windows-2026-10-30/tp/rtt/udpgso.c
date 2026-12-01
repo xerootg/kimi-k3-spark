@@ -139,6 +139,8 @@ int main(int argc, char **argv) {
     struct sockaddr_in a = { .sin_family = AF_INET, .sin_port = htons(atoi(argv[3])) };
     inet_aton(argv[2], &a.sin_addr);
     int size = atoi(argv[4]), n = atoi(argv[5]); if (size < HDR) size = HDR;
+    if (size % seg && size % seg < HDR) {   // the last segment must carry its whole header
+        int up = size + (HDR - size % seg); fprintf(stderr, "size %d rounded up to %d so the last segment holds a %d-byte header\n", size, up, HDR); size = up; }
     if ((size + seg - 1) / seg > MAXSEG || size > (1 << 16)) { fprintf(stderr, "too many segments\n"); return 2; }
     if (sport) { struct sockaddr_in b = { .sin_family = AF_INET, .sin_port = htons(sport) }; int one = 1;
         setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one); if (bind(fd, (struct sockaddr *)&b, sizeof b)) { perror("bind sport"); return 1; } }
