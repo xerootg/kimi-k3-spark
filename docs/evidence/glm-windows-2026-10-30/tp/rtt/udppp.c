@@ -120,9 +120,9 @@ int main(int argc, char **argv) {
             ssize_t r = rx(fd, buf, 65536, &from, 0);
             if (r < (ssize_t)sizeof(struct hdr)) continue;
             struct hdr h; memcpy(&h, buf, sizeof h);
-            if (h.n == 0 || h.n > 4096 || h.k >= h.n) continue;
+            if (h.n == 0 || h.n > 4096 || h.idx >= h.n) continue;
             if (h.seq != cur) { cur = h.seq; got = 0; }
-            lens[h.k] = (size_t)r;
+            lens[h.idx] = (size_t)r;
             got++;
             if (got < h.n) continue;
             // all chunks for this seq: reply with n chunks, each the length of the request chunk with the same index
