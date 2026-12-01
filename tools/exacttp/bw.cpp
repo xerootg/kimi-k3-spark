@@ -49,7 +49,7 @@ int main(int argc, char ** argv) {
     std::vector<float> x(k, 0.5f);
     const int64_t rows = total / (k * 4);
     std::vector<float> out(rows);
-    std::vector<uint64_t> sink(256);
+    std::vector<uint64_t> sink(65536); // one entry per 8 MiB chunk: no two workers share an entry
     for (int nthr : thr) {
         double bs = 1e30, bg = 1e30;
         for (int r = 0; r < reps; r++) {
@@ -60,7 +60,7 @@ int main(int argc, char ** argv) {
                 const __m256i * p = (const __m256i *) (W + (a << 20)); const __m256i * e = (const __m256i *) (W + (b << 20));
                 for (; p < e; p += 4) { s0 = _mm256_add_epi64(s0, _mm256_load_si256(p)); s1 = _mm256_add_epi64(s1, _mm256_load_si256(p + 1)); s2 = _mm256_add_epi64(s2, _mm256_load_si256(p + 2)); s3 = _mm256_add_epi64(s3, _mm256_load_si256(p + 3)); }
                 s0 = _mm256_add_epi64(_mm256_add_epi64(s0, s1), _mm256_add_epi64(s2, s3));
-                sink[a % 256] += _mm256_extract_epi64(s0, 0) + _mm256_extract_epi64(s0, 1);
+                sink[(a >> 3) & 65535] += _mm256_extract_epi64(s0, 0) + _mm256_extract_epi64(s0, 1);
             }));
             // fp32 GEMV
             bg = std::min(bg, run(nthr, cpus, rows, 256, [&](int64_t a, int64_t b) {

@@ -85,7 +85,7 @@ inline void block_results(const uint8_t * blk, YPrep & P, int kbx, float * out) 
             const __m256i lo = _mm256_and_si256(i ? _mm256_srli_epi16(qs, 4) : qs, m0f);
             const __m256i hi = _mm256_and_si256(_mm256_slli_epi16(_mm256_srli_epi16(qh, sh), 4), m10);
             const __m256i v = _mm256_or_si256(lo, hi);
-            const __m256i u = _mm256_load_si256((const __m256i *) (yq + 32 * sh));
+            const __m256i u = _mm256_loadu_si256((const __m256i *) (yq + 32 * sh)); // std::vector storage is not 32-byte aligned
             f[i][q] = fold_lanes(dp4a8(_mm256_setzero_si256(), v, u));
         }
     }
@@ -133,7 +133,8 @@ inline float row_exact(const uint8_t * row, YPrep & P, int nwarps, float * rbuf 
     a = _mm256_add_ps(a, _mm256_permute2f128_ps(a, a, 1));                                      // xor4
     a = _mm256_add_ps(a, _mm256_permute_ps(a, _MM_SHUFFLE(1, 0, 3, 2)));                        // xor2
     a = _mm256_add_ps(a, _mm256_permute_ps(a, _MM_SHUFFLE(2, 3, 0, 1)));                        // xor1
-    return _mm256_cvtss_f32(a);
+    // the kernel's FTZ arithmetic writes a canonical NaN (0x7fffffff); x86 produces 0xffc00000: canonicalize like the oracle
+    return q5k::ftz(_mm256_cvtss_f32(a));
 }
 
 void pin(int cpu) { cpu_set_t s; CPU_ZERO(&s); CPU_SET(cpu, &s); sched_setaffinity(0, sizeof s, &s); }
@@ -201,12 +202,15 @@ int main(int argc, char ** argv) {
         }
         // exactness: every float of every copy against the dump (copy c row r = dump row (r + 7c) mod m)
         int64_t ndiff = 0; int maxulp = 0;
+        static int64_t ndiff_total = 0;
         for (int c = 0; c < n; c++) { const int64_t sh = (c * 7) % m; for (int64_t r = 0; r < m; r++) {
             const float a = out[(size_t) c * m + r], b = yref[(r + sh) % m];
             if (q5k::bits(a) != q5k::bits(b)) { ndiff++; maxulp = std::max(maxulp, q5k::ulp_diff(a, b)); } } }
         printf("threads %2d: best %7.1f ms  mean %7.1f ms  %6.2f GB/s (best)  %6.2f GB/s (mean)  exact: %lld of %lld floats differ%s\n",
                nthr, best * 1e3, sum / reps * 1e3, region / best / 1e9, region / (sum / reps) / 1e9, (long long) ndiff, (long long) n * m,
                ndiff ? (std::string("  MAX ULP ") + std::to_string(maxulp)).c_str() : "  (bit-exact)");
+        ndiff_total += ndiff;
+        if (ndiff_total && nthr == 14) { fprintf(stderr, "NOT EXACT: %lld differing floats over the thread sweep\n", (long long) ndiff_total); return 1; }
     }
     return 0;
 }

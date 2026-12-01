@@ -101,6 +101,7 @@ int main(int argc, char **argv) {
         else { fprintf(stderr, "unknown opt %s\n", argv[i]); return 2; }
     }
     if (chunk < (int)sizeof(struct hdr) + 1 || chunk > 65000) { fprintf(stderr, "bad chunk\n"); return 2; }
+    // (the client checks nchunks <= 4096 below)
     int payload = chunk - sizeof(struct hdr);
     char *buf = malloc(65536);
     memset(buf, 0x5a, 65536);
@@ -116,13 +117,15 @@ int main(int argc, char **argv) {
         struct sockaddr_in from;
         uint32_t cur = ~0u, got = 0;
         static size_t lens[4096]; // each chunk's length as received, so the reply mirrors the request byte for byte
+        static unsigned char seen[4096];
         for (;;) {
             ssize_t r = rx(fd, buf, 65536, &from, 0);
             if (r < (ssize_t)sizeof(struct hdr)) continue;
             struct hdr h; memcpy(&h, buf, sizeof h);
             if (h.n == 0 || h.n > 4096 || h.idx >= h.n) continue;
-            if (h.seq != cur) { cur = h.seq; got = 0; }
-            lens[h.idx] = (size_t)r;
+            if (h.seq != cur) { cur = h.seq; got = 0; memset(seen, 0, h.n); }
+            if (seen[h.idx]) continue;      // a duplicated datagram does not stand in for a missing index
+            seen[h.idx] = 1; lens[h.idx] = (size_t)r;
             got++;
             if (got < h.n) continue;
             // all chunks for this seq: reply with n chunks, each the length of the request chunk with the same index
@@ -143,6 +146,7 @@ int main(int argc, char **argv) {
     if (connect(fd, (struct sockaddr *)&a, sizeof a)) { perror("connect"); return 1; }
     tune(fd);
     uint32_t nchunks = (size + payload - 1) / payload; if (nchunks == 0) nchunks = 1;
+    if (nchunks > 4096) { fprintf(stderr, "too many chunks\n"); return 2; }
     int last = size - (nchunks - 1) * payload; if (last <= 0) last = 1;
     double *lat = malloc(sizeof(double) * n);
     int kept = 0, lost = 0, short_replies = 0;
@@ -157,13 +161,15 @@ int main(int argc, char **argv) {
         }
         double deadline = t0 + timeout_ms * 1000.0;
         uint32_t got = 0; int timed_out = 0; size_t bytes = 0;
+        unsigned char rseen[4096]; memset(rseen, 0, nchunks);
         while (got < nchunks) {
             ssize_t r = rx(fd, buf, 65536, &from, deadline);
             if (r == 0) { timed_out = 1; break; }
             if (r < (ssize_t)sizeof(struct hdr)) continue;
             struct hdr h; memcpy(&h, buf, sizeof h);
-            if (h.seq != seq) continue;  // stale reply from a lost round
-            got++; bytes += (size_t)r - sizeof h;
+            if (h.seq != seq || h.n != nchunks || h.idx >= nchunks) continue;  // stale or malformed reply
+            if (rseen[h.idx]) continue;  // a duplicate does not complete the exchange
+            rseen[h.idx] = 1; got++; bytes += (size_t)r - sizeof h;
         }
         double t1 = now_us();
         if (timed_out) { lost++; continue; }
