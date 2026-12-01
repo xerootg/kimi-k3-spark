@@ -181,6 +181,7 @@ int main(int argc, char ** argv) {
 #else
            "avx2 maddubs fallback");
 #endif
+    int64_t ndiff_total = 0;
     for (int nthr : thr_list) {
         double best = 1e30, sum = 0;
         for (int r = 0; r < reps; r++) {
@@ -202,7 +203,6 @@ int main(int argc, char ** argv) {
         }
         // exactness: every float of every copy against the dump (copy c row r = dump row (r + 7c) mod m)
         int64_t ndiff = 0; int maxulp = 0;
-        static int64_t ndiff_total = 0;
         for (int c = 0; c < n; c++) { const int64_t sh = (c * 7) % m; for (int64_t r = 0; r < m; r++) {
             const float a = out[(size_t) c * m + r], b = yref[(r + sh) % m];
             if (q5k::bits(a) != q5k::bits(b)) { ndiff++; maxulp = std::max(maxulp, q5k::ulp_diff(a, b)); } } }
