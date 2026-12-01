@@ -4,9 +4,13 @@ Tokens are delimited by the Q4_K output-head GEMV ((ggml_type)12). Prints wall a
 steady tokens), the kernel families, the mailbox waits after k_bank_request, and one mid layer in full with --layer."""
 import csv, re, sys, collections, statistics, argparse
 ap = argparse.ArgumentParser(); ap.add_argument("csv"); ap.add_argument("--layer", type=int, default=-1); ap.add_argument("--skip", type=int, default=8)
+ap.add_argument("--token-grid", type=int, default=0, help="GrdX of the output-head GEMV that delimits tokens (default: the largest mul_mat_vec_q grid in the trace)")
 a = ap.parse_args()
-rows = sorted((int(r["Start (ns)"]), int(r["Duration (ns)"]), r["Name"]) for r in csv.DictReader(open(a.csv)))
-outs = [i for i, (s, d, n) in enumerate(rows) if "(ggml_type)12," in n]
+raw = list(csv.DictReader(open(a.csv)))
+grid = a.token_grid or max(int(r["GrdX"] or 0) for r in raw if "mul_mat_vec_q<" in r["Name"])
+rows = sorted((int(r["Start (ns)"]), int(r["Duration (ns)"]), r["Name"], int(r["GrdX"] or 0)) for r in raw)
+outs = [i for i, (s, d, n, g) in enumerate(rows) if "mul_mat_vec_q<" in n and g == grid]
+rows = [(s, d, n) for s, d, n, g in rows]
 def short(n):
     m = re.match(r"(?:void )?([\w:\[\] -]+?)(<[^(]*>)?(\(|$)", n)
     if not m: return n[:60]
@@ -15,7 +19,7 @@ def short(n):
 def fam(n):
     if "mul_mat_vec_q" in n:
         t = n.split("(ggml_type)")[1].split(",")[0]
-        return {"13":"spine Q5_K","14":"spine Q6_K","8":"spine Q8_0","12":"output Q4_K","17":"experts IQ2_XS","18":"experts IQ3_XXS","23":"experts IQ4_XS"}.get(t, "mmvq T"+t) + (" (moe)" if "_moe" in n else "")
+        return {"13":"spine Q5_K","14":"spine Q6_K","8":"spine Q8_0","12":"output Q4_K","15":"spine Q8_K","17":"experts IQ2_XS","18":"experts IQ3_XXS","23":"experts IQ4_XS"}.get(t, "mmvq T"+t) + (" (moe)" if "_moe" in n else "")
     if "mul_mat_vec_f" in n: return "router F32"
     if "quantize_q8_1" in n: return "quantize"
     if "memcpy" in n or "memset" in n: return "memcpy"

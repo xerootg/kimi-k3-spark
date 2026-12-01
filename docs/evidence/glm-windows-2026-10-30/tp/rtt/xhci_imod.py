@@ -11,7 +11,8 @@ off = rtsoff + 0x24
 cur = struct.unpack_from("<I", m, off)[0]
 print(f"IR0_IMOD was 0x{cur:08x}: interval {cur & 0xffff} x 250ns = {(cur & 0xffff) / 4:.2f} us")
 if len(sys.argv) > 2:
-    v = int(sys.argv[2], 0) & 0xffff
+    # IMOD is {IMODC counter: bits 31..16, IMODI interval: bits 15..0}; change only the interval, keep the counter
+    v = (cur & 0xffff0000) | (int(sys.argv[2], 0) & 0xffff)
     struct.pack_into("<I", m, off, v)
     now = struct.unpack_from("<I", m, off)[0]
     print(f"IR0_IMOD now 0x{now:08x}: interval {now & 0xffff} x 250ns = {(now & 0xffff) / 4:.2f} us")
