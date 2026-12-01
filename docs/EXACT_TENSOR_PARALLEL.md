@@ -59,7 +59,12 @@ written from `mul_mat_vec_q`) and a certified portable implementation.
 - The remote tier (patches 0003, 0049, 0067): the Spark posts expert ids and the input vector to boxes over TCP,
   gets rows back, merges them in a fixed order after the late matmul; byte-exact at one to five clients
   (window nuc5). Its transport (`remote_client`, pipelined, busy-polled socket) and its server framing
-  (`int32[17] + f32 input -> f32 rows`) are the seed of the row-server protocol.
+  are the seed of the row-server protocol. The Flash framing (`tools/glm53/flash/f53s.cpp`): request
+  `int32[4 + 2*KMAX] { magic|k, ntok, seq, 0, (gid, tok) x k }` followed by `ntok x 4096` f32 inputs, reply `k` rows
+  of 4096 f32 in request order, NaN rows for pairs the box does not hold; the magic names the arithmetic mode the
+  engine's own kernel uses (`0x4E440000` four-warp `ncols_dst=1`, `0x4E450000` the one-warp-per-token
+  batch-invariant kernel) so a box can never answer in the wrong reduction order. A row-server protocol keeps
+  that discriminator: every exact spec gets a mode id, and a reply in another mode is refused.
 - Batch-invariant decode (0054-0067): a sequence's bytes do not depend on who else is in the batch. Needed so
   the partner's rows for one stream do not depend on the batch either.
 - The placement tools (`tools/glm53/place.py`, `PLACEMENT.md`): ownership of experts by box from routing traces;
@@ -113,26 +118,35 @@ number, no retransmission state (a lost frame is a lost token: abort and resync,
 
 ## 5. What it gives
 
-Decode is bandwidth-bound, but not all of the token is partitionable. From the traced token (53.8 ms in window
-kw, 18.6 tok/s under the tracer; the deployed server does 17.49 tok/s = ~57 ms with its own overhead): the dense
-GEMVs take 31.8 ms (~220 GB/s) and the routed experts 15.9 ms (~170 GB/s) — the 47.7 ms that output-row
-partitioning can share; the ~2500 small kernels (5.1 ms), the quantize launches (1.7), the router (1.0) and the
-output head (1.6, kept local in a first version) stay on the owner: ~9.4 ms whatever the partners do (some of it
-overlaps the partners' work; this table does not count on that). Token time = 9.4 + 47.7 x (1 - share) + link,
-where the share follows the partners' certified read speed against the Spark's 220 GB/s.
+Decode is bandwidth-bound, but not all of the token is partitionable. Kernel time per token in trace A2 (window
+kw; kernel sums over 55 tokens, `kw/tokbreak-A2.txt`; the GPU is covered 52.7 of the 53.8 ms wall, the rest
+idle; the deployed server does 17.49 tok/s = ~57 ms with its own overhead), in disjoint categories:
 
-| partner(s) | partner read speed (GB/s) | share off the Spark | per token, 40 us link | per token, 8 us link |
-|---|---|---|---|---|
-| two NUCs, today's exact kernels (~20-23 each) | 45 | 17 % | ~55 ms (18 tok/s: no gain) | ~50 ms (20) |
-| two NUCs, bandwidth-bound exact kernels (~45 each, section 6) | 90 | 29 % | ~49 ms (20) | ~44 ms (23) |
-| two NUCs at the **measured** 120 us link | 90 | 29 % | ~60 ms (17: slower than today) | - |
-| one Strix/Gorgon Halo box (~220) | 220 | 50 % | ~39 ms (26) | ~34 ms (29) |
-| Halo + two NUCs | 310 | 58 % | ~35 ms (29) | ~31 ms (33) |
+| category | ms/token | partitionable by output rows? |
+|---|---|---|
+| dense GEMVs Q5_K + Q6_K + Q8_0 (attention projections, shared FFN, hyper-connection) | 29.3 | yes |
+| routed experts (IQ2_XS, IQ3_XXS, IQ4_XS) | 17.1 | yes, by expert |
+| output head Q4_K | 1.6 | yes, but kept on the owner in a first version |
+| router F32 GEMV | 1.0 | no (owner) |
+| quantize launches | 1.7 | no (owner; one per GEMV it runs) |
+| small kernels (norms, bcasts, state ops, ~2500 launches) | 5.1 | no (owner) |
+| kernel sum | 55.8 | (overlaps on two streams; wall 53.8) |
 
-Against the deployed 17.5 tok/s: the existing NUCs give at best +15-30 %, and only with both bandwidth-bound exact
-kernels and a sub-40 us link; a Halo-class partner gives +50-65 %. The owner's fixed ~9.4 ms is why doubling the
-read bandwidth does not double the speed; shrinking that tail (the launch-fusion work listed in the ledger) helps
-every configuration.
+Partitionable: 46.4 ms. Retained on the owner: 9.4 ms. Token time = 9.4 + 46.4 x (1 - share) + link, where the
+share follows the partners' certified read speed against the Spark's 220 GB/s; the retained part partly
+overlaps the partners' work (not counted), and the owner's quantize launches shrink with its share (not counted).
+
+| partner(s) | partner read speed (GB/s) | share off the Spark | 40 us link | 8 us link | measured 120 us link |
+|---|---|---|---|---|---|
+| two NUCs, today's exact kernels (~20-23 each) | 45 | 17 % | ~53 ms (19 tok/s: level) | ~49 ms (20) | ~65 ms (15: slower) |
+| two NUCs, bandwidth-bound exact kernels (~45 each) | 90 | 29 % | ~48 ms (21) | ~43 ms (23) | ~59 ms (17: slower) |
+| one Strix/Gorgon Halo box (~220) | 220 | 50 % | ~38 ms (26) | ~34 ms (30) | - |
+| Halo + two NUCs | 310 | 58 % | ~35 ms (29) | ~30 ms (33) | - |
+
+Against the deployed 17.5 tok/s: on the existing links (120 us measured, section 4) the NUCs make the token
+slower, whatever their kernels do; with a sub-40 us link they would give at most +20 %; a Halo-class partner with
+RoCE gives +50-70 %. The owner's fixed ~9.4 ms is why doubling the read bandwidth does not double the speed;
+shrinking that tail (the launch-fusion work in the ledger) helps every configuration.
 
 ## 6. Measure first (cheap, decides the rest)
 
@@ -159,6 +173,7 @@ every configuration.
 The engine work is the same whichever partner exists, so it is not wasted by buying a box later. Order:
 (1) the two measurements above (two evenings); (2) the Q5_K/Q6_K/Q8_0 exact spec and portable kernels with the
 dump gate (the pattern exists; weeks); (3) the row-ownership graph in the fork, dense layers first with the
-NUCs as partners, byte-identical by the standard fixtures; (4) KDA head ownership; (5) the transport. Expect a
-quarter of evenings for the existing hardware to reach ~23-26 tok/s; the Halo box then slots into the same
-protocol for ~31-36.
+NUCs as partners, byte-identical by the standard fixtures; (4) KDA head ownership; (5) the transport. With the
+link floor measured, the existing hardware does not reach a gain at all; the engine and spec work (a quarter of
+evenings) pays only with a partner on a sub-40 us link: a Halo-class box with RoCE for ~26-30 tok/s, or any
+box of that bandwidth on a PCIe NIC.
