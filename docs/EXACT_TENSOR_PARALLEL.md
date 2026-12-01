@@ -109,8 +109,9 @@ and must be redone with the real sizes before it is used to accept or reject the
 | bespoke hardware on a PCIe/CXL link | design parameter | - | the row-server protocol is the interface |
 
 **Measured verdict for the existing boxes (evidence `tp/rtt/`):** the 16 KiB exchange floor on the NUC USB adapters is
-~120 us p50 even with user-space spinning, and ~140 waits per token make that ~17 ms: more than the NUCs' whole
-share of the reading can save. On this hardware the link, not the kernels, rules the NUC route out; only a NUC with
+~120 us p50 even with user-space spinning, and ~140 waits per token make that ~17 ms: about what the NUCs' whole
+share of the reading can save even at their measured 74 GB/s exact-kernel speed (section 6), so the best case is
+level with today. On this hardware the link, not the kernels, rules the NUC route out; only a NUC with
 a PCIe or Thunderbolt NIC toward the Spark (the Spark has no Thunderbolt) would change that.
 
 The transport is a separate, testable piece: a request/response of 16 KB in, N x 16 KB out, with a sequence
@@ -140,6 +141,7 @@ overlaps the partners' work (not counted), and the owner's quantize launches shr
 |---|---|---|---|---|---|
 | two NUCs, today's exact kernels (~20-23 each) | 45 | 17 % | ~53 ms (19 tok/s: level) | ~49 ms (20) | ~65 ms (15: slower) |
 | two NUCs, bandwidth-bound exact kernels (~45 each) | 90 | 29 % | ~48 ms (21) | ~43 ms (23) | ~59 ms (17: slower) |
+| two NUCs at the **measured** exact Q5_K speed (74 each, 14 threads) | 148 | 40 % | ~43 ms (23) | ~38 ms (26) | ~54 ms (18.5: level) |
 | one Strix/Gorgon Halo box (~220) | 220 | 50 % | ~38 ms (26) | ~34 ms (30) | - |
 | Halo + two NUCs | 310 | 58 % | ~35 ms (29) | ~30 ms (33) | - |
 
@@ -150,12 +152,19 @@ shrinking that tail (the launch-fusion work in the ledger) helps every configura
 
 ## 6. Measure first (cheap, decides the rest)
 
-1. **NUC exact-kernel read ceiling.** Today's exact expert kernels are compute-bound (20-23 of 59 GB/s). Can an
-   exact kernel be bandwidth-bound? The spec fixes the *order* of the arithmetic, not its vectorization: a
-   fixed order can still be evaluated with wide integer dot products (AVX2/AVX-VNNI on the cores, `dp4a`-class
-   on the Arc) as long as the accumulation tree is the specified one. Build the Q5_K GEMV spec + a fast exact
-   CPU and a SYCL implementation; measure GB/s against `g53cs`' bench; gate with the dump replay.
-   Also: DIMM speed on the NUCs (the platform takes DDR5-6400; 5600 -> 6400 is +14 % for free).
+1. **NUC exact-kernel read ceiling: done 2026-12-01, yes** (`tools/exacttp/`: `SPEC-q5k.md`, `q5k_exact.h`,
+   `q5k_ref.cpp`, `q5k_fast.cpp`, `bw.cpp`, `dump.cpp`, `RESULT.md`; dumps on the Spark under `~/kf/exacttp/`).
+   The spec of the production dispatch (`mul_mat_vec_q<Q5_K,1,false,false,false>` under
+   `GGML_CUDA_BATCH_INVARIANT=1`: 4 warps, 128 virtual threads per row, dp4a over 8 values, FTZ fp32 with the
+   exact FMA/FADD pattern read from the SASS, the ((w0+w1)+w2)+w3 cross-warp sum then the xor butterfly) is
+   reproduced bit for bit by a scalar reference on the Spark's Grace cores and on nuc2, and by a fast AVX2/AVX-VNNI
+   kernel: 0 differing floats over 376,832 outputs (46 rotated 1 GiB copies), also for 2048x4096 and for the
+   8-warp order without batch invariance (checking one order's dump against the other differs in 4,924 of 8,192
+   rows by 1-2 ulp: the reduction order is load-bearing). Speed on nuc2: **63.7 GB/s at 8 threads, 73.7 at 14, i.e.
+   81-90 % of the box's measured 82 GB/s streaming read** (2 x 32 GB DDR5-5600; the earlier 59 GB/s figure was low),
+   against ~20-23 for the compute-bound exact expert kernels. One thread is compute-bound (~50 cycles per
+   176-byte block). Q6_K has a scalar spec and reference (0 differ; its SASS fuses the final add into an FFMA
+   where Q5_K does not), no fast kernel yet; Q8_0 and the Arc/SYCL path are next.
 2. **Round-trip floor on the existing adapters: done 2026-12-01** (`evidence/.../tp/rtt/`: `udppp.c`, `rrlat.c -p`,
    `run.sh`, `results.txt`). 16 KiB each way: TCP with a spinning receiver 120 us p50 / 90 min / 230 p99
    Spark<->nuc2; UDP in 12 datagrams 180-210 us even tuned; 64 B rounds 41 us p50 only with the NUC kept hot
