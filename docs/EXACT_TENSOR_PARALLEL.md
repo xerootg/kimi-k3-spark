@@ -105,6 +105,7 @@ and must be redone with the real sizes before it is used to accept or reject the
 |---|---|---|---|
 | today: kernel TCP, Spark <-> NUC USB 10GbE, 16 KiB each way | **120 us p50, 90 us min, 150 p90, 230 p99 (measured 2026-12-01, spinning receiver, TCP_NODELAY)** | ~17 ms | the NUC's USB NIC costs 30-35 us per traversal; 64 B rounds are bimodal (43 / 77 us, the xHCI 40 us interrupt quantum) |
 | the same adapters, everything tuned (spin, cpu_dma_latency 0, r8152 rx-usecs 0; UDP 12 x 1472 B) | 64 B: 41 us p50; 16 KiB UDP: to be re-measured (the first run's server replied short, see `rtt/results.txt`); TCP 16 KiB is the valid figure | ~17 ms | measured; the Spark's ConnectX coalescing changes nothing (rx-usecs 0: identical); the floor is the USB-NIC end |
+| the same adapters with the driver/kernel levers found 2026-12-01 (`rtt/NOTES-nuc-usb-driver.txt`): xHCI interrupt moderation 40 us -> 0 (IR0_IMOD, written live through /dev/mem; xhci_hcd is built in, no module parameter in Ubuntu 6.8), r8152 rx-usecs 5, spinning receiver, TCP or UDP with UDP_SEGMENT+UDP_GRO | **81-86 us p50, ~145 p90, 180-230 p99, 70 min** (3 runs); 64 B 35.5 us p50 | ~11.5 ms | -35 us from knobs alone; driver patches (tx_bottom inline instead of the tasklet, URB early-size flush) worth another 5-10; the remaining ~70 us is wire serialization (2 x 13), USB bulk (2 x 8), device aggregation and four host hops: below ~60 us needs a PCIe/Thunderbolt NIC |
 | RoCE, ConnectX on both ends (a PCIe-slot box: ConnectX-5 ~$150 + QSFP28 adapter) | 5-10 us | ~1 ms | the real thing |
 | bespoke hardware on a PCIe/CXL link | design parameter | - | the row-server protocol is the interface |
 
@@ -141,12 +142,13 @@ overlaps the partners' work (not counted), and the owner's quantize launches shr
 |---|---|---|---|---|---|
 | two NUCs, today's exact kernels (~20-23 each) | 45 | 17 % | ~53 ms (19 tok/s: level) | ~49 ms (20) | ~65 ms (15: slower) |
 | two NUCs, bandwidth-bound exact kernels (~45 each) | 90 | 29 % | ~48 ms (21) | ~43 ms (23) | ~59 ms (17: slower) |
-| two NUCs at the **measured** exact Q5_K speed (74 each, 14 threads) | 148 | 40 % | ~43 ms (23) | ~38 ms (26) | ~54 ms (18.5: level) |
+| two NUCs at the **measured** exact Q5_K speed (74 each, 14 threads) | 148 | 40 % | ~43 ms (23) | ~38 ms (26) | ~54 ms (18.5: level) at 120 us; **~49 ms (20.5) at the tuned 82 us** |
 | one Strix/Gorgon Halo box (~220) | 220 | 50 % | ~38 ms (26) | ~34 ms (30) | - |
 | Halo + two NUCs | 310 | 58 % | ~35 ms (29) | ~30 ms (33) | - |
 
-Against the deployed 17.5 tok/s: on the existing links (120 us measured, section 4) the NUCs make the token
-slower, whatever their kernels do; with a sub-40 us link they would give at most +20 %; a Halo-class partner with
+Against the deployed 17.5 tok/s: on the existing links as they are (120 us) the NUCs make the token slower; with
+the xHCI/r8152 levers of section 4 (82 us) and their measured 74 GB/s exact kernels they reach ~20-21 tok/s
+(+10-17 %); with a sub-40 us link at most +20-30 %; a Halo-class partner with
 RoCE gives +50-70 %. The owner's fixed ~9.4 ms is why doubling the read bandwidth does not double the speed;
 shrinking that tail (the launch-fusion work in the ledger) helps every configuration.
 
@@ -171,8 +173,13 @@ shrinking that tail (the launch-fusion work in the ledger) helps every configura
    (cpu_dma_latency 0, r8152 rx-usecs 0, both runtime-only). NUC<->NUC over two USB adapters: min 62-70 us, so
    each USB NIC end costs ~30-35 us; the Spark and switch share ~10 us; the Spark's ConnectX coalescing is
    irrelevant (rx-usecs 0 changed nothing). MTU 1500 everywhere; Spark bond0 is LACP over the ConnectX and the
-   onboard Realtek 10G, so a flow's NIC depends on the port pair. **Verdict: not near 40 us; the NUC route is
-   out on the existing links.**
+   onboard Realtek 10G, so a flow's NIC depends on the port pair. **Verdict: not near 40 us as shipped.** Follow-up the same day (`rtt/NOTES-nuc-usb-driver.txt`, `xhci_imod.py`,
+   `udpgso.c`): the xHCI interrupt moderation (40 us) is the quantum; with it at 0 (live MMIO write), r8152
+   rx-usecs 5 (0 is worse: a 16 KiB burst splits into many URBs), a spinning receiver and TCP or UDP-GSO/GRO the
+   16 KiB round trip is 81-86 us p50 / 70 min; nothing persistent was changed. To keep it: a boot-time oneshot for
+   the IMOD write (or an `imod_interval` module parameter in a rebuilt kernel), `ethtool -C rx-usecs 5` in the
+   netplan/udev, and the engine's receiver spinning. The NUC route then is marginally positive (section 5), not a
+   ceiling lift.**
 3. **A paper check of the gather count.** Walk one Flash layer in the fork's graph builder and count the points
    where a partner's rows are needed before the next op can start; three is the estimate above, the real
    number sets the link budget.
