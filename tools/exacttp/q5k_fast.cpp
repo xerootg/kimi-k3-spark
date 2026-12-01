@@ -210,7 +210,7 @@ int main(int argc, char ** argv) {
                nthr, best * 1e3, sum / reps * 1e3, region / best / 1e9, region / (sum / reps) / 1e9, (long long) ndiff, (long long) n * m,
                ndiff ? (std::string("  MAX ULP ") + std::to_string(maxulp)).c_str() : "  (bit-exact)");
         ndiff_total += ndiff;
-        if (ndiff_total && nthr == 14) { fprintf(stderr, "NOT EXACT: %lld differing floats over the thread sweep\n", (long long) ndiff_total); return 1; }
     }
+    if (ndiff_total) { fprintf(stderr, "NOT EXACT: %lld differing floats over the thread sweep\n", (long long) ndiff_total); return 1; }
     return 0;
 }
