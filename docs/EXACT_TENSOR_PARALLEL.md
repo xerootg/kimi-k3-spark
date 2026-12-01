@@ -12,9 +12,11 @@ Floating-point results differ between devices only where an *order* is left to t
 which products are accumulated, the width of intermediate values, how `exp`/`rcp` are approximated, whether
 subnormals are flushed. The fork removed that freedom for expert rows once already: `tools/glm53/g53exact.h`
 specifies the GB10's arithmetic (FTZ fp32, binary16 scale boundaries, MUFU `rcp`/`ex2` as emulated tables, the
-CUDA virtual-thread reduction order of `mul_mat_vec_q`) and the CPU (`g53cs`) and SYCL (`g53x`) servers reproduce
-it: 32,768 expert rows computed on the NUCs and replayed through the GPU kernels, 0 differ (window nd6). That is
-the model for everything below: **a written arithmetic specification per op, implemented on each box, verified
+CUDA virtual-thread reduction order of `mul_mat_vec_q`) and implementations reproduce it: for Kimi-K3's 6144-wide
+experts the CPU (`k3cs`) and SYCL (`k3x`) servers were certified; for Flash's 4096-wide IQ2_XS/IQ3_XXS experts the CPU
+server `f53s` was: 32,768 rows computed on the NUCs and replayed through the GPU kernels, 0 differ (window nd6).
+Not certified for Flash: the IQ4_XS down projections of layers 11, 12 and 44, the MTP layer, and any SYCL path
+(`tools/glm53/flash/README.md`). That is the model for everything below: **a written arithmetic specification per op, implemented on each box, verified
 by digest.** CUDA is one implementation of the spec, not the reference; a bespoke accelerator is another.
 
 ## 1. The partition that needs no cross-box arithmetic
@@ -35,15 +37,19 @@ integer arithmetic. The fork does not need it. Every large matrix of the decode 
 | expert weighted sum, residual adds, norms, router | not split: the *owner* does them in the fixed order | expert outputs come to the owner | one box, one order |
 | output head | by output row (vocab) | the final hidden state | same |
 
-Nothing is ever *added* across boxes. The link carries whole vectors (16 KB for 4096 floats) that are
-concatenated, never summed. The owner box (the Spark) runs the small ops that fix the order: residual adds,
+Nothing is ever *added* across boxes. The link carries whole vectors that are concatenated, never summed: the
+layer input (16 KiB for 4096 floats), the attention output before its projection (32-64 KiB, the inventory in
+`evidence/glm-windows-2026-10-30/flash-roofline/spine-and-rdbw.txt`), the FFN activation before the down
+projection (48 KiB), and the partner's output rows back to the owner before each residual add and norm. The owner box (the Spark) runs the small ops that fix the order: residual adds,
 norms, the router, the expert weighted sum, sampling. Those ops read a few kilobytes, so their cost is nil; their
 inputs are the gathered vectors, bit-identical wherever they were produced.
 
-What this requires of every box: the exact spec for the ops it owns. For the experts that exists (IQ2_XS,
-IQ3_XXS, IQ4_XS on CPU and SYCL). For the dense rows and the attention heads it does not: Q5_K / Q6_K / Q8_0
-GEMV, the KDA recurrence (`gated_delta_net`), the short convolution, flash attention for the DSA layers, RMS norm,
-the lightning indexer. Each needs its spec written from the CUDA kernels the Spark runs (the way `g53exact` was
+What this requires of every box: the exact spec for the ops it owns. For Flash's experts that exists on CPU for
+IQ2_XS/IQ3_XXS (39 of 42 routed layers); IQ4_XS (layers 11, 12, 44) and SYCL are open. For the dense rows and the
+attention heads it does not exist at all: Q5_K / Q6_K / Q8_0 GEMV, the KDA recurrence (`gated_delta_net`), the
+short convolution, flash attention for the DSA layers, RMS norm, the lightning indexer; and Q4_K if the output
+head (357 MB per token, 154,880 rows) is partitioned too — the first version keeps the head on the owner and
+carries its ~1.6 ms. Each needs its spec written from the CUDA kernels the Spark runs (the way `g53exact` was
 written from `mul_mat_vec_q`) and a certified portable implementation.
 
 ## 2. What is already in the fork
@@ -61,8 +67,8 @@ written from `mul_mat_vec_q`) and a certified portable implementation.
 
 ## 3. What is missing (the work)
 
-1. **Exact specs and portable implementations for the dense layer ops** (section 1's last paragraph). The
-   largest item. Order of value: Q5_K/Q6_K GEMV (the attention projections and shared FFN are most of the dense
+1. **Exact specs and portable implementations for the dense layer ops** (section 1's last paragraph), plus the
+   open expert pieces (IQ4_XS layers, SYCL certification) and Q4_K if the head is partitioned. The largest item. Order of value: Q5_K/Q6_K GEMV (the attention projections and shared FFN are most of the dense
    bytes), then Q8_0, then the KDA recurrence and short conv (34 layers), then DSA attention + indexer (11
    layers), then the norms. Each certified like the experts: dumps from the Spark, replay, 0 differ.
 2. **Row ownership in the engine.** The fork's graph builder has to build, per layer, only the owner's rows of
@@ -73,14 +79,22 @@ written from `mul_mat_vec_q`) and a certified portable implementation.
    the whole conversation (state size per head per slot is fixed; the partner needs its own state memory, and
    checkpoints/snapshots have to include it).
 4. **A low-latency transport.** Section 4.
-5. **Loss of today's gold hashes.** The arithmetic is the same, but the *assignment* of rows to boxes does not
-   change any value: with the specs certified, the bytes stay today's bytes. This is the whole point of the
-   output-dimension split: no new association, no new golds.
+5. **Recovery with remote state.** Today's remote tier is stateless: a box that misses its deadline is bypassed
+   and the rows are computed locally (the breaker drains or reconnects, patch 0003). A partner that owns KDA
+   heads cannot be bypassed: a lost reply leaves its heads' state advanced for a token the owner may redo, so
+   the heads diverge. This needs a commit/rollback protocol across all head owners (or state checkpoints per
+   token with replay) before any such transport replaces the current one. New work, not in the tier today.
+6. **Today's gold hashes stay.** The arithmetic is the same and the *assignment* of rows to boxes changes no
+   value: with the specs certified, the bytes stay today's bytes. That is the point of the output-dimension
+   split: no new association, no new golds.
 
 ## 4. The link budget
 
-Per token, 46 layers x 3 gathers = ~140 round trips in which the Spark waits for a partner's rows (the posts
-of the input vector overlap with local compute; the waits do not, unless the partner is faster than needed).
+Per token, a provisional count of 46 layers x 3 dependency points = ~140 waits for a partner's rows (each wait
+pairs a post of 16-64 KiB with a return of the partner's rows; the posts overlap with local compute, the waits
+do not unless the partner is faster than needed). Section 6's third measurement derives the real count, the
+payload sizes and the fan-out from the graph; the budget below uses 140 x one round trip of 16 KiB each way
+and must be redone with the real sizes before it is used to accept or reject the engine work.
 
 | link | round trip | per token | note |
 |---|---|---|---|
@@ -94,20 +108,25 @@ number, no retransmission state (a lost frame is a lost token: abort and resync,
 
 ## 5. What it gives
 
-Decode is bandwidth-bound: a token is ~9.3 GB of reads (6.6 dense, 2.6 experts) and the Spark reads at ~220
-GB/s (53 ms today). With output-row partitioning, shares follow bandwidth, and the token takes the slowest
-share plus the link.
+Decode is bandwidth-bound, but not all of the token is partitionable. From the traced token (53.8 ms in window
+kw, 18.6 tok/s under the tracer; the deployed server does 17.49 tok/s = ~57 ms with its own overhead): the dense
+GEMVs take 31.8 ms (~220 GB/s) and the routed experts 15.9 ms (~170 GB/s) — the 47.7 ms that output-row
+partitioning can share; the ~2500 small kernels (5.1 ms), the quantize launches (1.7), the router (1.0) and the
+output head (1.6, kept local in a first version) stay on the owner: ~9.4 ms whatever the partners do (some of it
+overlaps the partners' work; this table does not count on that). Token time = 9.4 + 47.7 x (1 - share) + link,
+where the share follows the partners' certified read speed against the Spark's 220 GB/s.
 
-| partner(s) | partner read speed | best share off the Spark | per token (zero link) | with 40 us RTT | with 8 us RTT |
-|---|---|---|---|---|---|
-| two NUCs, exact kernels as today (~20-23 GB/s each) | 45 | 17 % | ~44 ms | ~50 ms (20 tok/s) | ~45 ms (22) |
-| two NUCs, bandwidth-optimal exact kernels (~45 GB/s each, section 6) | 90 | 29 % | ~38 ms | ~43 ms (23) | ~39 ms (26) |
-| one Strix/Gorgon Halo box (~220 GB/s) | 220 | 50 % | ~27 ms | ~32 ms (31) | ~28 ms (36) |
-| Halo + two NUCs | 310 | 58 % | ~22 ms | ~28 ms (36) | ~23 ms (43) |
+| partner(s) | partner read speed (GB/s) | share off the Spark | per token, 40 us link | per token, 8 us link |
+|---|---|---|---|---|
+| two NUCs, today's exact kernels (~20-23 each) | 45 | 17 % | ~55 ms (18 tok/s: no gain) | ~50 ms (20) |
+| two NUCs, bandwidth-bound exact kernels (~45 each, section 6) | 90 | 29 % | ~49 ms (20) | ~44 ms (23) |
+| one Strix/Gorgon Halo box (~220) | 220 | 50 % | ~39 ms (26) | ~34 ms (29) |
+| Halo + two NUCs | 310 | 58 % | ~35 ms (29) | ~31 ms (33) |
 
-These assume the partner's exact kernels reach the stated read speed (section 6 is the measurement) and that
-the Spark's own share keeps its ~220 GB/s. The NUC-only row is the one the existing hardware can reach: +10 to
-+35 % depending on kernels and transport. The Halo row is where the ceiling really moves.
+Against the deployed 17.5 tok/s: the existing NUCs give at best +15-30 %, and only with both bandwidth-bound exact
+kernels and a sub-40 us link; a Halo-class partner gives +50-65 %. The owner's fixed ~9.4 ms is why doubling the
+read bandwidth does not double the speed; shrinking that tail (the launch-fusion work listed in the ledger) helps
+every configuration.
 
 ## 6. Measure first (cheap, decides the rest)
 
