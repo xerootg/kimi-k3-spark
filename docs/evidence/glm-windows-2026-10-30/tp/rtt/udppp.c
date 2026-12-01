@@ -19,6 +19,7 @@
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
+#include <poll.h>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <sched.h>
@@ -57,10 +58,21 @@ static void tune(int fd) {
     if (spin) fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
 }
 
-// receive one datagram; returns len, 0 on timeout (deadline_us > 0), -1 on error
+// receive one datagram; returns len, 0 on timeout (deadline_us > 0), -1 on error. Spinning sockets are
+// non-blocking and loop; blocking sockets wait in poll() for what is left of the deadline, so a lost chunk is
+// counted as a lost round instead of hanging the run.
 static ssize_t rx(int fd, void *buf, size_t cap, struct sockaddr_in *from, double deadline_us) {
     socklen_t fl;
     for (;;) {
+        if (!spin && deadline_us > 0) {
+            double left = deadline_us - now_us();
+            if (left <= 0) return 0;
+            struct pollfd pfd = { fd, POLLIN, 0 };
+            int pr = poll(&pfd, 1, (int)(left / 1000.0) + 1);
+            if (pr == 0) return 0;
+            if (pr < 0 && errno != EINTR) return -1;
+            if (pr < 0) continue;
+        }
         fl = sizeof *from;
         ssize_t r = recvfrom(fd, buf, cap, 0, (struct sockaddr *)from, &fl);
         if (r >= 0) return r;
@@ -103,17 +115,20 @@ int main(int argc, char **argv) {
         tune(fd);
         struct sockaddr_in from;
         uint32_t cur = ~0u, got = 0;
+        static size_t lens[4096]; // each chunk's length as received, so the reply mirrors the request byte for byte
         for (;;) {
             ssize_t r = rx(fd, buf, 65536, &from, 0);
             if (r < (ssize_t)sizeof(struct hdr)) continue;
             struct hdr h; memcpy(&h, buf, sizeof h);
+            if (h.n == 0 || h.n > 4096 || h.k >= h.n) continue;
             if (h.seq != cur) { cur = h.seq; got = 0; }
+            lens[h.k] = (size_t)r;
             got++;
             if (got < h.n) continue;
-            // all chunks for this seq: reply with n chunks of the same size
+            // all chunks for this seq: reply with n chunks, each the length of the request chunk with the same index
             for (uint32_t k = 0; k < h.n; k++) {
                 struct hdr rh = { h.seq, k, h.n }; memcpy(buf, &rh, sizeof rh);
-                if (sendto(fd, buf, r, 0, (struct sockaddr *)&from, sizeof from) < 0 && errno != EAGAIN) perror("sendto");
+                if (sendto(fd, buf, lens[k], 0, (struct sockaddr *)&from, sizeof from) < 0 && errno != EAGAIN) perror("sendto");
             }
             got = 0;
         }
@@ -130,7 +145,7 @@ int main(int argc, char **argv) {
     uint32_t nchunks = (size + payload - 1) / payload; if (nchunks == 0) nchunks = 1;
     int last = size - (nchunks - 1) * payload; if (last <= 0) last = 1;
     double *lat = malloc(sizeof(double) * n);
-    int kept = 0, lost = 0;
+    int kept = 0, lost = 0, short_replies = 0;
     struct sockaddr_in from;
     for (int i = 0; i < n; i++) {
         uint32_t seq = i + 1;
@@ -141,24 +156,25 @@ int main(int argc, char **argv) {
             while (send(fd, buf, len, 0) < 0) { if (errno != EAGAIN && errno != EINTR) { perror("send"); return 1; } }
         }
         double deadline = t0 + timeout_ms * 1000.0;
-        uint32_t got = 0; int timed_out = 0;
+        uint32_t got = 0; int timed_out = 0; size_t bytes = 0;
         while (got < nchunks) {
             ssize_t r = rx(fd, buf, 65536, &from, deadline);
             if (r == 0) { timed_out = 1; break; }
             if (r < (ssize_t)sizeof(struct hdr)) continue;
             struct hdr h; memcpy(&h, buf, sizeof h);
             if (h.seq != seq) continue;  // stale reply from a lost round
-            got++;
+            got++; bytes += (size_t)r - sizeof h;
         }
         double t1 = now_us();
         if (timed_out) { lost++; continue; }
+        if (bytes != (size_t)size) { lost++; short_replies++; continue; } // a reply that did not carry the full payload is not a round trip
         if (i >= discard) lat[kept++] = t1 - t0;
     }
     if (!kept) { printf("no samples (lost %d)\n", lost); return 1; }
     qsort(lat, kept, sizeof(double), cmpd);
     double sum = 0; for (int i = 0; i < kept; i++) sum += lat[i];
-    printf("size=%d chunks=%u n=%d lost=%d  min=%.1f p50=%.1f p90=%.1f p99=%.1f max=%.1f mean=%.1f us\n",
-           size, nchunks, kept, lost, lat[0], lat[kept / 2], lat[kept * 9 / 10], lat[kept * 99 / 100], lat[kept - 1], sum / kept);
+    printf("size=%d chunks=%u n=%d lost=%d (short replies %d)  min=%.1f p50=%.1f p90=%.1f p99=%.1f max=%.1f mean=%.1f us\n",
+           size, nchunks, kept, lost, short_replies, lat[0], lat[kept / 2], lat[kept * 9 / 10], lat[kept * 99 / 100], lat[kept - 1], sum / kept);
     if (histo) {
         int b[64] = {0};
         for (int i = 0; i < kept; i++) { int k = (int)(lat[i] / 10); if (k > 63) k = 63; b[k]++; }

@@ -1,3 +1,9 @@
+NOTE 2026-12-02: the UDP 16 KiB rows below were taken with a server that replied with the LAST request chunk's length for
+every chunk (so a 16384-byte request came back as ~3.9 KB), and the client counted datagrams, not bytes. udppp.c is fixed
+(per-chunk lengths mirrored, reply bytes validated, blocking receives honor the deadline). The UDP 16 KiB numbers are
+therefore too low and must be re-measured; the 64 B UDP rows and all TCP (rrlat) rows are unaffected, and the conclusion
+rests on the TCP 16 KiB floor (120 us p50).
+
 # RTT measurements 2026-12-01 (Monday), Spark <-> NUCs, MTU 1500, 2000 rounds, first 200 dropped
 ## UDP matrix (udppp)
 udppp    spark>nuc1     blk         64 sport=40000 sparkTX=mlx5 sparkRX=mlx5 | size=64 chunks=1 n=1800 lost=0  min=40.4 p50=80.9 p90=104.2 p99=237.7 max=710.2 mean=88.9 us

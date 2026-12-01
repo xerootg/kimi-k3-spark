@@ -104,7 +104,7 @@ and must be redone with the real sizes before it is used to accept or reject the
 | link | round trip | per token | note |
 |---|---|---|---|
 | today: kernel TCP, Spark <-> NUC USB 10GbE, 16 KiB each way | **120 us p50, 90 us min, 150 p90, 230 p99 (measured 2026-12-01, spinning receiver, TCP_NODELAY)** | ~17 ms | the NUC's USB NIC costs 30-35 us per traversal; 64 B rounds are bimodal (43 / 77 us, the xHCI 40 us interrupt quantum) |
-| the same adapters, everything tuned (spin, cpu_dma_latency 0, r8152 rx-usecs 0; UDP 12 x 1472 B) | 64 B: 41 us p50; 16 KiB: 180-210 us p50 (datagrams lose to TCP's TSO/GRO here); best case ~130-140 us for 16 KiB | ~18 ms | measured; the Spark's ConnectX coalescing changes nothing (rx-usecs 0: identical); the floor is the USB-NIC end |
+| the same adapters, everything tuned (spin, cpu_dma_latency 0, r8152 rx-usecs 0; UDP 12 x 1472 B) | 64 B: 41 us p50; 16 KiB UDP: to be re-measured (the first run's server replied short, see `rtt/results.txt`); TCP 16 KiB is the valid figure | ~17 ms | measured; the Spark's ConnectX coalescing changes nothing (rx-usecs 0: identical); the floor is the USB-NIC end |
 | RoCE, ConnectX on both ends (a PCIe-slot box: ConnectX-5 ~$150 + QSFP28 adapter) | 5-10 us | ~1 ms | the real thing |
 | bespoke hardware on a PCIe/CXL link | design parameter | - | the row-server protocol is the interface |
 
@@ -167,7 +167,7 @@ shrinking that tail (the launch-fusion work in the ledger) helps every configura
    where Q5_K does not), no fast kernel yet; Q8_0 and the Arc/SYCL path are next.
 2. **Round-trip floor on the existing adapters: done 2026-12-01** (`evidence/.../tp/rtt/`: `udppp.c`, `rrlat.c -p`,
    `run.sh`, `results.txt`). 16 KiB each way: TCP with a spinning receiver 120 us p50 / 90 min / 230 p99
-   Spark<->nuc2; UDP in 12 datagrams 180-210 us even tuned; 64 B rounds 41 us p50 only with the NUC kept hot
+   Spark<->nuc2; UDP in 12 datagrams: first run invalid (short replies, tool fixed, re-measure pending); 64 B rounds 41 us p50 only with the NUC kept hot
    (cpu_dma_latency 0, r8152 rx-usecs 0, both runtime-only). NUC<->NUC over two USB adapters: min 62-70 us, so
    each USB NIC end costs ~30-35 us; the Spark and switch share ~10 us; the Spark's ConnectX coalescing is
    irrelevant (rx-usecs 0 changed nothing). MTU 1500 everywhere; Spark bond0 is LACP over the ConnectX and the
