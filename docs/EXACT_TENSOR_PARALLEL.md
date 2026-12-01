@@ -98,10 +98,15 @@ and must be redone with the real sizes before it is used to accept or reject the
 
 | link | round trip | per token | note |
 |---|---|---|---|
-| today: kernel TCP, Spark ConnectX <-> NUC USB 10GbE | ~100 us (ping 70-110 us measured 2026-11-27) | ~14 ms | wipes out most of the gain |
-| user-space polled framing on the same adapters (AF_XDP / raw sockets, no TCP, no interrupts) | 30-40 us (to be measured) | 4-6 ms | "our own RDMA": zero-copy, polled, our framing; no hardware RDMA because the USB adapter has none |
+| today: kernel TCP, Spark <-> NUC USB 10GbE, 16 KiB each way | **120 us p50, 90 us min, 150 p90, 230 p99 (measured 2026-12-01, spinning receiver, TCP_NODELAY)** | ~17 ms | the NUC's USB NIC costs 30-35 us per traversal; 64 B rounds are bimodal (43 / 77 us, the xHCI 40 us interrupt quantum) |
+| the same adapters, everything tuned (spin, cpu_dma_latency 0, r8152 rx-usecs 0; UDP 12 x 1472 B) | 64 B: 41 us p50; 16 KiB: 180-210 us p50 (datagrams lose to TCP's TSO/GRO here); best case ~130-140 us for 16 KiB | ~18 ms | measured; the Spark's ConnectX coalescing changes nothing (rx-usecs 0: identical); the floor is the USB-NIC end |
 | RoCE, ConnectX on both ends (a PCIe-slot box: ConnectX-5 ~$150 + QSFP28 adapter) | 5-10 us | ~1 ms | the real thing |
 | bespoke hardware on a PCIe/CXL link | design parameter | - | the row-server protocol is the interface |
+
+**Measured verdict for the existing boxes (evidence `tp/rtt/`):** the 16 KiB exchange floor on the NUC USB adapters is
+~120 us p50 even with user-space spinning, and ~140 waits per token make that ~17 ms: more than the NUCs' whole
+share of the reading can save. On this hardware the link, not the kernels, rules the NUC route out; only a NUC with
+a PCIe or Thunderbolt NIC toward the Spark (the Spark has no Thunderbolt) would change that.
 
 The transport is a separate, testable piece: a request/response of 16 KB in, N x 16 KB out, with a sequence
 number, no retransmission state (a lost frame is a lost token: abort and resync, like the breaker today).
@@ -120,6 +125,7 @@ where the share follows the partners' certified read speed against the Spark's 2
 |---|---|---|---|---|
 | two NUCs, today's exact kernels (~20-23 each) | 45 | 17 % | ~55 ms (18 tok/s: no gain) | ~50 ms (20) |
 | two NUCs, bandwidth-bound exact kernels (~45 each, section 6) | 90 | 29 % | ~49 ms (20) | ~44 ms (23) |
+| two NUCs at the **measured** 120 us link | 90 | 29 % | ~60 ms (17: slower than today) | - |
 | one Strix/Gorgon Halo box (~220) | 220 | 50 % | ~39 ms (26) | ~34 ms (29) |
 | Halo + two NUCs | 310 | 58 % | ~35 ms (29) | ~31 ms (33) |
 
@@ -136,10 +142,14 @@ every configuration.
    on the Arc) as long as the accumulation tree is the specified one. Build the Q5_K GEMV spec + a fast exact
    CPU and a SYCL implementation; measure GB/s against `g53cs`' bench; gate with the dump replay.
    Also: DIMM speed on the NUCs (the platform takes DDR5-6400; 5600 -> 6400 is +14 % for free).
-2. **Round-trip floor on the existing adapters.** `tools/distributed/rrlat.c` with a polled user-space path
-   (raw socket / AF_XDP, no TCP): 16 KB request, 16 KB reply, p50/p99 over the Spark ConnectX <-> NUC USB-10GbE
-   path, both directions. If it lands near 40 us the NUC plan is +20-30 %; near 100 us it is not worth the
-   engine work on the existing boxes.
+2. **Round-trip floor on the existing adapters: done 2026-12-01** (`evidence/.../tp/rtt/`: `udppp.c`, `rrlat.c -p`,
+   `run.sh`, `results.txt`). 16 KiB each way: TCP with a spinning receiver 120 us p50 / 90 min / 230 p99
+   Spark<->nuc2; UDP in 12 datagrams 180-210 us even tuned; 64 B rounds 41 us p50 only with the NUC kept hot
+   (cpu_dma_latency 0, r8152 rx-usecs 0, both runtime-only). NUC<->NUC over two USB adapters: min 62-70 us, so
+   each USB NIC end costs ~30-35 us; the Spark and switch share ~10 us; the Spark's ConnectX coalescing is
+   irrelevant (rx-usecs 0 changed nothing). MTU 1500 everywhere; Spark bond0 is LACP over the ConnectX and the
+   onboard Realtek 10G, so a flow's NIC depends on the port pair. **Verdict: not near 40 us; the NUC route is
+   out on the existing links.**
 3. **A paper check of the gather count.** Walk one Flash layer in the fork's graph builder and count the points
    where a partner's rows are needed before the next op can start; three is the estimate above, the real
    number sets the link budget.
