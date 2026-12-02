@@ -3173,3 +3173,11 @@ the fork branch; the success paths the window exercised are unchanged. **Verdict
 reading the experts from device memory instead of the registered host bank does not make the token faster at the
 bench, so the "experts 15 % faster" seen in traces was trace variance like the spine slowdown. The device bank stays
 off; the pipelined uploads go into the fork for the day a model needs it.
+
+**Routing-trace readout, first attempt (2026-12-02 21:20 UTC): nothing to read.** `/srv/glm-5.3-flash/snapshot/routing-trace.bin`
+was 0 bytes, last modified at the production server's last start (21:07 UTC): `LLAMA_EXPERT_STORE_TRACE` opened its
+file with `fopen(.., "wb")`, so each of the day's benchmark windows (production scaled to zero and back about ten
+times) truncated it, and the three days of traffic since 2026-11-29 are gone. Fork PR `trace-append` switches the
+file to append mode. The trace stays on in production; readout rescheduled for 2026-12-05 after three uninterrupted
+days. Lesson for the ledger: a production-side multi-day collection and a day of windows on the same box do not mix;
+check the collector's open mode before the first restart.
