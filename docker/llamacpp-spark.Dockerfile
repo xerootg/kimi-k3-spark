@@ -28,8 +28,11 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       git build-essential cmake ninja-build libcurl4-openssl-dev liburing-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-RUN git init -q . && git remote add origin "${LLAMA_REPO}" \
-    && git fetch -q --depth 1 origin "${LLAMA_SHA}" && git checkout -q FETCH_HEAD \
+# FORK_TOKEN (BuildKit secret, optional) lets the build read a private fork; absent, the fetch is anonymous.
+RUN --mount=type=secret,id=fork_token,required=false \
+    tok=$(cat /run/secrets/fork_token 2>/dev/null || true); auth=""; [ -n "$tok" ] && auth="http.extraheader=Authorization: Basic $(printf 'x-access-token:%s' "$tok" | base64 | tr -d '\n')"; \
+    git init -q . && git remote add origin "${LLAMA_REPO}" \
+    && git ${auth:+-c "$auth"} fetch -q --depth 1 origin "${LLAMA_SHA}" && git checkout -q FETCH_HEAD \
     && git log -1 --format='%H %s'
 RUN cmake -B build -G Ninja \
       -DCMAKE_BUILD_TYPE=Release \

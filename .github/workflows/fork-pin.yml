@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: LLAMA_SHA is on the fork and descends from LLAMA_UPSTREAM_SHA
         shell: bash
+        env:
+          FORK_TOKEN: ${{ secrets.FORK_TOKEN }}
         run: |
           set -euo pipefail
           . ./versions.env
@@ -28,7 +30,9 @@ jobs:
           cd "$RUNNER_TEMP/fork"
           git remote add origin "$LLAMA_REPO"
           # fetch main's tip, not the bare SHA: an object the server still serves can have been rebased away
-          git fetch -q --filter=blob:none origin main
+          # FORK_TOKEN (repo secret, optional) is needed once the fork is private
+          auth=""; [ -n "${FORK_TOKEN:-}" ] && auth="http.extraheader=Authorization: Basic $(printf 'x-access-token:%s' "$FORK_TOKEN" | base64 | tr -d '\n')"
+          git ${auth:+-c "$auth"} fetch -q --filter=blob:none origin main
           git merge-base --is-ancestor "$LLAMA_SHA" FETCH_HEAD || { echo "LLAMA_SHA is not reachable from $LLAMA_REPO main"; exit 1; }
           git merge-base --is-ancestor "$LLAMA_UPSTREAM_SHA" "$LLAMA_SHA" || { echo "LLAMA_SHA does not descend from upstream $LLAMA_UPSTREAM_SHA"; exit 1; }
           echo "ok: $LLAMA_SHA is on $LLAMA_REPO main and descends from upstream $LLAMA_UPSTREAM_SHA"

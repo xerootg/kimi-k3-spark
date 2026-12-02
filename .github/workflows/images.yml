@@ -60,6 +60,8 @@ jobs:
           file: docker/llamacpp-spark.Dockerfile
           platforms: linux/arm64
           push: true
+          secrets: |
+            fork_token=${{ secrets.FORK_TOKEN }}
           build-args: |
             LLAMA_REPO=${{ needs.versions.outputs.llama_repo }}
             LLAMA_SHA=${{ needs.versions.outputs.llama_sha }}
@@ -112,6 +114,8 @@ jobs:
           file: docker/llamacpp-rpc-cpu.Dockerfile
           platforms: linux/amd64
           push: true
+          secrets: |
+            fork_token=${{ secrets.FORK_TOKEN }}
           build-args: |
             LLAMA_REPO=${{ needs.versions.outputs.llama_repo }}
             LLAMA_SHA=${{ needs.versions.outputs.llama_sha }}
