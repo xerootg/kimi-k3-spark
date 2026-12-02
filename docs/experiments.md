@@ -3166,7 +3166,10 @@ one blocking copy per record, 0.15-0.3 ms of DMA on the critical path after each
 `dev-bank-pipe`):** every 1 MiB piece is enqueued on the copy stream as its read lands and the run waits once for the
 last sequence. P-H 17.94/17.96/18.00, P-H2 17.92/17.97/17.99; device bank old path P-D0 17.65/15.58/17.63; pipelined
 P-DP 17.86/17.86/17.92 and P-DP2 17.83/17.86/17.90 (**−0.5 %**); real-lookup handling 138 -> 109 us against 101
-(`hook-stats.txt`). **Verdict:** the device bank's loss was the copy tail, now mostly gone, and nothing else appears:
+(`hook-stats.txt`). The patch file in the evidence directory is the reviewed revision: after the window the
+review found two defects in the version measured (queued copies not drained on a failed read or upload; the 1 MiB
+piece clamp applied to the fixed bank reader whose entries were reserved with the configured chunk), both fixed on
+the fork branch; the success paths the window exercised are unchanged. **Verdict:** the device bank's loss was the copy tail, now mostly gone, and nothing else appears:
 reading the experts from device memory instead of the registered host bank does not make the token faster at the
 bench, so the "experts 15 % faster" seen in traces was trace variance like the spine slowdown. The device bank stays
 off; the pipelined uploads go into the fork for the day a model needs it.
