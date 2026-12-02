@@ -196,6 +196,7 @@ def probe(a, w):
                 raise RuntimeError('short reply')
             out.extend(b)
         return out
+    if not a.ip: sys.exit('--ip or NUC2_IP is required for this command')
     with socket.create_connection((a.ip, a.port), timeout=30) as s:
         s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         for k in (1, 2):
@@ -262,6 +263,7 @@ def ab(a, w):
                    LLAMA_EXPERT_STORE_BYTE_STRIDE='1', LLAMA_EXPERT_STORE_PREFETCH='1',
                    LLAMA_EXPERT_STORE_PREFETCH_INPUT='3', LLAMA_EXPERT_STORE_SPLIT_SKIP_ZERO='1')
         if on:
+            if not a.ip: sys.exit('--ip or NUC2_IP is required for this command')
             env.update(LLAMA_EXPERT_STORE_REMOTE=f'{a.ip}:{a.port}', LLAMA_EXPERT_STORE_REMOTE_SET=str(w / 'remote.set'),
                        LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US='2500', LLAMA_EXPERT_STORE_REMOTE_ROWS=str(a.rows),
                        LLAMA_EXPERT_STORE_REMOTE_DMA_LATENCY='0')
@@ -313,7 +315,7 @@ def main():
     ap.add_argument('command', choices=['stage', 'start', 'launch', 'stopped', 'stop', 'probe', 'build', 'ab', 'ready-set'])
     ap.add_argument('--work', required=True)
     ap.add_argument('--port', type=int, default=19600)
-    ap.add_argument('--ip', default='${NUC2_IP:?set NUC2_IP}')
+    ap.add_argument('--ip', default=os.environ.get('NUC2_IP'), help='remote engine address (default: $NUC2_IP)')
     ap.add_argument('--rows', type=int, choices=[1, 2], default=1)
     ap.add_argument('--placement', default='/srv/glm-5.3/placement/nuc2-ram.set')
     ap.add_argument('--skip-runtime', action='store_true')

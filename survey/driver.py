@@ -15,7 +15,11 @@ import time
 import threading
 
 ROOT=Path(__file__).resolve().parents[1]
-HOSTS={'spark':'${SPARK_IP:?set SPARK_IP}','nuc2':'${NUC2_IP:?set NUC2_IP}','nuc3':'${NUC3_IP:?set NUC3_IP}'}
+def _host(var):
+    v=os.environ.get(var)
+    if not v: sys.exit(f'{var} is not set: export the host address before running the survey')
+    return v
+HOSTS={'spark':_host('SPARK_IP'),'nuc2':_host('NUC2_IP'),'nuc3':_host('NUC3_IP')}
 SSH=['ssh','-oBatchMode=yes','-oConnectTimeout=5','-oServerAliveInterval=5','-oServerAliveCountMax=2']
 CHILDREN=set()
 def ssh(host,args,**kw):

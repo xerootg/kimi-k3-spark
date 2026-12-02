@@ -81,14 +81,15 @@ done
 git -C "$SRC" apply --check "$PATCH" || abort '0013 not applicable to baseline'
 echo 'PRECONDITION baseline compatibility OK; patch lineage must be established by earlier windows, not git clean (stack is uncommitted).'
 echo 'PRECONDITION NUC: laptop must scale glm53-nuc2 to 1 first; Spark never invokes kubectl.'
-python3 - <<'PY' || abort 'nuc2:19600 k3x probe did not answer within 120 s'
-import socket,struct,time,math
+python3 - "${NUC2_IP:?set NUC2_IP}" <<'PY' || abort 'nuc2:19600 k3x probe did not answer within 120 s'
+import socket,struct,time,math,sys
+NUC2=sys.argv[1]
 end=time.monotonic()+120
 # No HTTP health endpoint or handshake exists. A k=1 invalid gid must return
 # one 6144-float NaN sentinel row: protocol health only, not exactness proof.
 while time.monotonic()<end:
     try:
-        with socket.create_connection(('${NUC2_IP:?set NUC2_IP}',19600),timeout=min(2,end-time.monotonic())) as s:
+        with socket.create_connection((NUC2,19600),timeout=min(2,end-time.monotonic())) as s:
             s.settimeout(min(2,max(.001,end-time.monotonic())))
             s.sendall(struct.pack('<17i',1,-1,*([0]*15))+bytes(6144*4))
             data=bytearray()
@@ -98,7 +99,7 @@ while time.monotonic()<end:
                 if not b: raise OSError('short reply')
                 data.extend(b)
             assert all(math.isnan(v[0]) for v in struct.iter_unpack('<f',data))
-            print('PRECONDITION nuc2:19600 (${NUC2_IP:?set NUC2_IP}) k3x NaN sentinel health OK')
+            print(f'PRECONDITION nuc2:19600 ({NUC2}) k3x NaN sentinel health OK')
             break
     except (OSError,AssertionError):
         time.sleep(min(1,max(0,end-time.monotonic())))
