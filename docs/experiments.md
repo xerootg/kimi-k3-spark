@@ -3055,3 +3055,45 @@ sensitivity of the one-client decode step to the code layout of the CUDA backend
 - **The HBM tier is the lever:** 40960 -> 48000 MiB with MULTI on (leg D against leg B): 51.9 / 54.5 / 56.9 -> **54.1 / 56.7 / 59.4 tok/s (+4.1 % for the tier alone; +4.6 % against today's config, MULTI's +0.5 % included)**, 16k decode 42.1 -> 43.6, 100k decode 47.6; 52000 is no better (53.6 / 56.3 / 58.6, 16k 42.9, 100k 47.3). GPU memory 87.9 GB of 97.9 at 16k and 100k prompts. Validation at 48000 like longwin3 (2026-11-05, floor 10): a cold 1,034,583-token prompt passed (534 tok/s prefill, 17.57 tok/s decode at that depth, md5 `cab887b606`), GPU peak 90.0 GB. The memory valve released HBM-tier slots under the 8 GiB HBM reserve throughout the prompt (2,307 then 2,723 slots released in all, 41 GB of the tier) and had not re-armed by shutdown: the standard request after the 1M prompt was gold (`bc32ecab82`) but decoded at 22.3 tok/s against 50-59 on a fresh server, because it ran with the shrunken tier while the 1M context still held the HBM. The same mechanism and outcome as longwin3 at 40960 (2026-11-05); a larger tier only means more slots to release. Re-arming after the long context is freed was not observed in this leg and stays unvalidated. Every bench md5 unchanged (`8e312d7bdd` short, `145c14aa8b` 16k and 100k).
 - **Shipped:** argo-things #223 (image `gd1facf5`, tier 48000, `GGML_CUDA_FUSE_GDN_STATE_MULTI=1`), rollout 1/1/1 at ~10:50 UTC. Through the kimi-k3 Service, 3 x 256 tokens: before 51.23 / 53.88 / 56.22, after **61.68 / 61.81 / 62.63 tok/s**, md5 `8e312d7bdd` both (the before rounds were still warming the old tier; the gain at equal warmth is the window's +4.6 %).
 - **Not obtained:** a per-token kernel breakdown. The node-B's nsys (2024.6) has no QdstrmImporter and the Spark's 2025.3 importer produced a report without CUDA events from its `.qdstrm`. Next time use `GGML_CUDA_OP_PROFILE=N` (the fork's own per-op timing, no nsys) for the node-B. Trap: editing `ghw-leg.sh` while window 2 ran corrupted that run (bash reads scripts incrementally); its legs were re-run in window 3.
+
+**Spark single-token trace on the fork-tree build (2026-12-02 ~07:20 UTC, window prof).** One 64-token decode
+under nsys, production env plus `GGML_CUDA_FUSE_GDN_STATE_MULTI=1`, dev build with patches through 0081
+(`docs/evidence/glm-windows-2026-10-30/rs/spark-prof-kern-sum.csv`, breakdown by `tokbreak.py`): wall 51.7 ms per
+token median, GPU busy 50.6 ms, 3530 kernels per token, idle 1.2 ms (`rs/spark-prof-tokbreak.txt` is the
+`tokbreak.py` output; the 61 MB per-launch trace stays on the Spark at `/srv/glm-5.3-flash/nsys/kw-prof_cuda_gpu_trace.csv`,
+`rs/spark-prof-kern-sum.csv` is only the aggregate). Bytes per token from the GGUF tensor table (dense spine 6.7 GB)
+and the store sidecar (8 of 288 experts per layer: IQ2_XS 1.59 GB, IQ3_XXS 1.05 GB, IQ4_XS 0.11 GB, Q2_K/Q3_K 0.07 GB;
+experts 2.82 GB; token 9.5 GB): spine Q5_K 13.4 ms = 209 GB/s, spine Q6_K 10.5 ms = 213 GB/s, spine Q8_0 4.6 ms =
+171 GB/s, experts IQ2_XS 8.8 ms = 181 GB/s, experts IQ3_XXS 6.5 ms = 162 GB/s, experts IQ4_XS 0.7 ms = 162 GB/s,
+output head Q4_K 1.5 ms = 234 GB/s, small kernels 4.8 ms, quantize 1.7 ms, router 1.0 ms. (A first version of this
+entry put IQ3_XXS at 96 GB/s by undercounting its bytes; the review caught it.) The big spine GEMVs run at 92-94 % of
+the 227 GB/s `cudaMalloc` ceiling; the expert GEMVs and the small-N Q8_0 spine GEMVs sit at 71-80 %. Bringing those to
+the ceiling is worth about 3 ms per token (IQ3_XXS ~1.9, Q8_0 ~1.1, IQ2_XS ~1.8 more); the non-GEMV pot (7.4 ms) is
+the rest of the gap to the ~42 ms floor.
+
+**Single-token remote offload to nuc2, window rs (2026-12-02 07:30-07:52 UTC).** Hypothesis: with the bank-resident
+experts eligible for the remote tier at N = 1 (fork branch `remote-single`, `LLAMA_EXPERT_STORE_REMOTE_SINGLE=n`),
+each offloaded expert saves the Spark one 8 MB read per layer while nuc2's `f53s4` (104 experts x 39 layers in RAM,
+10G USB link, 82 us round trip) computes the rows; prediction +2-5 % at one or two experts per layer. Legs
+(`rs-chain.sh`, production env, one stream, 3 x 256 tokens, deadline 1500 us): B0 18.1 tok/s, S1 ~16.6, S2
+16.4-16.6, S3 16.3, B1 18.1-18.2; **md5 `ce2fc95752` on every leg** (`rs/results.jsonl`). The engine merged
+105,428 rows computed on nuc2 into the stream, 99.7 % in time, 0 NaN rows: the first bit-exact single-stream decode
+split across two boxes. Speed −10 %: only one row went per post whatever n (`LLAMA_EXPERT_STORE_SPLIT_LATE=1`
+leaves one fallback row, the cap clips the rest), and that row cost 0.18 ms of waiting per layer (39 layers, ~7 ms
+per token) because f53s needs 0.40 ms per pair (8 MB at ~20 GB/s over eleven mixed P/E cores) plus the trip, while the
+Spark's window between the early post and the late merge is about 0.3 ms. The link is not the limit.
+
+**nuc2 kernel speed (2026-12-02, PR #17 and the Arc server).** CPU: `fast_row3` (signs applied to the inputs, GFNI
+sign masks, transposed layout) is bit-exact (0 of 320 and 0 of 64 rows differ, 80,000 random rows identical to
+`fast_row2`) and 1.2-1.3x faster: 0.34 -> 0.29 ms per pair on the deployed core list, 1.83 -> 1.43 ms on one P-core.
+The exact float sequence per virtual CUDA lane is a third of a P-core row and cannot be vectorised away; memory use is
+28 of 65 GB/s. Arc iGPU: `g53x` rebuilt with `-DG53X_DIMS=DIM(4096, 2048)` (the kernels are templated on the model's
+dims), exact mode 2, serving a sparse K3XS store built from the same 4056 records (`mkstore.py`), loads 32.7 GB into
+host USM in 51 s, startup self-check ok. Round trips from the Spark (`rrclient`, `RR_D=4096`, real ids): k=1 p50
+0.80 ms, k=2 1.22, k=4 1.74, k=8 3.04 (0 NaN rows): about 0.7 ms fixed per request plus ~0.3 ms per pair, slower than
+the CPU. This Arc run measured latency only: mode 2 implements the four-warp row order and the unclamped SwiGLU of
+GLM-5.3, not Flash's clamped SwiGLU or the one-warp MoE order that batch-invariant decode uses, so its rows were not
+checked against the Spark's and would not be bit-exact for Flash as built. **Verdict: on this model neither NUC path
+fits the ~0.3 ms per-layer window at N = 1; the expert tier cannot add single-stream speed with these boxes.** The CPU
+path is exact; the Arc path would need the clamp and the MoE order before an exactness claim; the engine change stays
+off by default.

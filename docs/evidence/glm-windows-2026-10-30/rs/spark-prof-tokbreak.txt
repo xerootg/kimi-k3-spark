@@ -1,0 +1,15 @@
+/srv/glm-5.3-flash/nsys/kw-prof_cuda_gpu_trace.csv: 64 tokens traced, 55 measured; per token: wall median 51736.7 us, kernel sum 53175.8 us (overlapping streams double-count), GPU covered 50555.8 us, idle 1180.8 us, kernels 3530
+  spine Q5_K          13431.5 us/token
+  spine Q6_K          10468.2 us/token
+  experts IQ2_XS (moe)   8778.1 us/token
+  experts IQ3_XXS (moe)   6500.3 us/token
+  small kernels        4799.1 us/token
+  spine Q8_0           4623.6 us/token
+  quantize             1655.0 us/token
+  output Q4_K          1539.1 us/token
+  router F32            965.3 us/token
+  experts IQ4_XS (moe)    656.3 us/token
+  memcpy                123.4 us/token
+  mailbox waits after k_bank_request: 84/token, p50 5.0 us, p90 6.4 us, sum 571 us/token
+scaled back
+
