@@ -1,11 +1,35 @@
-// hops.bt: time the r8152 software hops on nuc2 while a ping-pong runs.
-//  tx_hop: rtl8152_start_xmit -> bottom_half (the TX tasklet hop that patch B1 would remove)
-//  tx_bh:  bottom_half duration (agg fill + usb_submit_urb)
-//  tx_usb: bottom_half entry -> write_bulk(_sg)_callback (URB on the bus + xHCI completion + giveback)
-//  rx_hop: read_bulk_callback -> r8152_poll (napi_schedule -> NET_RX softirq)
-kprobe:rtl8152_start_xmit { @nxmit = count(); if (@x[cpu] == 0) { @x[cpu] = nsecs; } }
-kprobe:bottom_half { @nbh = count(); @b[cpu] = nsecs; if (@x[cpu] != 0) { @tx_hop_ns = hist(nsecs - @x[cpu]); @x[cpu] = 0; } @tb = nsecs; }
-kretprobe:bottom_half /@b[cpu]/ { @tx_bh_ns = hist(nsecs - @b[cpu]); @b[cpu] = 0; }
-kprobe:write_bulk_sg_callback, kprobe:write_bulk_callback { @ntxcb[probe] = count(); if (@tb) { @tx_usb_ns = hist(nsecs - @tb); @tb = 0; } }
-kprobe:read_bulk_callback { @nrxcb = count(); @r[cpu] = nsecs; }
-kprobe:r8152_poll { @npoll = count(); if (@r[cpu] != 0) { @rx_hop_ns = hist(nsecs - @r[cpu]); @r[cpu] = 0; } }
+// hops.bt: time the r8152 software hops on nuc2 while a ping-pong runs. Read-only (kprobes only).
+// Every timestamp is keyed by the object that carries the work, not by CPU, so concurrent CPUs
+// cannot mix up samples:
+//  tx_hop: oldest waiting rtl8152_start_xmit -> bottom_half, keyed by the tasklet pointer.
+//          start_xmit marks its thread; __tasklet_schedule(t), called from inside start_xmit only
+//          when the tasklet was not already pending, stamps @x[t] with that xmit's entry time;
+//          bottom_half(t) consumes @x[t]. An xmit that finds the tasklet already pending adds no
+//          sample: its wait is covered by the older pending one (the sample is the oldest wait).
+//  tx_bh:  bottom_half duration (agg fill + usb_submit_urb), keyed by thread.
+//  tx_usb: usb_submit_urb from the tx bottom half -> write_bulk(_sg)_callback for the same URB,
+//          keyed by URB pointer; a failed submission deletes its entry.
+//  rx_hop: read_bulk_callback return (the agg is on rx_done) -> r8152_poll, keyed by the device's
+//          single NAPI context: one r8152 on the box, oldest pending completion, consumed by the next
+//          poll on any CPU (a busy-poll loop or the NET_RX softirq).
+kprobe:rtl8152_start_xmit { @nxmit = count(); @xt[tid] = nsecs; }
+kretprobe:rtl8152_start_xmit { delete(@xt[tid]); }
+kprobe:__tasklet_schedule /@xt[tid]/ { if (@x[arg0] == 0) { @x[arg0] = @xt[tid]; } }
+
+kprobe:bottom_half {
+  @nbh = count(); @b[tid] = nsecs; @inbh[tid] = 1;
+  if (@x[arg0] != 0) { @tx_hop_ns = hist(nsecs - @x[arg0]); @tx_hop_stats = stats(nsecs - @x[arg0]); delete(@x[arg0]); }
+}
+kretprobe:bottom_half /@b[tid]/ { @tx_bh_ns = hist(nsecs - @b[tid]); delete(@b[tid]); delete(@inbh[tid]); }
+
+kprobe:usb_submit_urb /@inbh[tid]/ { @u[arg0] = nsecs; @cur[tid] = arg0; }
+kretprobe:usb_submit_urb /@cur[tid]/ { if (retval != 0) { delete(@u[@cur[tid]]); @submit_fail = count(); } delete(@cur[tid]); }
+kprobe:write_bulk_sg_callback, kprobe:write_bulk_callback {
+  @ntxcb[probe] = count();
+  if (@u[arg0] != 0) { @tx_usb_ns = hist(nsecs - @u[arg0]); delete(@u[arg0]); }
+}
+
+kretprobe:read_bulk_callback { @nrxcb = count(); if (@r == 0) { @r = nsecs; } }
+kprobe:r8152_poll { @npoll = count(); if (@r != 0) { @rx_hop_ns = hist(nsecs - @r); @r = 0; } }
+
+END { clear(@xt); clear(@x); clear(@b); clear(@inbh); clear(@u); clear(@cur); }

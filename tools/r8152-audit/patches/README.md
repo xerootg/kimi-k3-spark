@@ -14,7 +14,7 @@ flannel, so the module was not reloaded (the rule for this audit). They were com
 6.8.0-149-generic: clean build, no warnings beyond the usual compiler-version note.
 
 The latency patches that were on the candidate list (B1 inline `tx_bottom`, B2 RX early-size flush, B4 RX zero copy)
-are not here: bpftrace on the live driver showed the TX tasklet hop is about 0.4 us median, B2 cannot help a
+are not here: bpftrace on the live driver showed the TX tasklet hop is about 0.7 us median (2.0 us mean), B2 cannot help a
 single 16 KiB message, and B4 is already what the driver does. See the audit doc.
 
 ## Compile only (what was done)
