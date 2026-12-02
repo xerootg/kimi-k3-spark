@@ -6,7 +6,6 @@ on:
     paths:
       - "docker/**"
       - "!docker/k3x-serve.Dockerfile"   # built by k3x-serve.yml
-      - "patches/**"
       - "versions.env"
       - ".github/workflows/images.yml"
   workflow_dispatch:
@@ -20,6 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       llama_sha: ${{ steps.v.outputs.llama_sha }}
+      llama_repo: ${{ steps.v.outputs.llama_repo }}
       pulsar_sha: ${{ steps.v.outputs.pulsar_sha }}
       llama_tag: ${{ steps.v.outputs.llama_tag }}
       llama_build_tag: ${{ steps.v.outputs.llama_build_tag }}
@@ -31,6 +31,7 @@ jobs:
         run: |
           set -a; . ./versions.env; set +a
           echo "llama_sha=$LLAMA_SHA" >> "$GITHUB_OUTPUT"
+          echo "llama_repo=$LLAMA_REPO" >> "$GITHUB_OUTPUT"
           echo "llama_build_tag=$LLAMA_BUILD_TAG" >> "$GITHUB_OUTPUT"
           echo "pulsar_sha=$PULSAR_SHA" >> "$GITHUB_OUTPUT"
           echo "llama_tag=${LLAMA_SHA:0:12}" >> "$GITHUB_OUTPUT"
@@ -60,6 +61,7 @@ jobs:
           platforms: linux/arm64
           push: true
           build-args: |
+            LLAMA_REPO=${{ needs.versions.outputs.llama_repo }}
             LLAMA_SHA=${{ needs.versions.outputs.llama_sha }}
             LLAMA_BUILD_TAG=${{ needs.versions.outputs.llama_build_tag }}
           tags: |
@@ -111,6 +113,7 @@ jobs:
           platforms: linux/amd64
           push: true
           build-args: |
+            LLAMA_REPO=${{ needs.versions.outputs.llama_repo }}
             LLAMA_SHA=${{ needs.versions.outputs.llama_sha }}
             LLAMA_BUILD_TAG=${{ needs.versions.outputs.llama_build_tag }}
           tags: |

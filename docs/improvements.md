@@ -1,10 +1,10 @@
 # Kimi K3 on one DGX Spark: what the llama.cpp patches change, and what each one bought
 
 This is an overview for someone who has not followed the project. It explains why stock llama.cpp cannot run
-Kimi K3 usefully on a DGX Spark, what the patches in [`patches/`](../patches/) change, and how much each change
+Kimi K3 usefully on a DGX Spark, what the patches in [`patches/`](../archive/patches/) change, and how much each change
 helped. It also lists what was tried and dropped. Every number below comes from the experiment ledger
 ([`docs/experiments.md`](experiments.md)) or from the deployment notes it summarises. Each knob is described in
-detail in [`patches/README.md`](../patches/README.md).
+detail in [`patches/README.md`](../archive/patches/README.md).
 
 The same patch set is published as a branch of a llama.cpp fork:
 [`xerootg/llama.cpp`, branch `kimi-k3`](https://github.com/xerootg/llama.cpp/tree/kimi-k3). The branch has one
@@ -624,7 +624,7 @@ with `cache_prompt: false`, and compare md5s. Without a Spark, use the small-MoE
 
 - **[`docs/experiments.md`](experiments.md):** every experiment with its setup, raw runs and verdict, including
   the dead ends.
-- **[`patches/README.md`](../patches/README.md):** what each part of each patch does, and every knob.
+- **[`patches/README.md`](../archive/patches/README.md):** what each part of each patch does, and every knob.
 - **[`docs/uvm-experiment.md`](uvm-experiment.md):** the GH200 unified-memory bandwidth study behind the HBM
   tier.
 - **The deployment notes** (per-pass results for each box) live with the private manifests. The figures quoted
