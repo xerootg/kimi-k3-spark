@@ -493,3 +493,8 @@ fill copies, placement, power ruled out for the tested shapes), q8 (370 fewer la
 the experts at the host bank's 165 GB/s, and moving them to device memory loses 1.6 % for a reason no kernel duration
 shows. Rule from now on: compare builds with bench legs, not single traces. Next candidate levers need a new idea,
 not another window on this one.
+
+**Device bank closed (2026-12-02, Tue, windows w1/w2):** its loss was whole-record DMA copies on the real-lookup
+path (hook statistics, not traces); pipelined piece uploads (fork PR dev-bank-pipe) cut it from −1.8 % to −0.5 %, and
+no gain appears underneath. Expert placement is not a lever on the Spark. The single stream stays at 18.0-18.2 tok/s
+on the bench; remaining ideas need either a new quant or a partner box.

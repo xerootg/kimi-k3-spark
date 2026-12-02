@@ -3153,3 +3153,20 @@ GEMV time: bytes per token (9.5 GB, from the tensor tables, not a traffic counte
 is ~202 GB/s against the 227-248 GB/s ceilings; where the remaining ~5-8 ms per token goes (expert GEMVs at the host
 bank's 165, the rest at 71-94 % of ceiling, GPU idle 1.2 ms) is the open question, and placement of the experts is
 back on the table once the device-bank slowdown is understood.
+**The device-bank loss found and mostly removed (2026-12-02 20:40-21:07 UTC, Spark windows w1 and w2).** Evidence
+`evidence/glm-windows-2026-10-30/devbank-w/` (`results.jsonl`, `hook-stats.txt`, the leg script, patch
+`0085-dev-bank-pipe.patch`). All legs one stream, 3 x 256 tokens, md5 `ce2fc95752`. **w1 (mechanism):** host bank
+W-H 17.96/17.98/17.98 and W-H2 17.91/17.92/17.94; host bank with the launcher wait the device bank needs (W-HLW)
+17.92/17.98/18.00: the wait costs nothing. Device bank W-D 17.59/17.65/17.68 (−1.8 %); with the synchronous hook
+instead (W-DSYNC) 16.44/16.41/16.47 (−8.5 %); with the speculative reader off (W-DNOSPEC) 17.54/17.58/17.60. The
+engine's hook statistics locate the loss: the poller's handling of a real lookup is 126 us with the device bank
+against 101 us with the host bank (early lookups 31 vs 25 us), about 1.3 ms per token over 43 MoE layers. Cause in
+`io_pool::run_staged`: a missed record is read whole into the pinned staging and only then copied to its slot with
+one blocking copy per record, 0.15-0.3 ms of DMA on the critical path after each miss. **w2 (fix, fork PR
+`dev-bank-pipe`):** every 1 MiB piece is enqueued on the copy stream as its read lands and the run waits once for the
+last sequence. P-H 17.94/17.96/18.00, P-H2 17.92/17.97/17.99; device bank old path P-D0 17.65/15.58/17.63; pipelined
+P-DP 17.86/17.86/17.92 and P-DP2 17.83/17.86/17.90 (**−0.5 %**); real-lookup handling 138 -> 109 us against 101
+(`hook-stats.txt`). **Verdict:** the device bank's loss was the copy tail, now mostly gone, and nothing else appears:
+reading the experts from device memory instead of the registered host bank does not make the token faster at the
+bench, so the "experts 15 % faster" seen in traces was trace variance like the spine slowdown. The device bank stays
+off; the pipelined uploads go into the fork for the day a model needs it.
