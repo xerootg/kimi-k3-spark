@@ -479,7 +479,7 @@ Window ek (details in `docs/experiments.md`, patch 0052/0053 in `patches/README.
 patch-stack checker was replaced by `fork-pin.yml` (LLAMA_SHA must descend from LLAMA_UPSTREAM_SHA on the fork).
 New kernel work: branch + PR on the fork, then bump LLAMA_SHA here.
 
-**Distributed single stream, measured (2026-12-02, Tue):** bit-exact remote expert rows at N = 1 work (fork PR #1,
+**Distributed single stream, measured (2026-12-02, Wed):** bit-exact remote expert rows at N = 1 work (fork PR #1,
 window rs), but nuc2 cannot compute a pair inside the Spark's ~0.3 ms per-layer window: CPU 0.29 ms per pair at best
 (PR #17), Arc exact 0.7 ms fixed + 0.3 per pair. The NUCs do not raise single-stream tok/s on GLM-5.3-Flash; the
 per-token link waits (140 x 82 us) also bound the dense-spine split to a few percent. Next on the Spark itself: the
@@ -487,14 +487,14 @@ expert GEMVs (IQ3_XXS 162 GB/s, IQ2_XS 181) and the small-N Q8_0 spine GEMVs (17
 together, then fusions; a partner box needs a PCIe NIC
 under 40 us and 150+ GB/s to pay.
 
-**Spark single stream: launch diet withdrawn, device bank parked (2026-12-02, Tue):** windows contend/order (TLB reach,
+**Spark single stream: launch diet withdrawn, device bank parked (2026-12-02, Wed):** windows contend/order (TLB reach,
 fill copies, placement, power ruled out for the tested shapes), q8 (370 fewer launches per token, no change) and dv
 (device bank −1.6 % at the bench, traces too noisy for per-kernel claims) leave one fact: the token is GEMV time with
 the experts at the host bank's 165 GB/s, and moving them to device memory loses 1.6 % for a reason no kernel duration
 shows. Rule from now on: compare builds with bench legs, not single traces. Next candidate levers need a new idea,
 not another window on this one.
 
-**Device bank closed (2026-12-02, Tue, windows w1/w2):** its loss was whole-record DMA copies on the real-lookup
+**Device bank closed (2026-12-02, Wed, windows w1/w2):** its loss was whole-record DMA copies on the real-lookup
 path (hook statistics, not traces); pipelined piece uploads (fork PR dev-bank-pipe) cut it from −1.8 % to −0.5 %, and
 no gain appears underneath. Expert placement is not a lever on the Spark. The single stream stays at 18.0-18.2 tok/s
 on the bench; remaining ideas need either a new quant or a partner box.

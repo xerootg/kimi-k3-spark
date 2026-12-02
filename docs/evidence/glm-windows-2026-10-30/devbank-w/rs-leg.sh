@@ -1,7 +1,7 @@
 #!/bin/bash
 # Kernel windows on the Spark (2026-11-27): one llama-server leg with the production env and args (single stream),
 # binary $BD/bin/llama-server (default ~/kf/src/build). glm53-spark must be at 0 replicas.
-# Usage: kw-leg.sh TAG MODE "EXTRA_ENV"      MODE = bench (1 warm + 3 x 256 tokens, then 16k decode) | nsys (64-token trace)
+# Usage: rs-leg.sh TAG MODE "EXTRA_ENV"      MODE = bench (1 warm + 3 x 256 tokens, no 16k leg in this copy) | nsys (64-token trace)
 set -u
 cd /srv/glm-5.3-flash; OUT=legs-rs; mkdir -p $OUT nsys
 BD=${BD:-$HOME/kf/src/build}; BIN=$BD/bin/llama-server; export LD_LIBRARY_PATH="$BD/bin"; export PATH=/usr/local/cuda/bin:$PATH
