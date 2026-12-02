@@ -41,7 +41,7 @@ class TraceTest(unittest.TestCase):
             self.assertNotEqual(subprocess.run([str(binary), '--check', str(trace)], capture_output=True).returncode, 0)
 
     def test_patch_source_matches(self):
-        patch = (ROOT/'patches/0003-expert-store.patch').read_text()
+        patch = (ROOT/'archive/patches/0003-expert-store.patch').read_text()
         for name in ('CMakeLists.txt', 'k3-pfdump.cpp', 'trace.h'):
             body = patch.split('+++ b/tools/k3-pfdump/'+name+'\n',1)[1].split('diff --git ',1)[0].splitlines()[1:]
             source = '\n'.join(line[1:] for line in body if line.startswith('+'))+'\n'

@@ -14,7 +14,7 @@ for rel in ['src/llama-moe-cache.cpp', 'src/llama-moe-cache.h']:
 p = tree / 'src/llama-moe-cache.cpp'
 s = p.read_text()
 # Bring the supplied older 0004 guard to this repository's 0004 postimage.
-patch = (root / 'patches/0004-byte-stride-slots.patch').read_text()
+patch = (root / 'archive/patches/0004-byte-stride-slots.patch').read_text()
 hunk = patch.split('@@ -2793,13 +2794,39 @@')[1].split('\n@@')[0]
 post = ''.join(line[1:]+'\n' for line in hunk.splitlines()[1:] if line.startswith(('+',' ')))
 a = s.index('                // Opt in until CUDA compilation')

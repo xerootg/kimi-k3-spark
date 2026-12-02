@@ -1,7 +1,7 @@
 name: fork pin
 
 # versions.env pins LLAMA_SHA on our llama.cpp fork. Check that the commit is
-# reachable there and descends from the upstream commit we track, so a bump
+# reachable from the fork's main and descends from the upstream commit we track, so a bump
 # can never point the images at a stray or rebased-away tree.
 on:
   push:
@@ -27,7 +27,9 @@ jobs:
           git init -q "$RUNNER_TEMP/fork"
           cd "$RUNNER_TEMP/fork"
           git remote add origin "$LLAMA_REPO"
-          git fetch -q --filter=blob:none origin "$LLAMA_SHA"
-          git merge-base --is-ancestor "$LLAMA_UPSTREAM_SHA" "$LLAMA_SHA"
-          echo "ok: $LLAMA_SHA descends from upstream $LLAMA_UPSTREAM_SHA on $LLAMA_REPO"
+          # fetch main's tip, not the bare SHA: an object the server still serves can have been rebased away
+          git fetch -q --filter=blob:none origin main
+          git merge-base --is-ancestor "$LLAMA_SHA" FETCH_HEAD || { echo "LLAMA_SHA is not reachable from $LLAMA_REPO main"; exit 1; }
+          git merge-base --is-ancestor "$LLAMA_UPSTREAM_SHA" "$LLAMA_SHA" || { echo "LLAMA_SHA does not descend from upstream $LLAMA_UPSTREAM_SHA"; exit 1; }
+          echo "ok: $LLAMA_SHA is on $LLAMA_REPO main and descends from upstream $LLAMA_UPSTREAM_SHA"
           git log --oneline "$LLAMA_UPSTREAM_SHA..$LLAMA_SHA" | wc -l
