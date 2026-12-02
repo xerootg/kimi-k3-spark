@@ -487,7 +487,7 @@ expert GEMVs (IQ3_XXS 162 GB/s, IQ2_XS 181) and the small-N Q8_0 spine GEMVs (17
 together, then fusions; a partner box needs a PCIe NIC
 under 40 us and 150+ GB/s to pay.
 
-**Spark single stream is aggregate-bandwidth bound (2026-12-02, Tue):** windows contend falsified both explanations
-for the device-bank slowdown (no TLB effect, copies cheap); the overlapped expert and spine streams already share
-the DRAM, so moving experts to faster memory redistributes time instead of saving it. Headroom is the ~10 ms per
-token of DRAM idle during launch-bound stretches: pursue fusions and stream scheduling before any GEMV kernel work.
+**Spark single stream: launch diet withdrawn, device bank unexplained (2026-12-02, Tue):** windows contend (TLB reach
+and fill copies ruled out for the tested shapes) and q8 (370 fewer launches per token, no change) show the token is
+GEMV time; small kernels are off the critical path. Next: a per-kernel overlap analysis of the A2/B7 traces to explain
+why faster expert reads slowed the spine, then expert placement; no more fusion work for speed.

@@ -9,6 +9,8 @@
 #include <cstring>
 #include <vector>
 #include <unistd.h>
+#include <atomic>
+#include <thread>
 #define CK(x) do { cudaError_t e = (x); if (e != cudaSuccess) { fprintf(stderr, "%s: %s\n", #x, cudaGetErrorString(e)); exit(1); } } while (0)
 __global__ void rd(const uint4 * __restrict__ p, size_t n, unsigned * out) {
     unsigned acc = 0;
@@ -21,6 +23,19 @@ __global__ void stream_loop(const uint4 * __restrict__ p, size_t n, int passes, 
     unsigned acc = 0;
     for (int k = 0; k < passes; ++k) {
         for (size_t i = blockIdx.x * (size_t) blockDim.x + threadIdx.x; i < n; i += (size_t) gridDim.x * blockDim.x) { uint4 v = p[i]; acc ^= v.x; }
+    }
+    if (acc == 0xdeadbeef) atomicAdd(out, 1);
+}
+// scattered streamer: every block reads one 2 MiB page chosen by a hash of (pass, block), so the footprint is the
+// whole buffer and the GPU touches ~thousands of distinct pages per pass, like the expert bank in production
+__global__ void stream_scatter(const uint4 * __restrict__ p, size_t npages, int passes, unsigned * out) {
+    unsigned acc = 0; const size_t page = (2u << 20) / 16;
+    for (int k = 0; k < passes; ++k) {
+        for (size_t b = blockIdx.x; b < npages; b += gridDim.x) {
+            size_t h = (b * 2654435761u + (size_t) k * 40503u) % npages;
+            const uint4 * q = p + h * page;
+            for (size_t i = threadIdx.x; i < page; i += blockDim.x) { uint4 v = q[i]; acc ^= v.x; }
+        }
     }
     if (acc == 0xdeadbeef) atomicAdd(out, 1);
 }
@@ -46,15 +61,18 @@ int main(int argc, char ** argv) {
     void * hraw = mmap(nullptr, big, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); if (hraw == MAP_FAILED) { perror("mmap"); return 1; }
     madvise(hraw, big, MADV_HUGEPAGE); memset(hraw, 3, big); CK(cudaHostRegister(hraw, big, cudaHostRegisterDefault));
     uint4 * hbig; CK(cudaHostGetDevicePointer((void **) &hbig, hraw, 0));
-    struct cfg { const char * name; const uint4 * p; size_t bytes; } cfgs[] = {
-        { "device streamer, full", dbig, big }, { "device streamer, 1 GiB", dbig, 1ull << 30 }, { "host-bank streamer, full", hbig, big }, { "host-bank streamer, 1 GiB", hbig, 1ull << 30 } };
+    struct cfg { const char * name; const uint4 * p; size_t bytes; bool scatter; } cfgs[] = {
+        { "device streamer, full", dbig, big, false }, { "device streamer, 1 GiB", dbig, 1ull << 30, false },
+        { "host-bank streamer, full", hbig, big, false }, { "host-bank streamer, 1 GiB", hbig, 1ull << 30, false },
+        { "device scatter 2MiB pages, full", dbig, big, true }, { "host-bank scatter 2MiB pages, full", hbig, big, true } };
     for (auto & c : cfgs) {
         // streamer alone first: its own bandwidth and the pass count that lasts ~3 s
         cudaEvent_t a, b; CK(cudaEventCreate(&a)); CK(cudaEventCreate(&b));
-        CK(cudaEventRecord(a, s2)); stream_loop<<<24, 256, 0, s2>>>(c.p, c.bytes / 16, 1, out); CK(cudaEventRecord(b, s2)); CK(cudaEventSynchronize(b));
+        auto launch = [&](int passes) { if (c.scatter) stream_scatter<<<24, 256, 0, s2>>>(c.p, c.bytes / (2u << 20), passes, out); else stream_loop<<<24, 256, 0, s2>>>(c.p, c.bytes / 16, passes, out); };
+        CK(cudaEventRecord(a, s2)); launch(1); CK(cudaEventRecord(b, s2)); CK(cudaEventSynchronize(b));
         float one; CK(cudaEventElapsedTime(&one, a, b));
         const int passes = std::max(1, (int) (3000.0f / one));
-        CK(cudaEventRecord(a, s2)); stream_loop<<<24, 256, 0, s2>>>(c.p, c.bytes / 16, passes, out);
+        CK(cudaEventRecord(a, s2)); launch(passes);
         usleep(20000);
         float ms = time_spine(spine, n, out, s1, reps);
         CK(cudaEventRecord(b, s2)); CK(cudaEventSynchronize(b));
@@ -62,25 +80,34 @@ int main(int argc, char ** argv) {
         printf("spine with %-26s: %.1f us (%.0f GB/s); streamer alone %.0f GB/s, during %.0f GB/s avg\n", c.name, 1e3 * ms, spine_bytes / (ms * 1e-3) / 1e9,
                c.bytes / (one * 1e-3) / 1e9, (double) c.bytes * passes / (tot * 1e-3) / 1e9);
     }
-    // copy "streamers": H2D cudaMemcpyAsync from pinned staging in 8 MB records (how the device bank is filled), flat
-    // out and at the production miss rate (~30 records per 53 ms token = one every 1.8 ms)
+    // copy "streamers": H2D cudaMemcpyAsync of 8 MB records from pinned staging (how the device bank is filled), issued
+    // by a host thread at a fixed cadence while the spine is timed: flat out, and 0.8 GB/s (one record per ~10 ms,
+    // the B9 window's measured decode-read rate of 0.77 GB/s), and 4 GB/s
     const size_t rec = 8060928; void * stage; CK(cudaHostAlloc(&stage, rec * 64, cudaHostAllocDefault)); memset(stage, 4, rec * 64);
-    for (int paced = 0; paced < 2; ++paced) {
+    const double rates[] = { 0.0, 0.8, 4.0 };
+    for (double rate : rates) {
+        std::atomic<bool> go{true}; std::atomic<long> ncop{0};
         cudaEvent_t a, b; CK(cudaEventCreate(&a)); CK(cudaEventCreate(&b));
-        const int ncopies = paced ? 1700 : 6000; // ~3 s either way
         CK(cudaEventRecord(a, s2));
-        // issue copies on s2; paced: a host thread would sleep between them, approximated here by spacing with dummy
-        // delay kernels of ~1.8 ms (clock64 spin) between copies
-        for (int i = 0; i < ncopies; ++i) {
-            CK(cudaMemcpyAsync((char *) dbig + (size_t) (i % 64) * rec, (char *) stage + (size_t) (i % 64) * rec, rec, cudaMemcpyHostToDevice, s2));
-            if (paced) { /* spacer */ rd<<<1, 32, 0, s2>>>(spine, (size_t) 3500000, out); }
-        }
-        usleep(20000);
+        std::thread copier([&] {
+            const double gap_us = rate > 0 ? rec / (rate * 1e9) * 1e6 : 0;
+            struct timespec t0; clock_gettime(CLOCK_MONOTONIC, &t0);
+            for (long i = 0; go.load(); ++i) {
+                CK(cudaMemcpyAsync((char *) dbig + (size_t) (i % 64) * rec, (char *) stage + (size_t) (i % 64) * rec, rec, cudaMemcpyHostToDevice, s2));
+                ncop++;
+                if (rate > 0) {
+                    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
+                    const double due = (i + 1) * gap_us, el = (t.tv_sec - t0.tv_sec) * 1e6 + (t.tv_nsec - t0.tv_nsec) / 1e3;
+                    if (due > el) usleep((useconds_t) (due - el));
+                } else if (i % 8 == 7) { CK(cudaStreamSynchronize(s2)); }
+            }
+        });
+        usleep(50000);
         float ms = time_spine(spine, n, out, s1, reps);
-        CK(cudaEventRecord(b, s2)); CK(cudaEventSynchronize(b));
+        go = false; copier.join(); CK(cudaEventRecord(b, s2)); CK(cudaEventSynchronize(b));
         float tot; CK(cudaEventElapsedTime(&tot, a, b));
-        printf("spine with %-26s: %.1f us (%.0f GB/s); copies %.1f GB/s avg over %.1f s\n", paced ? "paced H2D record copies" : "flat-out H2D record copies",
-               1e3 * ms, spine_bytes / (ms * 1e-3) / 1e9, (double) rec * ncopies / (tot * 1e-3) / 1e9, tot * 1e-3);
+        printf("spine with H2D record copies at %4.1f GB/s target: %.1f us (%.0f GB/s); copies %.2f GB/s achieved over %.1f s\n", rate,
+               1e3 * ms, spine_bytes / (ms * 1e-3) / 1e9, (double) rec * ncop / (tot * 1e-3) / 1e9, tot * 1e-3);
     }
     return 0;
 }

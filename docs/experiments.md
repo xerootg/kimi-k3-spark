@@ -3098,24 +3098,35 @@ fits the ~0.3 ms per-layer window at N = 1; the expert tier cannot add single-st
 path is exact; the Arc path would need the clamp and the MoE order before an exactness claim; the engine change stays
 off by default.
 
-**Why the device bank gave nothing: the single stream is aggregate-bandwidth bound (2026-12-02 19:45-20:00 UTC,
-Spark windows contend).** Question: 0078 moved the experts from the registered host bank (165 GB/s ceiling) to
-`cudaMalloc` (227) and the expert GEMVs did get faster, yet every other kernel, latency-bound ones included, slowed
-5-7 % at the same clocks (window kw, B7/B9). Two hypotheses tested with a standalone CUDA bench
-(`evidence/glm-windows-2026-10-30/contend/contend.cu`, results `contend-16b.txt`; `contend-32-l2resident.txt` is a
-first run whose 27 MB spine sat in L2 and is kept only for the streamer numbers; `gran.cu`: the GB10 reports 2 MiB
-allocation granularity, VMM, pageable access through the host page tables). (1) GPU page-table reach: a 512 MB
-DRAM-bound read kernel ("spine", 248 GB/s alone) next to a 16 GiB streamer slows to 215 GB/s whether the streamer
-reads `cudaMalloc` (182 GB/s on half the SMs) or the registered host bank (160), and a 1 GiB streamer does the same
-as 16 GiB: **no TLB effect, pure bandwidth sharing.** (2) The device bank's fill copies: flat-out H2D
-`cudaMemcpyAsync` of 8 MB records from pinned staging run at 53 GB/s and cost the spine 14 %; at the production miss
-rate (~0.2 GB/s) they cost 1.5 %: **copies are not disproportionate either.** What is left explains the window:
-the expert GEMVs run on their own stream under the spine and the small kernels; experts read faster from device
-memory, so they take bandwidth from the overlapped kernels and every one of them, down to the 2 us ones whose memory
-latency rises under load, gets slower; the bytes per token are the same, so the token is the same. **The single
-stream is bound by aggregate DRAM bandwidth across overlapped streams, not by any one kernel's placement.** Average
-achieved bandwidth today is 9.5 GB / 51.7 ms = 184 GB/s against a measured 248 GB/s streaming ceiling (227 for
-mmvq-shaped reads): the ~20 % headroom (~10 ms per token) is DRAM idle time during the launch-bound stretches
-(small kernels 4.8 ms, quantize 1.7, router 1.0, idle 1.2), not kernel efficiency. Levers in order: fewer launches
-(fusions, the ledger's ~2500 tiny launches), keeping the expert stream busy under those stretches (scheduling), and
-only then kernel-level work. The device bank stays off.
+**The device-bank slowdown: two hypotheses tested, neither holds; the launch diet is empty (2026-12-02 19:45-20:20 UTC,
+Spark windows contend and q8).** Question: 0078 moved the experts from the registered host bank (165 GB/s ceiling) to
+`cudaMalloc` (227) and the expert GEMVs got faster, yet every other kernel, latency-bound ones included, slowed 5-7 %
+at the same clocks (window kw, B7/B9). Standalone CUDA bench `evidence/glm-windows-2026-10-30/contend/contend.cu`
+(final numbers `contend-16c.txt`; `contend-16b.txt` is the previous version with a mis-paced copier,
+`contend-32-l2resident.txt` a first run whose 27 MB spine sat in L2; `gran.cu`: the GB10 reports 2 MiB allocation
+granularity, VMM, pageable access through the host page tables). A 512 MB DRAM-bound read kernel ("spine", 233 GB/s
+alone in this run, 248 in the previous) is timed next to a streamer on half the SMs:
+(1) *GPU page-table reach.* Sequential 16 GiB and 1 GiB streamers, and a streamer that hops over random 2 MiB pages
+of the whole 16 GiB (thousands of distinct pages per pass, the shape of the expert bank's accesses), slow the spine to
+211-214 GB/s whether they read `cudaMalloc` (182-188 GB/s) or the registered host bank (157-161): no difference
+beyond the bandwidth each takes. Within this workload there is no translation effect; the production bank (88 GB,
+~1,400 distinct 2 MB pages per token under real kernels) is only approximated, not reproduced.
+(2) *The fill copies.* H2D `cudaMemcpyAsync` of 8 MB records from pinned staging, issued by a host thread at a fixed
+cadence while the spine is timed: at 0.8 GB/s (the B9 window's measured decode-read rate, 0.77 GB/s) the spine runs
+at 242 GB/s and at 4 GB/s at 234, i.e. no measurable cost; flat out (27.6 GB/s achieved) 212 GB/s, proportional to
+the bandwidth taken. Copy traffic at production rate does not explain the slowdown.
+What remains is a hypothesis, not a measurement: the expert GEMVs on their own stream overlap part of the spine and
+small-kernel work, so faster expert reads take bandwidth from what runs under them. The per-kernel A2/B7 overlap
+analysis that would confirm it is not done.
+**Window q8 (20:10-20:17 UTC): the launch diet is empty.** Since `LLAMA_EXPERT_STORE_SPLIT_COLS=1` reached production
+(2026-11-10) the Q8 reuse slots were bypassed by the exact-columns branch in `mmvq.cu`, so every MMVQ quantized its
+activation again: 825 `quantize_q8_1` launches per token, 1.7 ms (window prof). Fork branch `q8-reuse-cols` lets the
+slots serve first (the exact arena stays the fallback). Same build, `GGML_CUDA_Q8_REUSE` 0/1 twice
+(`contend/q8-results.jsonl`): Q0 18.10/18.14/18.16, Q1 18.11/18.14/18.20, Q0b 18.07/18.10/18.11, Q1b 18.11/18.15/18.18
+tok/s, md5 `ce2fc95752` on every leg; the stats confirm 368 hits per graph. **Removing ~370 quantize launches per
+token (about 0.75 ms of kernel time) changed the token by nothing**: those launches run under the expert stream's
+GEMVs and are not on the critical path. The ledger's launch-diet estimate (2-3 ms) is withdrawn. The token is the
+GEMV time: bytes per token (9.5 GB, from the tensor tables, not a traffic counter) over about 47 ms of GEMV kernels
+is ~202 GB/s against the 227-248 GB/s ceilings; where the remaining ~5-8 ms per token goes (expert GEMVs at the host
+bank's 165, the rest at 71-94 % of ceiling, GPU idle 1.2 ms) is the open question, and placement of the experts is
+back on the table once the device-bank slowdown is understood.
