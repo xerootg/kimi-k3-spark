@@ -19,7 +19,8 @@
 //        f53s check <recs8.bin> <flashrow.bin>              (8 records, the flashrow cases)
 //        f53s bench <recs8.bin> <k> <ntok> <reps>
 // env: F53_MUFU=<dir with rcp/ex2p/ex2n.bin> (required), F53_CPUS=0,1,... (worker cpus), F53_SPIN_US (idle spin, 2000),
-//      F53_ORDER=moe (check and bench only: rows in the one-warp MoE kernel's order; serve takes it from the magic)
+//      F53_ORDER=moe (check and bench only: rows in the one-warp MoE kernel's order; serve takes it from the magic),
+//      F53_ROW=1|2 (the older row kernels fast_row / fast_row2 instead of fast_row3, for comparison)
 #include "../g53exact.h"
 #define GGML_COMMON_DECL_C
 #define GGML_COMMON_IMPL_SYCL
@@ -62,6 +63,7 @@ static int sum4(__m128i v) {
     v = _mm_add_epi32(v, _mm_srli_si128(v, 4));
     return _mm_cvtsi128_si32(v);
 }
+static inline uint64_t u64le(const uint8_t * p) { uint64_t v; memcpy(&v, p, 8); return v; }
 static __m256i dp(__m256i a, __m256i b) { return _mm256_dpbusd_avx_epi32(_mm256_setzero_si256(), a, b); }
 struct alignas(64) RowInput {
     __m256i q[D / 32];
@@ -69,8 +71,11 @@ struct alignas(64) RowInput {
     alignas(32) int corr_lo[D / 32];   // the same corrections, one vector of 8 per 256-value block (fast_row2)
     alignas(32) int corr_hi[D / 32];
     __m256 scale[D / 256];
+    __m256i yt[D / 32];                // per block, [r][g]: group g (8 values) of chunks 4r..4r+3, one per 64-bit slot (fast_row3)
+    bool m128;                         // some q is -128 (fast_row3 cannot negate it; the row takes fast_row2)
 };
 static void prepare(RowInput & dst, const Q8 * src, int nb) {
+    dst.m128 = false;
     for (int b = 0; b < nb; ++b) {
         alignas(16) uint16_t hd[8];
         for (int j = 0; j < 8; ++j) {
@@ -78,6 +83,7 @@ static void prepare(RowInput & dst, const Q8 * src, int nb) {
             dst.q[n] = _mm256_loadu_si256((const __m256i *) src[n].q);
             int lo = 0, hi = 0;
             for (int i = 0; i < 16; ++i) { lo += src[n].q[i]; hi += src[n].q[i + 16]; }
+            for (int i = 0; i < 32; ++i) dst.m128 |= src[n].q[i] == -128;
             dst.correction[n][0] = lo * 128;
             dst.correction[n][1] = hi * 128;
             dst.corr_lo[n] = lo * 128;
@@ -85,6 +91,9 @@ static void prepare(RowInput & dst, const Q8 * src, int nb) {
             hd[j] = src[n].d;
         }
         dst.scale[b] = _mm256_cvtph_ps(_mm_load_si128((const __m128i *) hd));
+        for (int r = 0; r < 2; ++r)
+            for (int g = 0; g < 4; ++g)
+                for (int k = 0; k < 4; ++k) memcpy((uint8_t *) &dst.yt[b * 8 + r * 4 + g] + 8 * k, src[b * 8 + 4 * r + k].q + 8 * g, 8);
     }
 }
 struct IntDot { int a, c, sc; };
@@ -170,7 +179,7 @@ template <int ty, int nb, int ng = 16> static float fast_row(const uint8_t * r, 
     return _mm_cvtss_f32(_mm256_castps256_ps128(reduce_groups<ng>(p)));
 }
 // The same row with the 16 per-j horizontal sums replaced by one transposed hadd reduction per block (integer adds
-// in another order: exact). F53_ROW=1 selects fast_row (the original) for comparison.
+// in another order: exact). F53_ROW=2 selects it, F53_ROW=1 fast_row (the original), for comparison.
 template <int ty> static inline __m256i wdec(const uint8_t * b, int j) {
     __m256i w;
     if (ty == 17) {
@@ -222,14 +231,102 @@ template <int ty, int nb, int ng = 16> static float fast_row2(const uint8_t * r,
     }
     return _mm_cvtss_f32(_mm256_castps256_ps128(reduce_groups<ng>(p)));
 }
-static const bool row_v1 = getenv("F53_ROW") != nullptr && getenv("F53_ROW")[0] == '1';
+// fast_row3 (default): fast_row2 with another integer dot per 256-value block. The float part (p[b % ng], d * sum,
+// clean, reduce_groups) is fast_row2's, statement for statement; the block's integer sums a, c (or a + c) are
+// integers, so any order gives the same bits. Changes:
+//  - the signs go onto the activations, not the weights: sum(w*s*y) = sum(w * (s*y)). The grid bytes (all below 64)
+//    are dpbusd's unsigned operand as they are, so the xor 128 and the 128*sum(y) corrections go away. s*y overflows
+//    only for y = -128, which quantize_q8_1 does not produce for finite inputs (|q| <= 127); prepare() flags it anyway
+//    and such an input takes fast_row2;
+//  - the sign masks come from GFNI, without the ksigns64 table: in gf2p8affineqb(x, A, b) bit 7 of output byte i is
+//    parity(A.byte0 & x_i), so with A's low byte holding the 7 sign bits and x_i selecting bit i (x_7: all seven, the
+//    parity bit of ksigns_iq2xs) bit 7 is the sign of value i; vpsignb only reads the sign and needs a nonzero byte
+//    (or 1, or b = 1 when A's top byte is zero);
+//  - the chunks are transposed: each dpbusd covers group g (8 values) of the four chunks 4r..4r+3, so one unaligned
+//    load of the IQ2_XS codes at offset 2g+1 is the A operand of four chunks at once, the half sums collect in two
+//    accumulators per r, and two hadds per block replace the six-hadd tree (yt in RowInput is y in that order);
+//  - the grid rows are scalar table loads assembled with insert instructions, indices cut with rorx+and. Gathers
+//    were tried and lose: about one element per cycle on the P-cores and three to four times slower on the E-cores.
+// byte offset of a table entry: bits s .. s+nbits-1 of x, times 2^sh, from one rorx and one and (no mov, no shift)
+template <int s, int nbits, int sh> static inline size_t fld(uint64_t x) {
+    constexpr int n = (s - sh) & 63;
+    return size_t(n ? (x >> n) | (x << ((64 - n) & 63)) : x) & (((size_t(1) << nbits) - 1) << sh);
+}
+static inline const double * at(const void * t, size_t off) { return (const double *) ((const uint8_t *) t + off); }
+static inline size_t fld2(uint64_t x, int g) {   // byte offset of IQ2_XS grid entry for code g of x
+    switch (g) { case 0: return fld<0, 9, 3>(x); case 1: return fld<16, 9, 3>(x); case 2: return fld<32, 9, 3>(x); default: return fld<48, 9, 3>(x); }
+}
+static inline size_t fld3(uint64_t x, int i) {   // byte offset of IQ3_XXS grid entry for index byte i of x
+    switch (i) { case 0: return fld<0, 8, 2>(x); case 1: return fld<8, 8, 2>(x); case 2: return fld<16, 8, 2>(x); case 3: return fld<24, 8, 2>(x);
+                 case 4: return fld<32, 8, 2>(x); case 5: return fld<40, 8, 2>(x); case 6: return fld<48, 8, 2>(x); default: return fld<56, 8, 2>(x); }
+}
+template <int ty, int nb, int ng = 16> static float fast_row3(const uint8_t * r, const RowInput * y) {
+    __m256 p[ng];
+    for (auto & v : p) v = _mm256_setzero_ps();
+    const uint64_t * g2 = (const uint64_t *) iq2xs_grid;
+    const uint32_t * g3 = (const uint32_t *) iq3xxs_grid;
+    for (int b = 0; b < nb; b++) {
+        const auto * w = r + b * blockbytes(ty);
+        const uint8_t * qs = w + 2;
+        const __m256i * yt = &y->yt[b * 8];
+        __m256i acc[2][2];
+        for (int rr = 0; rr < 2; ++rr) {
+            uint64_t x[4];
+            for (int k = 0; k < 4; ++k) x[k] = u64le(qs + 8 * (4 * rr + k));
+            __m256i z;
+            if constexpr (ty == 18) z = _mm256_cvtepu32_epi64(_mm_loadu_si128((const __m128i *) (w + 66 + 16 * rr)));
+#pragma GCC unroll 4
+            for (int g = 0; g < 4; ++g) {
+                __m256i W, m;
+                if constexpr (ty == 17) {
+                    const __m128d lo = _mm_loadh_pd(_mm_load_sd(at(g2, fld2(x[0], g))), at(g2, fld2(x[1], g)));
+                    const __m128d hi = _mm_loadh_pd(_mm_load_sd(at(g2, fld2(x[2], g))), at(g2, fld2(x[3], g)));
+                    W = _mm256_castpd_si256(_mm256_insertf128_pd(_mm256_castpd128_pd256(lo), hi, 1));
+                    const __m256i A = _mm256_loadu_si256((const __m256i *) (qs + 32 * rr + 2 * g + 1));
+                    m = _mm256_or_si256(_mm256_gf2p8affine_epi64_epi8(_mm256_set1_epi64x(0xfe80402010080402ll), A, 0), _mm256_set1_epi8(1));
+                } else {
+                    auto e = [&](int k, int i) { return *(const int *) ((const uint8_t *) g3 + fld3(x[k], 2 * g + i)); };
+                    const __m128i lo = _mm_insert_epi32(_mm_insert_epi32(_mm_insert_epi32(_mm_cvtsi32_si128(e(0, 0)), e(0, 1), 1), e(1, 0), 2), e(1, 1), 3);
+                    const __m128i hi = _mm_insert_epi32(_mm_insert_epi32(_mm_insert_epi32(_mm_cvtsi32_si128(e(2, 0)), e(2, 1), 1), e(3, 0), 2), e(3, 1), 3);
+                    W = _mm256_inserti128_si256(_mm256_castsi128_si256(lo), hi, 1);
+                    m = _mm256_gf2p8affine_epi64_epi8(_mm256_set1_epi64x(0x7f40201008040201ll), _mm256_srli_epi64(z, 7 * g), 1);
+                }
+                const __m256i ys = _mm256_sign_epi8(yt[4 * rr + g], m);
+                if (ty == 18 && g > 0) acc[rr][0] = _mm256_dpbusd_avx_epi32(acc[rr][0], W, ys);
+                else if (ty == 17 && (g & 1)) acc[rr][g >> 1] = _mm256_dpbusd_avx_epi32(acc[rr][g >> 1], W, ys);
+                else acc[rr][ty == 17 ? g >> 1 : 0] = dp(W, ys);
+            }
+        }
+        __m256i sum;
+        if constexpr (ty == 18) {
+            const __m256i total = _mm256_permute4x64_epi64(_mm256_hadd_epi32(acc[0][0], acc[1][0]), 0xd8);
+            const __m256i scl = _mm256_srli_epi32(_mm256_loadu_si256((const __m256i *) (w + 66)), 28);
+            sum = idiv2(_mm256_add_epi32(_mm256_mullo_epi32(scl, total), idiv2(total)));
+        } else {
+            const __m256i a = _mm256_permute4x64_epi64(_mm256_hadd_epi32(acc[0][0], acc[1][0]), 0xd8);
+            const __m256i c = _mm256_permute4x64_epi64(_mm256_hadd_epi32(acc[0][1], acc[1][1]), 0xd8);
+            const __m256i total = _mm256_add_epi32(a, c);
+            const __m256i sc = _mm256_cvtepu8_epi32(_mm_loadl_epi64((const __m128i *) (w + 66)));
+            sum = _mm256_add_epi32(idiv2(total), _mm256_add_epi32(_mm256_mullo_epi32(a, _mm256_and_si256(sc, _mm256_set1_epi32(15))),
+                                                                  _mm256_mullo_epi32(c, _mm256_srli_epi32(sc, 4))));
+            auto bias = _mm256_and_si256(_mm256_srai_epi32(sum, 31), _mm256_set1_epi32(3));
+            sum = _mm256_srai_epi32(_mm256_add_epi32(sum, bias), 2);
+        }
+        auto d = clean(_mm256_mul_ps(_mm256_set1_ps(half(u16(w))), y->scale[b]));
+        p[b % ng] = clean(_mm256_fmadd_ps(d, _mm256_cvtepi32_ps(sum), p[b % ng]));
+    }
+    return _mm_cvtss_f32(_mm256_castps256_ps128(reduce_groups<ng>(p)));
+}
+// F53_ROW=1: fast_row (the original), 2: fast_row2, otherwise fast_row3
+static const int row_ver = getenv("F53_ROW") && (getenv("F53_ROW")[0] == '1' || getenv("F53_ROW")[0] == '2') ? getenv("F53_ROW")[0] - '0' : 3;
 // moe: the one-warp MoE kernel's order (an engine running GGML_CUDA_BATCH_INVARIANT=1); otherwise the four-warp
 // order (GGML_CUDA_MMVQ_EXACT_COLS=1 without batch invariance, windows nd0-nd9). Per request (the wire magic);
 // F53_ORDER=moe sets it for check and bench.
 static const bool env_moe = getenv("F53_ORDER") != nullptr && strcmp(getenv("F53_ORDER"), "moe") == 0;
 template <int ty, int nb> static inline float row_sel(const uint8_t * r, const RowInput * y, bool moe) {
-    if (moe) return row_v1 ? fast_row<ty, nb, 4>(r, y) : fast_row2<ty, nb, 4>(r, y);
-    return row_v1 ? fast_row<ty, nb>(r, y) : fast_row2<ty, nb>(r, y);
+    const int v = row_ver == 3 && y->m128 ? 2 : row_ver;   // y = -128 anywhere: fast_row2 (see fast_row3)
+    if (moe) return v == 1 ? fast_row<ty, nb, 4>(r, y) : v == 2 ? fast_row2<ty, nb, 4>(r, y) : fast_row3<ty, nb, 4>(r, y);
+    return v == 1 ? fast_row<ty, nb>(r, y) : v == 2 ? fast_row2<ty, nb>(r, y) : fast_row3<ty, nb>(r, y);
 }
 // fused GLU of the GB10 path: x_bias/gate_bias placeholders (+0), then ggml_cuda_op_swiglu_clamp_single
 static inline float swiglu_clamp(float g, float u, const mufu_tables & t) {
@@ -321,7 +418,9 @@ static Pool * pool_create(const mufu_tables & mt, const std::vector<int> & cpus,
             { RowInput in{}; uint8_t raw[16 * 98]{}; volatile float r = fast_row<17, NBG>(raw, &in); r = fast_row<18, NBD>(raw, &in);
               r = fast_row2<17, NBG>(raw, &in); r = fast_row2<18, NBD>(raw, &in);
               r = fast_row<17, NBG, 4>(raw, &in); r = fast_row<18, NBD, 4>(raw, &in);
-              r = fast_row2<17, NBG, 4>(raw, &in); r = fast_row2<18, NBD, 4>(raw, &in); (void) r; }
+              r = fast_row2<17, NBG, 4>(raw, &in); r = fast_row2<18, NBD, 4>(raw, &in);
+              r = fast_row3<17, NBG>(raw, &in); r = fast_row3<18, NBD>(raw, &in);
+              r = fast_row3<17, NBG, 4>(raw, &in); r = fast_row3<18, NBD, 4>(raw, &in); (void) r; }
             errno = 0;
             int last = 0;
             auto idle = std::chrono::steady_clock::now();

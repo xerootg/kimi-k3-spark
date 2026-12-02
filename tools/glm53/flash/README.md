@@ -6,11 +6,13 @@ batched across streams"). It covers Flash's 39 regular expert layers (gate/up IQ
 2048x4096, SwiGLU clamped at 10); layers 11, 12 and 44 (IQ4_XS down: the GB10 takes its small-K path) and the MTP
 layer are not served.
 
-Build (static, AVX2 + AVX-VNNI, from the checkout root):
+Build (static, AVX2 + AVX-VNNI + GFNI, from the checkout root; `-ffp-contract=off` is part of the exactness, and
+`-fno-tree-loop-distribute-patterns` keeps the accumulator zeroing from becoming a `rep stos` per row, which costs
+the E-cores about 6 %):
 
 ```sh
-g++ -O3 -std=c++17 -pthread -static -march=x86-64-v3 -mavxvnni -ffp-contract=off -fno-fast-math \
-    -Itools/bitexact tools/glm53/flash/f53s.cpp -o f53s
+g++ -O3 -std=c++17 -pthread -static -march=x86-64-v3 -mavxvnni -mgfni -fno-tree-loop-distribute-patterns \
+    -ffp-contract=off -fno-fast-math -Itools/bitexact tools/glm53/flash/f53s.cpp -o f53s
 ```
 
 Check against the GPU: `flashrow.cpp` (docs/evidence/glm-windows-2026-10-30/nuc-batched/) runs the production ggml
@@ -26,9 +28,29 @@ memory (a file mapping is page cache, which loading 30 GB of records evicts, and
 faults); the records are read with the page cache dropped behind and locked as far as RLIMIT_MEMLOCK allows. The
 request path allocates nothing; the log reports page faults since start and compute time per pair.
 
-Row kernel: `fast_row2` (default) reduces each block's eight VNNI dot products with one transposed `hadd` tree
-instead of sixteen horizontal sums (integer adds: the same bits); `F53_ROW=1` selects the original `fast_row`.
-On nuc2 (12 workers): one pair 0.30 ms (was 0.42), eight pairs 2.6 ms (was 3.1).
+Row kernel: `fast_row3` (default, 2026-12-02) keeps `fast_row2`'s float part statement for statement and computes
+each block's integer sums another way (integers: the same bits): the signs go onto the activations (no xor 128,
+no `128*sum(y)` corrections), the sign masks come from one GFNI `gf2p8affineqb` per 32 values instead of four
+`ksigns64` loads, the chunks are transposed so one unaligned load gives four chunks' sign bytes and two `hadd`s
+per block replace the six-`hadd` tree, and the grid rows are scalar loads put together with inserts. `F53_ROW=2`
+selects `fast_row2` (one transposed `hadd` tree per block instead of sixteen horizontal sums), `F53_ROW=1` the
+original `fast_row`. Evidence: `docs/evidence/glm-windows-2026-10-30/nuc-batched/f53s-fast/`.
+
+On nuc2, p50 per pair, deployed `f53s4` (= `fast_row2`) against `fast_row3`, `f53s bench recs8-l5.bin`:
+
+| CPUs | 1 pair | 8 pairs (per pair) |
+|---|---|---|
+| one P-core (cpu 0) | 1.83 ms -> 1.43 ms | |
+| P-cores 0-3 | 485 us -> 375 us | 603 us -> 504 us |
+| deployed list (0-2, 5-13) | 340 us -> 291 us | 336 us -> 285 us |
+
+Instructions per pair (one P-core): 34.0 M -> 27.8 M. Per row on one core (`rowbench.cpp`, ns, IQ2_XS / IQ3_XXS):
+P-core 254 -> 177 / 203 -> 129, E-core 439 -> 352 / 251 -> 212, LP E-core 1003 -> 817 / 588 -> 485. The float
+part alone (the clean/FMA sequence per block plus `reduce_groups`, which must not change) costs 54 / 38 ns on a
+P-core and 153 / 99 ns on an E-core, so it is now about a third of a P-core row and over 40 % of an E-core row. The
+rest of a pair (MUFU SwiGLU, quantisation, the pool) is about 10 % on one core. AVX2 gathers lose on this CPU (about
+one element per cycle on the P-cores, three to four times slower on the E-cores), and a 512 KiB table of signed
+IQ2_XS rows lands in L2 and is slower than the GFNI signs.
 
 State (window nuc5, 2026-11-10): on the production configuration (five batch-invariant slots) the tier is byte-exact
 with patch 0067 (the engine sends magic `0x4E450000` in batch-invariant mode and the server then sums each row in the

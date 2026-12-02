@@ -1,0 +1,29 @@
+# 2026-12-02T08:22:27Z nuc2
+## ./f53s4 F53_ROW=default
+check fr-l5-t1.bin: 40 cases T=1, 320 rows, 0 rows differ (0 values), 5016.2 us per case
+check fr5-bi-t1.bin: 8 cases T=1, 64 rows, 0 rows differ (0 values), 4754.1 us per case
+## ../f53fast/f53s-fast F53_ROW=default
+check fr-l5-t1.bin: 40 cases T=1, 320 rows, 0 rows differ (0 values), 4180.4 us per case
+check fr5-bi-t1.bin: 8 cases T=1, 64 rows, 0 rows differ (0 values), 3809.6 us per case
+## ../f53fast/f53s-fast F53_ROW=2
+check fr-l5-t1.bin: 40 cases T=1, 320 rows, 0 rows differ (0 values), 5088.3 us per case
+check fr5-bi-t1.bin: 8 cases T=1, 64 rows, 0 rows differ (0 values), 4873.4 us per case
+## extra files, both orders (each file matches in one order only; the deployed f53s4 gives the same counts)
+./f53s4 fr-l5-t4.bin
+check fr-l5-t4.bin: 10 cases T=4, 320 rows, 320 rows differ (686334 values), 19717.2 us per case
+check fr-l5-t4.bin: 10 cases T=4, 320 rows, 0 rows differ (0 values), 18697.6 us per case
+./f53s4 fr5-bi-t4.bin
+check fr5-bi-t4.bin: 8 cases T=4, 256 rows, 256 rows differ (548908 values), 19705.7 us per case
+check fr5-bi-t4.bin: 8 cases T=4, 256 rows, 0 rows differ (0 values), 19091.7 us per case
+./f53s4 fr5-nobi-t1.bin
+check fr5-nobi-t1.bin: 8 cases T=1, 64 rows, 0 rows differ (0 values), 4958.2 us per case
+check fr5-nobi-t1.bin: 8 cases T=1, 64 rows, 64 rows differ (141623 values), 5036.2 us per case
+../f53fast/f53s-fast fr-l5-t4.bin
+check fr-l5-t4.bin: 10 cases T=4, 320 rows, 320 rows differ (686334 values), 16255.1 us per case
+check fr-l5-t4.bin: 10 cases T=4, 320 rows, 0 rows differ (0 values), 15823.1 us per case
+../f53fast/f53s-fast fr5-bi-t4.bin
+check fr5-bi-t4.bin: 8 cases T=4, 256 rows, 256 rows differ (548908 values), 15745.5 us per case
+check fr5-bi-t4.bin: 8 cases T=4, 256 rows, 0 rows differ (0 values), 15194.0 us per case
+../f53fast/f53s-fast fr5-nobi-t1.bin
+check fr5-nobi-t1.bin: 8 cases T=1, 64 rows, 0 rows differ (0 values), 3994.0 us per case
+check fr5-nobi-t1.bin: 8 cases T=1, 64 rows, 64 rows differ (141623 values), 3906.0 us per case
