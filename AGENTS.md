@@ -42,8 +42,6 @@ serves that one goal, and every session must leave the next one a clean starting
   lanes cannot be used (the firmware stores a port split but never applies it, and a pending split kills the ports).
   Never power this box off remotely; warm reboots are fine. A kernel bus reset of the NIC plus driver rebind is the
   recovery when its ports come up dead.
-- **A GH200** on loan: training and testing only, not a product box. Same image, `sm_90`. Its lever is the HBM expert
-  tier size, not the split path.
 - **Two x86 NUCs** with USB 10G adapters (Realtek DKMS driver) on a bond that also carries the cluster overlay: never
   unload that driver live. Best 16 KiB round trip to the serving box is about 82 us after host tuning; the driver is
   not the bottleneck and the onboard 2.5G path loses by about 12 ms per token.
