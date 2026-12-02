@@ -3113,11 +3113,31 @@ beyond the bandwidth each takes. Within this workload there is no translation ef
 ~1,400 distinct 2 MB pages per token under real kernels) is only approximated, not reproduced.
 (2) *The fill copies.* H2D `cudaMemcpyAsync` of 8 MB records from pinned staging, issued by a host thread at a fixed
 cadence while the spine is timed: at 0.8 GB/s (the B9 window's measured decode-read rate, 0.77 GB/s) the spine runs
-at 242 GB/s and at 4 GB/s at 234, i.e. no measurable cost; flat out (27.6 GB/s achieved) 212 GB/s, proportional to
-the bandwidth taken. Copy traffic at production rate does not explain the slowdown.
-What remains is a hypothesis, not a measurement: the expert GEMVs on their own stream overlap part of the spine and
-small-kernel work, so faster expert reads take bandwidth from what runs under them. The per-kernel A2/B7 overlap
-analysis that would confirm it is not done.
+at 242 GB/s and at 4 GB/s at 234 by the median; the rerun with five times the reads (`contend-16d.txt`, the median can
+hide a copy that lands under one read in five) gives mean 235 GB/s at 0.8 GB/s (median 237, p90 3 % slower than the
+median) and mean 227 at 4 GB/s, i.e. about 1 % mean cost at the production rate; flat out (17-28 GB/s achieved) 208-212
+GB/s, proportional to the bandwidth taken. Copy traffic at production rate does not explain the slowdown.
+(3) *Physical placement* (`order.cu`, `order-48.txt`): the 512 MB read runs at 245-265 GB/s depending on where it
+lands, with no systematic penalty after a touched 48 GiB `cudaMalloc` (245 before, 245 after; a buffer allocated
+after it read 265) or after a 48 GiB registered host bank (245/248); the bank itself reads at 162. Power 11-17 W
+during the bench; the November device-bank legs ran at the same 2405 MHz and ~37 W as the host-bank legs with no
+throttle flag (`kw/clk-*.txt`).
+(4) *Overlap* (`overlap.py` on the November traces `kw-A2` vs `kw-B7`, `dv-trace-compare.txt` for today's): the expert
+GEMVs overlap no other family at all (0 %); the engine runs them strictly in sequence, so the earlier "aggregate
+bandwidth across overlapped streams" idea is wrong.
+**Window dv (20:24-20:33 UTC, today's build with 0082-0084): the bench-level loss is real and small, the per-kernel
+story is noise.** Bench legs (`dv-results.jsonl`, 3 x 256 tokens, md5 `ce2fc95752` everywhere): host bank H1
+18.16/18.14/18.15, H2 18.05/18.05/18.09; device bank D1 17.81/17.85/17.90, D2 17.78/17.84/17.85 tok/s: **−1.6 %**,
+the same as November. Under nsys the two orders flipped between runs: first pair HN 19.05 / DN 17.63 tok/s, second
+pair (session names fixed, traces kept) HN 17.16 / DN 18.92, wall 56.9 vs 52.0 ms, and in that pair every spine family
+was 2-4 % *faster* with the device bank while the experts were 12 % faster (`dv-trace-compare.txt`). Traced legs drift
+by 5-10 % between runs regardless of the bank, so the November per-kernel comparison (B7 "every spine kernel 5-10 %
+slower") was within trace variance and is withdrawn as evidence. What the bench measures is a steady −1.6 % whose
+cause is not in any kernel's duration: candidates left are the launcher wait the device bank requires
+(`GGML_CUDA_HOST_BANK_LAUNCHER_WAIT=1`, GPU bubbles before each real lookup, ~0.8 ms per token of mailbox waits in
+the device-bank trace against 2.2 in the host-bank one of the same pair, so not obviously) and the fill path through
+pinned staging. **Parked as measured and unexplained; the device bank stays off.** Methodology note for the ledger:
+a single nsys trace is good for where a token goes, not for 5 % comparisons between builds; use bench legs for those.
 **Window q8 (20:10-20:17 UTC): the launch diet is empty.** Since `LLAMA_EXPERT_STORE_SPLIT_COLS=1` reached production
 (2026-11-10) the Q8 reuse slots were bypassed by the exact-columns branch in `mmvq.cu`, so every MMVQ quantized its
 activation again: 825 `quantize_q8_1` launches per token, 1.7 ms (window prof). Fork branch `q8-reuse-cols` lets the

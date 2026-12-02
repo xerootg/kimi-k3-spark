@@ -39,14 +39,19 @@ __global__ void stream_scatter(const uint4 * __restrict__ p, size_t npages, int 
     }
     if (acc == 0xdeadbeef) atomicAdd(out, 1);
 }
-static float time_spine(const uint4 * spine, size_t n, unsigned * out, cudaStream_t s, int reps) {
+// returns the median; mean and p90 of the same samples go to *mean/*p90 (a rare but slow read, e.g. one that
+// overlaps a paced copy, moves the mean and the p90 but not the median)
+static float time_spine(const uint4 * spine, size_t n, unsigned * out, cudaStream_t s, int reps, float * mean = nullptr, float * p90 = nullptr) {
     std::vector<float> t;
     cudaEvent_t a, b; CK(cudaEventCreate(&a)); CK(cudaEventCreate(&b));
     for (int r = 0; r < reps; ++r) {
         CK(cudaEventRecord(a, s)); rd<<<48*8, 256, 0, s>>>(spine, n, out); CK(cudaEventRecord(b, s)); CK(cudaEventSynchronize(b));
         float ms; CK(cudaEventElapsedTime(&ms, a, b)); t.push_back(ms);
     }
-    std::sort(t.begin(), t.end()); return t[t.size()/2];
+    std::sort(t.begin(), t.end());
+    if (mean) { double sum = 0; for (float v : t) sum += v; *mean = (float) (sum / t.size()); }
+    if (p90) { *p90 = t[std::min(t.size() - 1, (size_t) (t.size() * 0.9))]; }
+    return t[t.size()/2];
 }
 int main(int argc, char ** argv) {
     const size_t gib = argc > 1 ? atoll(argv[1]) : 64; const int reps = argc > 2 ? atoi(argv[2]) : 60;
@@ -55,7 +60,7 @@ int main(int argc, char ** argv) {
     unsigned * out; CK(cudaMalloc(&out, 4)); CK(cudaMemset(out, 0, 4));
     cudaStream_t s1, s2; CK(cudaStreamCreateWithFlags(&s1, cudaStreamNonBlocking)); CK(cudaStreamCreateWithFlags(&s2, cudaStreamNonBlocking));
     const size_t n = spine_bytes / 16;
-    printf("spine alone: %.1f us (%.0f GB/s)\n", 1e3 * time_spine(spine, n, out, s1, reps), spine_bytes / (time_spine(spine, n, out, s1, reps) * 1e-3) / 1e9);
+    { float mean, p90; float ms = time_spine(spine, n, out, s1, reps, &mean, &p90); printf("spine alone: median %.1f us (%.0f GB/s), mean %.1f us, p90 %.1f us\n", 1e3 * ms, spine_bytes / (ms * 1e-3) / 1e9, 1e3 * mean, 1e3 * p90); }
     // streamers: device big, device 1 GiB, host-registered big (mmap + THP, like the production bank)
     uint4 * dbig; CK(cudaMalloc(&dbig, big)); CK(cudaMemset(dbig, 2, big));
     void * hraw = mmap(nullptr, big, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); if (hraw == MAP_FAILED) { perror("mmap"); return 1; }
@@ -103,11 +108,11 @@ int main(int argc, char ** argv) {
             }
         });
         usleep(50000);
-        float ms = time_spine(spine, n, out, s1, reps);
+        float mean, p90; float ms = time_spine(spine, n, out, s1, reps * 5, &mean, &p90);   // 5x the reads so that copies land under many of them
         go = false; copier.join(); CK(cudaEventRecord(b, s2)); CK(cudaEventSynchronize(b));
         float tot; CK(cudaEventElapsedTime(&tot, a, b));
-        printf("spine with H2D record copies at %4.1f GB/s target: %.1f us (%.0f GB/s); copies %.2f GB/s achieved over %.1f s\n", rate,
-               1e3 * ms, spine_bytes / (ms * 1e-3) / 1e9, (double) rec * ncop / (tot * 1e-3) / 1e9, tot * 1e-3);
+        printf("spine with H2D record copies at %4.1f GB/s target: median %.1f us (%.0f GB/s), mean %.1f us (%.0f GB/s), p90 %.1f us; copies %.2f GB/s achieved over %.1f s\n", rate,
+               1e3 * ms, spine_bytes / (ms * 1e-3) / 1e9, 1e3 * mean, spine_bytes / (mean * 1e-3) / 1e9, 1e3 * p90, (double) rec * ncop / (tot * 1e-3) / 1e9, tot * 1e-3);
     }
     return 0;
 }
