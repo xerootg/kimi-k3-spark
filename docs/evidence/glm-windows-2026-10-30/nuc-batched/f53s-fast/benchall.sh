@@ -1,8 +1,8 @@
 #!/bin/bash
 # before/after bench of f53s row kernels on this NUC; usage: benchall.sh <old-binary> <new-binary> <outdir>
 set -u
-OLD=$1 NEW=$2 OUT=$3
-mkdir -p "$OUT"
+OLD=$(readlink -f "$1") NEW=$(readlink -f "$2")
+mkdir -p "$3"; OUT=$(readlink -f "$3")   # absolute before the cd, so the evidence lands where the caller asked
 cd ~/nd
 export F53_MUFU=$HOME/glm53-mufu
 P=0,1,2,3
