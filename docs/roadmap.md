@@ -472,3 +472,9 @@ Window ek (details in `docs/experiments.md`, patch 0052/0053 in `patches/README.
 - 2026-11-27: Spark Flash single stream: 0079 (late zero-record exit also for swiglu_clamp) adopted, +1.0-1.7 % (17.5 -> 17.75 tok/s), same bytes. 0078 (expert bank in device memory) measured and parked: experts 207 GB/s but every spine kernel 5-10 % slower at the same clocks, net -1.5 %; kept off. The NUC/10GbE path stays parked for Flash (roofline ceiling ~+9 %).
 - 2026-11-27: 0080: `GGML_CUDA_FUSE_GDN_STATE_MULTI=1` for the Spark (the ek fault does not reproduce on the stack through 0079; eager lookups' ids/pointers checked), +1.5 % single stream, same bytes; default off, the GH200 unchanged until checked there. Shipped 2026-11-29 (argo-things #217): production 17.08 -> 17.49 tok/s.
 - 2026-11-30: GH200 (Flash Q4): HBM tier 40960 -> 48000 MiB (+4.1 % one client; +4.6 % together with 0080's MULTI, +0.5 %; 1M prompt validated, 52000 no better) shipped (argo-things #223). 0079 and the split-path trace are inert there (split off next to the HBM tier). Next GH200 lever needs its own per-token profile (GGML_CUDA_OP_PROFILE, nsys import failed).
+
+**Fork tree (2026-12-01, Mon):** the patch stack is now the commit history of https://github.com/xerootg/llama.cpp
+`main` (upstream 547208dc + 55 commits, one per patch, tree hash 5f6a092e identical to the glob-applied stack).
+`versions.env` pins the fork commit; Dockerfiles clone it; `patches/` moved to `archive/patches/` and the
+patch-stack checker was replaced by `fork-pin.yml` (LLAMA_SHA must descend from LLAMA_UPSTREAM_SHA on the fork).
+New kernel work: branch + PR on the fork, then bump LLAMA_SHA here.

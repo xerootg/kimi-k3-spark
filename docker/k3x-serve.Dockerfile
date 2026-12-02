@@ -16,8 +16,8 @@ ARG UBUNTU_VERSION=24.04
 FROM docker.io/intel/deep-learning-essentials:2026.1.1-devel-ubuntu24.04 AS build
 ARG LLAMA_SHA
 # Only the iq1s grid table is taken from ggml-common.h (build.sh extracts it);
-# the Spark image applies patches/ on top of LLAMA_SHA but none touch it.
-ADD https://raw.githubusercontent.com/ggml-org/llama.cpp/${LLAMA_SHA}/ggml/src/ggml-common.h /ggml/ggml-common.h
+# LLAMA_SHA is a commit of our fork (versions.env); none of our commits touch this header.
+ADD https://raw.githubusercontent.com/xerootg/llama.cpp/${LLAMA_SHA}/ggml/src/ggml-common.h /ggml/ggml-common.h
 COPY tools/bitexact/sycl/build.sh tools/bitexact/sycl/k3x.cpp tools/bitexact/sycl/k3x_act.h \
      tools/bitexact/sycl/k3x_math.h tools/bitexact/sycl/k3x_mufu.h /w/sycl/
 # the CPU half (K3X_CPU_CPUS): S3's bit-exact AVX2 + AVX-VNNI kernels, compiled by build.sh with g++

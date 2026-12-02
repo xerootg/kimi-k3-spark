@@ -1,4 +1,18 @@
-# llama.cpp patches
+# llama.cpp patches (ARCHIVED 2026-12-01)
+
+**No longer applied.** On 2026-12-01 this stack became the commit history of
+our fork, https://github.com/xerootg/llama.cpp branch `main`: upstream
+`547208dc` followed by one commit per patch below, in this order, each commit
+message carrying that patch's section of this file. `versions.env` pins a fork
+commit (`LLAMA_SHA`) and the Dockerfiles clone it directly. New kernel work is
+committed to the fork (branch + PR there), and `LLAMA_SHA` is bumped here. This
+file is kept as the design record of each change; the patch files are the exact
+diffs that became those commits (tree hash `5f6a092e` either way).
+
+The text below is as it stood when the stack was archived.
+
+---
+
 
 Applied in order (`git apply`) on top of the `LLAMA_SHA` pinned in
 `versions.env`, by both `llamacpp-spark` and `llamacpp-rpc-cpu`, so every

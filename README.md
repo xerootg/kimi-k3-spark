@@ -15,10 +15,14 @@ Deployment manifests live in the `argo-things` GitOps repo (`configs/kimi-k3`).
 | `ghcr.io/xerootg/llamacpp-rpc-cpu` | amd64 | ggml-rpc-server, CPU backend, all CPU variants |
 | `ghcr.io/xerootg/pulsar-spark` | arm64 | [Pulsar](https://github.com/giannisanni/pulsar) SSD-streaming engine, sm_121 |
 
-Tags are the pinned upstream commit (`versions.env`) plus `-g<short sha>` of
+Tags are the pinned llama.cpp commit (`versions.env`) plus `-g<short sha>` of
 this repo. The Spark `llama-server` and the x86 `ggml-rpc-server` workers must
-share a `LLAMA_SHA`. Both llama.cpp images apply [`patches/`](patches/README.md)
-on top of that commit; the expert prefetch patch (0001) is what makes an
+share a `LLAMA_SHA`. Since 2026-12-01 that commit is on **our fork,
+[xerootg/llama.cpp](https://github.com/xerootg/llama.cpp) `main`**: upstream
+`547208dc` plus the former patch stack as one commit per patch, same order.
+The patch files and their README stay in [`archive/patches/`](archive/patches/README.md)
+as the design record (the commit messages carry the same text); new work goes
+into the fork as commits, not as patches. The expert prefetch (0001) is what makes an
 mmap'd, larger-than-RAM expert set usable at all (unpatched: 147 s per token
 on the Spark, patched: 4.45 s). Patch 0002 (zero-copy GPU reads of the
 mmap, `GGML_CUDA_HOST_ZERO_COPY=1`) is built in but off: measured at ~19 s

@@ -2,11 +2,13 @@
 # Kimi K3's routed-expert tensors in RAM and runs their FFN locally, so only
 # activations cross the (1-2.5 GbE) LAN. Must be built from the SAME llama.cpp
 # commit as the llama-server that talks to it: the RPC protocol is not
-# versioned across commits. The same patches/ as the Spark image are applied,
-# so both sides run identical llama.cpp sources.
+# versioned across commits. Built from the same fork commit (LLAMA_REPO,
+# LLAMA_SHA in versions.env) as the Spark image, so both sides run identical
+# llama.cpp sources.
 ARG UBUNTU_VERSION=24.04
 
 FROM docker.io/ubuntu:${UBUNTU_VERSION} AS build
+ARG LLAMA_REPO=https://github.com/xerootg/llama.cpp
 ARG LLAMA_SHA
 # the prebuilt web UI matching LLAMA_SHA (see versions.env); without it cmake resolves "latest"
 ARG LLAMA_BUILD_TAG
@@ -15,11 +17,9 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       git build-essential cmake ninja-build libcurl4-openssl-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-COPY patches/ /patches/
-RUN git init -q . && git remote add origin https://github.com/ggml-org/llama.cpp \
+RUN git init -q . && git remote add origin "${LLAMA_REPO}" \
     && git fetch -q --depth 1 origin "${LLAMA_SHA}" && git checkout -q FETCH_HEAD \
-    && for p in /patches/*.patch; do echo "applying $p" && git apply --verbose "$p"; done \
-    && git diff --stat
+    && git log -1 --format='%H %s'
 RUN cmake -B build -G Ninja \
       -DCMAKE_BUILD_TYPE=Release \
       -DGGML_NATIVE=OFF \

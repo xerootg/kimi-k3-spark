@@ -11,13 +11,14 @@
 # less since the expert matmuls moved to the GPU (patch 0003) but still run
 # the slot lookups and anything the scheduler keeps on the host.
 #
-# patches/ is applied on top of LLAMA_SHA (see patches/README.md): the
-# memory-mapped expert prefetch, without which a model whose experts do not
-# fit in RAM decodes at one page fault per 4 KiB page.
+# LLAMA_SHA is a commit of our fork (LLAMA_REPO, see versions.env): upstream
+# plus the expert store, exact batching and the rest of the former patches/
+# stack as commits. Nothing is applied at build time any more.
 ARG CUDA_VERSION=13.0.1
 ARG UBUNTU_VERSION=24.04
 
 FROM docker.io/nvidia/cuda:${CUDA_VERSION}-devel-ubuntu${UBUNTU_VERSION} AS build
+ARG LLAMA_REPO=https://github.com/xerootg/llama.cpp
 ARG LLAMA_SHA
 # the prebuilt web UI matching LLAMA_SHA (see versions.env); without it cmake resolves "latest"
 ARG LLAMA_BUILD_TAG
@@ -27,11 +28,9 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       git build-essential cmake ninja-build libcurl4-openssl-dev liburing-dev ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-COPY patches/ /patches/
-RUN git init -q . && git remote add origin https://github.com/ggml-org/llama.cpp \
+RUN git init -q . && git remote add origin "${LLAMA_REPO}" \
     && git fetch -q --depth 1 origin "${LLAMA_SHA}" && git checkout -q FETCH_HEAD \
-    && for p in /patches/*.patch; do echo "applying $p" && git apply --verbose "$p"; done \
-    && git diff --stat
+    && git log -1 --format='%H %s'
 RUN cmake -B build -G Ninja \
       -DCMAKE_BUILD_TYPE=Release \
       -DGGML_NATIVE=OFF \
