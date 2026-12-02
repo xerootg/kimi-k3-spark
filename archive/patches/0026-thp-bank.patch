@@ -85,7 +85,7 @@ index 32ef1b00a..c7aaf65f4 100644
      unsigned depth;
 @@ -1742,14 +1762,90 @@ static unsigned long store_gpu_node_mask() {
  // page-aligned, populated host memory for the banks and the staging (O_DIRECT reads land here).
- // hbm_bytes > 0: the first hbm_bytes are bound to the GPU's HBM node (GH200), where the GPU reads them at HBM
+ // hbm_bytes > 0: the first hbm_bytes are bound to the GPU's HBM node (node-B), where the GPU reads them at HBM
  // speed through the same registered mapping; the allocation fails if that node cannot hold them.
 -static void * store_region_alloc(size_t size, std::string & err, size_t hbm_bytes = 0, int landing_fd = -1, size_t landing_off = 0) {
 +static constexpr size_t store_thp_size = 2*1024*1024;
@@ -293,7 +293,7 @@ index 32ef1b00a..c7aaf65f4 100644
          for (const group & g : groups) {
              hbm = hbm || g.lru.n_hbm > 0;
 @@ -2605,7 +2761,7 @@ struct llama_moe_cache::impl {
-     // the first or last bytes of a neighbouring slot that is still resident (on the GH200's 64 KiB pages a slot
+     // the first or last bytes of a neighbouring slot that is still resident (on the node-B's 64 KiB pages a slot
      // boundary is almost never page aligned). The partial pages at the two ends stay resident.
      bool slots_page_range(const group & g, int32_t first, int32_t last, char *& p, size_t & len) const {
 -        const uintptr_t page = (uintptr_t) sysconf(_SC_PAGESIZE);

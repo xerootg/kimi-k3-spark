@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc5 (2026-11-10). Window nc4 saw a long prompt read slower once other slots hold long conversations
+# node-B window nc5 (2026-11-10). Window nc4 saw a long prompt read slower once other slots hold long conversations
 # (about 2 ns per prompt token and foreign KV cell) and booked it against image gc93c6d9; the per-ubatch times and the
 # code point at the pooled indexer of the base code instead (its pool list covers every sequence). Legs:
 #  CP : control on the PRODUCTION image OLD_TAG with production flags and the hold rule: p0 and 16k fresh, the mix that

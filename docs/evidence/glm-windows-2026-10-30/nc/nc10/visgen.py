@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GH200 window nc10: writes the request images for vis10.py once, on the CPU, so that every leg sends the same bytes.
+"""node-B window nc10: writes the request images for vis10.py once, on the CPU, so that every leg sends the same bytes.
 Per photo (the four of the vision PR, 3000x4000): loc-ID.jpg = letterbox to 1000x1000 (the poster pipeline's locate
 request), read-ID.jpg = the poster crop capped at 1.2 megapixels (its read request), full-ID.jpg = the photo as it is
 (12 megapixels, the server caps it at 6.3; the pipeline never sends this, it is the longest image prompt)."""

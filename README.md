@@ -11,7 +11,7 @@ Deployment manifests live in the `argo-things` GitOps repo (`configs/kimi-k3`).
 
 | Image | Arch | Contents |
 |---|---|---|
-| `ghcr.io/xerootg/llamacpp-spark` | arm64 | llama.cpp, CUDA 13 sm_90 + sm_121 (DGX Spark GB10 and GH200), `-DGGML_RPC=ON` (llama-server, llama-cli, llama-bench, ggml-rpc-server) |
+| `ghcr.io/xerootg/llamacpp-spark` | arm64 | llama.cpp, CUDA 13 sm_90 + sm_121 (DGX Spark GB10 and node-B), `-DGGML_RPC=ON` (llama-server, llama-cli, llama-bench, ggml-rpc-server) |
 | `ghcr.io/xerootg/llamacpp-rpc-cpu` | amd64 | ggml-rpc-server, CPU backend, all CPU variants |
 | `ghcr.io/xerootg/pulsar-spark` | arm64 | [Pulsar](https://github.com/giannisanni/pulsar) SSD-streaming engine, sm_121 |
 
@@ -30,7 +30,7 @@ per token on the GB10, whose GPU reads of mapped pages go through UVM
 fault handling rather than straight ATS. Patch 0003 (the expert store,
 `LLAMA_EXPERT_STORE` + `--moe-cache-mib`) is the production engine: 1.93
 tok/s decode on the Spark as deployed (1.96 with second-chance eviction),
-and about 13-13.8 tok/s on a GH200 with 2 × 256k context. All of it is
+and about 13-13.8 tok/s on a node-B with 2 × 256k context. All of it is
 bit-identical to unpatched llama.cpp at temperature 0.
 
 - [`docs/improvements.md`](docs/improvements.md): what each change does,

@@ -1,5 +1,5 @@
-# llama.cpp for the NVIDIA DGX Spark (GB10, sm_121, aarch64) and the GH200
-# (H100, sm_90, aarch64) with the RPC backend enabled, so llama-server can
+# llama.cpp for the NVIDIA DGX Spark (GB10, sm_121, aarch64) and the node-B
+# (node-B GPU, sm_90, aarch64) with the RPC backend enabled, so llama-server can
 # push expert tensors to ggml-rpc-server workers on other cluster nodes.
 #
 # Mirrors upstream .devops/cuda.Dockerfile (GGML_BACKEND_DL) with a CUDA 13

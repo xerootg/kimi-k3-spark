@@ -10,7 +10,7 @@ Sources used below (all local):
 - [P: Spark profile](../evidence/spark-profile.md): measured decode budget and traffic.
 - [L: experiment ledger](experiments.md), [S: current GLM status](GLM-STATUS.md): implemented engine and measured gates.
 - [F: LAN findings](../evidence/FINDINGS.md): TCP echo and Intel compute latencies; no datacenter measurement.
-- [H: GH200 plan](../evidence/gh200-glm-plan.md): capacity calculations and explicitly estimated GLM throughput.
+- [H: node-B plan](../evidence/nodeb-glm-plan.md): capacity calculations and explicitly estimated GLM throughput.
 - [I2](../tools/glm53/results/inventory-UD-Q2_K_XL.txt),
   [I4](../tools/glm53/results/inventory-UD-Q4_K_XL.txt),
   [I5](../tools/glm53/results/inventory-UD-Q5_K_XL.txt): quant bytes and per-token traffic.
@@ -56,8 +56,8 @@ with 293 ms: about 425 ms/token, **2.35 tok/s**, before changed disk exposure or
 Planning range E: **1.5–2.5 tok/s** at short context, not a measured A10 result.
 At an assumed disk rate of 3 GB/s, uniform misses above cost 257 ms/token if fully exposed,
 giving about 1.47 tok/s with that illustrative floor; overlap and skew determine the outcome.
-GH200 calibration is not an A10 forecast: H uses approximately 340 GB/s host expert reads over
-C2C, and estimates Q5 GLM at 4–9 tok/s warm, about 2 downside; GH200 still runs K3 (S/H).
+node-B calibration is not an A10 forecast: H uses approximately 340 GB/s host expert reads over
+C2C, and estimates Q5 GLM at 4–9 tok/s warm, about 2 downside; node-B still runs K3 (S/H).
 An A10 lacks C2C. Record local disk bandwidth before interpreting this baseline.
 
 ## Tier 2: owner-compute expert parallelism
@@ -150,10 +150,10 @@ also report GPU telemetry separately if VM wall power is unavailable, never call
 At 8 tok/s, 24/29 GPUs yield 0.333/0.276 tok/s/GPU (E); capacity success can still be poor efficiency.
 Use fixed prompts/seeds, immutable cache snapshots, short and long context and held-out routing traces.
 Compare stage dumps and output bytes against same-quant CUDA reference; prove rows were actually
-remote. Cross-quant hashes are not meaningful; sm_86 versus GB10/Hopper identity is an explicit test.
+remote. Cross-quant hashes are not meaningful; sm_86 versus GB10/node-B identity is an explicit test.
 
 Code work in kimi-k3-spark: build existing CUDA quant kernels for sm_86; no new ISA port is
-required, but remove Hopper-only assumptions and validate dispatch/reduction/FTZ/SwiGLU (M/H).
+required, but remove node-B-only assumptions and validate dispatch/reduction/FTZ/SwiGLU (M/H).
 Implement a CUDA engine row-service mode reusing its actual expert GEMV kernels and quantized
 records, not the Intel SYCL/scalar servers (S: GLM exact scalar path is too slow).
 Add multi-owner placement/actual served-set reporting, concurrent fanout, an 8-row cap,

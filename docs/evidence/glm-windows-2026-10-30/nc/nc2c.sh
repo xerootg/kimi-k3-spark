@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc2, part c: patch 0060 after the cut-rule fix (pieces of k layers really cut between layers) and the
+# node-B window nc2, part c: patch 0060 after the cut-rule fix (pieces of k layers really cut between layers) and the
 # capped decode reserve: prompt logits hash with pieces of 4 / 1 layers, every client's md5.
 set -u
 G=/srv/glm-5.3-flash/nc; cd $G

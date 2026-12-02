@@ -37,7 +37,7 @@ S:2930/P:5237 allocator call: pass explicit bank policy; reserve size+2MiB, alig
 round region/dummy and HBM boundary to huge-page size; retain munmap ownership/length, overflow checks and budget limits.
 S:1631/P:3855: bind -> MADV_HUGEPAGE -> populate -> MADV_COLLAPSE before backend registration.
 Check/log every result; gate unsupported COLLAPSE or incomplete huge backing rather than silently calling it THP.
-Use 2 MiB only on the Spark after checking kernel PMD size; GH200 64 KiB kernel used 512 MiB THP, not this geometry.
+Use 2 MiB only on the Spark after checking kernel PMD size; node-B 64 KiB kernel used 512 MiB THP, not this geometry.
 Lock bank before memory-intensive model load/registration when supported; measure AnonHugePages before/after load.
 mlock alone does not guarantee huge backing; later regrow must repopulate/collapse only quiescent, wholly owned pages.
 S:2501/P:4640: in THP mode round inward to huge-page boundaries; drop only pages whose slots are all evicted,

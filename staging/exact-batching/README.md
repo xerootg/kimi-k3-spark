@@ -150,13 +150,13 @@ read by `MUL_MAT_ID`), with these changes:
   it those layers read misaligned blocks and the output was `????`.
   The bank is enabled where the fabric makes GPU reads of host memory fast:
   an integrated device (GB10) or a discrete one whose pageable access goes
-  through the host page tables (GH200 over NVLink-C2C); a PCIe GPU with HMM
+  through the host page tables (node-B over the CPU-GPU link); a PCIe GPU with HMM
   has the pointer but not the bandwidth (`GGML_CUDA_FORCE_HOST_BANK=1` to
   try anyway).
 - The CUDA `MUL_MAT_ID` kernels (MMQ, MMVQ) index the expert of a tile as
   `expert * nb[2] / type_size` in a 32-bit int. A normal model has at most
   a few hundred experts; a bank is `n_slots + 1` experts of ~6.6 MB, so on
-  the GH200 (49k slots) the index overflowed past slot ~13.7k and the
+  the node-B (49k slots) the index overflowed past slot ~13.7k and the
   kernel read a wild address ("an illegal memory access was encountered"
   on the first prompt that filled that many slots; the Spark's 7.8k slots
   sat just under the limit). The patch applies the sample and channel
@@ -165,7 +165,7 @@ read by `MUL_MAT_ID`), with these changes:
   the rows within an expert.
 - `LLAMA_EXPERT_STORE_CHUNK_KIB` (default 1024, 0 = whole records): the
   pool reads each record as pieces of this size on different threads. One
-  6.6 MB O_DIRECT read is latency-bound (2.9 ms on the GH200's virtio NVMe,
+  6.6 MB O_DIRECT read is latency-bound (2.9 ms on the node-B's virtio NVMe,
   2.3 GB/s), eight pieces in flight finish in 1.2 ms, and a decode fill is
   one or two records, so the fill time is the read latency, not the
   bandwidth. For prefill fills (hundreds of records) it only adds queue
@@ -177,15 +177,15 @@ read by `MUL_MAT_ID`), with these changes:
   are read into the bank before the lookup and the matmul run. The decode
   graph is then one split instead of three per layer (`-lv 4`: `splits =
   2`). `LLAMA_EXPERT_STORE_GPU_SLOTS=0` keeps the CPU split. Measured on
-  the GH200: a small gain (the sync per layer stays), the split overhead
+  the node-B: a small gain (the sync per layer stays), the split overhead
   was not where the time went.
 - The MMQ kernel's z dimension walks every expert of `src0`; a bank has
-  `n_slots + 1` of them (49k on the GH200) and a batch uses a few hundred
+  `n_slots + 1` of them (49k on the node-B) and a batch uses a few hundred
   at most. For `ne02 > 1024` the ids path now compacts the experts with
   columns into a list (`k_mmq_compact_experts`, one small sync to read
   the count back; while a CUDA graph is captured it walks every slot as
   before) and the kernel indexes the list. Prefill of 1024 tokens on the
-  GH200: 19.6 → 36.8 tok/s.
+  node-B: 19.6 → 36.8 tok/s.
 - Scan resistance: a fill for a batch of more than 32 tokens (prefill)
   into a full cache does not promote its hits and parks its misses at the
   LRU head, so a long prompt, which touches every expert of a layer, does
@@ -203,7 +203,7 @@ read by `MUL_MAT_ID`), with these changes:
   (`cuStreamWaitValue32`); a CPU thread spinning on the mailbox runs the
   fill and sets the flag. Nothing blocks the host, so decode graphs are
   captured and replayed as CUDA graphs again (97 % of the graphs on the
-  GH200, `GGML_CUDA_GRAPH_STATS=1` prints the counts). Measured: same
+  node-B, `GGML_CUDA_GRAPH_STATS=1` prints the counts). Measured: same
   speed as the synchronous hook (11 tok/s warm). The launch overhead was
   not the bottleneck, the GPU waiting on missed experts and the expert
   matmuls over C2C are; it stays on as the base for overlapping reads
@@ -215,7 +215,7 @@ read by `MUL_MAT_ID`), with these changes:
   owns) and the kind of lookup by value, never the lookup node: passing
   the node made the poller read a tensor of the next graph, fill the wrong
   layer or none, and the lookup then read -1 as an expert slot. That was
-  the "two sequences decoding together crash" on the GH200 (a second
+  the "two sequences decoding together crash" on the node-B (a second
   client's prompt joining a running sequence makes a multi-ubatch decode;
   the fix is in the hook's signature, `ggml_backend_cuda_host_bank_hook_t`).
   `GGML_CUDA_HOST_BANK_CHECK=1` validates every lookup's slot indices on the
@@ -231,7 +231,7 @@ read by `MUL_MAT_ID`), with these changes:
   The first version read the predictions through the I/O pool on the poller
   thread, at full depth: the next real post queued behind the whole
   speculative fill and the speculative reads saturated the drive just when
-  the real ones arrived (Spark 1.33 vs 1.41 tok/s, GH200 7.53 vs 7.75).
+  the real ones arrived (Spark 1.33 vs 1.41 tok/s, node-B 7.53 vs 7.75).
   The second version (2026-10-21) reads them on a side thread with its own
   ring and a bounded number of pieces in flight
   (`LLAMA_EXPERT_STORE_PREFETCH_DEPTH`, default 8 of the pool's chunk), at
@@ -257,8 +257,8 @@ read by `MUL_MAT_ID`), with these changes:
   extra split), where the CPU graph hook hands it to the side reader right
   after the real fill; and the side reader uses `depth` pread threads instead
   of a ring when the pool does (`LLAMA_EXPERT_STORE_PREFETCH_URING`, default
-  as the pool, which is what the virtio disk of the GH200 needs). Measured on
-  the GH200 in that form: 13.84 -> 11.3-11.5 tok/s in every variant (at 99 %
+  as the pool, which is what the virtio disk of the node-B needs). Measured on
+  the node-B in that form: 13.84 -> 11.3-11.5 tok/s in every variant (at 99 %
   residency the wrong guesses evict resident experts and the predictor's GPU
   time exceeds what the reads could give back), so it stays off there
   (docs/experiments.md).
@@ -283,13 +283,13 @@ read by `MUL_MAT_ID`), with these changes:
   bit-identical.
 - `GGML_CUDA_OP_PROFILE=N`: CUDA-event timing of every node, printed per
   op kind (host-bank vs device weights) every N graphs. Turns CUDA graphs
-  off and inflates tiny kernels; use it for the big ops. GH200 warm decode:
+  off and inflates tiny kernels; use it for the big ops. node-B warm decode:
   29.5 ms of expert matmuls from host memory (~340 GB/s over C2C), 32 ms
   of Q6_K dense matmuls in HBM, the rest small ops and miss waits.
 - The prefill staging (`n_expert` records, 6.7 GB) is allocated at load
   when prompts will go through it (the default 32-token cache limit), and
   only on first use when `LLAMA_EXPERT_STORE_MAX_BATCH` covers the ubatch
-  and it is a fallback (GH200). An image that allocated it lazily
+  and it is a fallback (node-B). An image that allocated it lazily
   everywhere pushed the memory-tight Spark into 40 minutes of reclaim
   thrash on the first long prompt. After the load, with the store
   active, the mapping's page cache is released (`madvise(MADV_PAGEOUT)`:
@@ -297,7 +297,7 @@ read by `MUL_MAT_ID`), with these changes:
   store), which is ~45 GB that `--moe-cache-mib` can use instead;
   `LLAMA_EXPERT_STORE_KEEP_PAGE_CACHE=1` keeps it.
 - The cache regions (and the slot maps) are `mbind`-ed to the NUMA nodes
-  that have CPUs. A GH200 exposes the H100's HBM as a CPU-less NUMA node
+  that have CPUs. A node-B exposes the node-B GPU's HBM as a CPU-less NUMA node
   that Linux hands out to anyone once the host node runs low, *before*
   reclaiming its page cache: a 390 GiB populate spilled into the HBM and
   the context's compute buffers then failed with `cudaMalloc ... out of
@@ -306,13 +306,13 @@ read by `MUL_MAT_ID`), with these changes:
 - `LLAMA_EXPERT_STORE_MAX_BATCH` (default 32): the largest batch served
   from the cache; larger ones take upstream's copy path (every used expert
   read from the store into the pinned staging and uploaded, per ubatch).
-  On a box whose cache holds most of the experts (GH200: ~86 %), setting it
+  On a box whose cache holds most of the experts (node-B: ~86 %), setting it
   to the ubatch size makes prefill run from the bank with only the misses
   read from the NVMe. It needs the bank on the GPU and is clamped to 32
   otherwise (with the bank on the CPU the scheduler would offload the
   large-batch matmul by copying the strided bank views, which fails in
   the allocator).
-- HBM tier (`LLAMA_EXPERT_STORE_HBM_MIB`, off by default): on a GH200 the
+- HBM tier (`LLAMA_EXPERT_STORE_HBM_MIB`, off by default): on a node-B the
   GPU's HBM is a CPU-less NUMA node, and host pages placed there are read
   by the GPU through the same registered mapping at 2-3 TB/s instead of
   ~345 GB/s over C2C (docs/uvm-experiment.md). This many MiB are added to
@@ -324,7 +324,7 @@ read by `MUL_MAT_ID`), with these changes:
   host slots with the least used experts in HBM slots, a parallel memory
   swap on the I/O threads (256 KiB pieces, ~0.14 ms per 6.6 MB record)
   while the GPU waits for the fill. Lossless (the same bytes, bit-identical
-  output). GH200, 800-token coding generations, warm: 7.77 tok/s without,
+  output). node-B, 800-token coding generations, warm: 7.77 tok/s without,
   8.39 / 8.87 / 9.31 with 8 / 16 / 24 GiB (21 / 30 / 37 % of the lookups
   served from HBM), 9.49 with THP on the HBM pages and the finer swaps,
   9.58 with decay 512 (deployed; decay 32: 9.19, too many swaps). The size
@@ -343,12 +343,12 @@ read by `MUL_MAT_ID`), with these changes:
   10.5-11.1 GB/s, decode 1.37 -> 1.47 tok/s, bit-identical. The threads stay
   for the HBM swaps.
   The io_uring path submits records as `LLAMA_EXPERT_STORE_CHUNK_KIB`
-  pieces like the threads do. On the GH200's virtio disk it still loses to
+  pieces like the threads do. On the node-B's virtio disk it still loses to
   the 32 threads (8.4 vs 9.6 tok/s: one submitter feeds one blk-mq queue),
-  so the GH200 runs with `LLAMA_EXPERT_STORE_URING=0`.
+  so the node-B runs with `LLAMA_EXPERT_STORE_URING=0`.
 - `LLAMA_EXPERT_STORE_TRACE=<file>` appends every fill as int32
   `[layer, n_ids, ids...]`, for cache studies offline.
-- Q6_K matrix-vector product for Hopper (`mmvq.cu`, `GGML_CUDA_MMVQ_Q6K_TMA=0`
+- Q6_K matrix-vector product for node-B (`mmvq.cu`, `GGML_CUDA_MMVQ_Q6K_TMA=0`
   turns it off): a persistent kernel that streams tiles of 2-4 weight rows
   into a 2-stage shared-memory buffer with the bulk-copy engine (TMA,
   L2 evict-first) and the q8_1 activations from shared memory, then runs the
@@ -358,7 +358,7 @@ read by `MUL_MAT_ID`), with these changes:
   `GGML_CUDA_MMVQ_Q6K_TMA_FUSED=1` to try). In isolation 2.45 -> 2.88 TB/s
   on the 7168x12288 attention shape, 3.39 TB/s on the output head
   (`tools/q6k-gemv-bench.cu`); in the K3 decode server the unfused Q6_K time
-  goes 20.8 -> 19.2 ms per token. End to end on the GH200 (2026-10-26, A/B
+  goes 20.8 -> 19.2 ms per token. End to end on the node-B (2026-10-26, A/B
   with `=0` on the same build, md5 ac78af0e5d in every run): steady decode
   12.99 -> 13.25 tok/s (+2 %, ~1.3 ms per token).
   `GGML_CUDA_MMVQ_Q6K_TMA=2` also runs it on newer GPUs (the shared memory
@@ -430,10 +430,10 @@ read by `MUL_MAT_ID`), with these changes:
   sizes itself to what the box has left instead of trusting the hand-picked
   `--moe-cache-mib`. Why: that number is only ever checked with short
   prompts; a long prompt grows the CUDA compute buffers by several GB (a
-  30k-token prompt on the GH200 added ~10 GB on the HBM node), the driver
+  30k-token prompt on the node-B added ~10 GB on the HBM node), the driver
   and the server allocate a little more over time, and when the host node
   reaches its min watermark the kernel's answer is SIGKILL (the bank is
-  anonymous, locked, and there is no swap): the GH200 pod was killed that
+  anonymous, locked, and there is no swap): the node-B pod was killed that
   way on 2026-10-22 with 441 GB of anonymous memory on a 449 GB node. A
   thread samples the CPU nodes' `MemAvailable` (the system figure minus the
   HBM node's free memory, which host allocations never get) and, with an HBM
@@ -447,7 +447,7 @@ read by `MUL_MAT_ID`), with these changes:
   the least recently used slots of that domain in one batch sized to the
   deficit plus a quarter-reserve band: `munlock` + `MADV_DONTNEED` give the
   pages back, the mapping stays, the experts become misses. Only the whole
-  pages inside a run of released slots are dropped: on the GH200's 64 KiB
+  pages inside a run of released slots are dropped: on the node-B's 64 KiB
   pages a slot boundary is almost never page aligned, and the first build
   rounded outwards, zeroing the edge of a resident neighbour (wrong md5) or
   failing with EINVAL; a release that gives back less than half of what it
@@ -457,7 +457,7 @@ read by `MUL_MAT_ID`), with these changes:
   registered 1 GiB buffer, `MADV_DONTNEED`, a CPU rewrite and a GPU sum. Released slots
   are parked (the plan never takes them, they sit at the tail of the LRU,
   and they count as full for the prefill scan resistance: counting them as
-  empty switched it off and cost the GH200 20 %)
+  empty switched it off and cost the node-B 20 %)
   until the domain has been above the reserve plus two bands for
   `LLAMA_EXPERT_STORE_VALVE_REGROW_S` (10) seconds, then they are re-armed
   256 at a time (`MLOCK_ONFAULT` again, the pages return on the next fill).
@@ -480,13 +480,13 @@ read by `MUL_MAT_ID`), with these changes:
   and the misses are read on the fill thread. Any later fill first waits for
   those reads (`la_finish`). A large batch touches nearly every expert of a
   layer, so "all of them" is the prediction. The memory valve treats the
-  layer in flight as protected. GH200, 16k-token prompt: 98-106 -> 127-145
+  layer in flight as protected. node-B, 16k-token prompt: 98-106 -> 127-145
   tok/s. A stats line per 4 ubatches (`expert store: prefill: ...`) reports
   the records read in the fill and ahead, and the wait for the lookahead.
 - `LLAMA_EXPERT_STORE_SPIN_US` (default 0): the I/O threads and the thread
   waiting for a fill busy-wait this long before sleeping, to skip the wake-up
   of a parked thread (or vCPU) on the next fill. Measured neutral on the
-  GH200 (11.47 vs 11.54 tok/s): the gap between the engine's ~1 ms per missed
+  node-B (11.47 vs 11.54 tok/s): the gap between the engine's ~1 ms per missed
   record and the microbenchmark's ~0.4 ms is not wake-up latency. Kept as an
   opt-in for the revisit list.
 - Second chance (`LLAMA_EXPERT_STORE_SECOND_CHANCE=N`, default 0 = plain
@@ -615,7 +615,7 @@ byte addressing (the CPU split `GPU_SLOTS=0`, CPU MUL_MAT_ID, types other than I
 2026-10-30, second revision: the guard audits 19 ggml types (load widths from the CUDA vec-dots: 2-byte for IQ1_S,
 IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, Q3_K, Q6_K, Q8_0...; 4-byte for IQ1_M, IQ4_XS, Q2_K, Q4_K, Q5_K, Q4_1, Q5_1) and
 checks every part offset at runtime, so Kimi K3's groups qualify too: its two mixed groups (IQ2_XXS/IQ1_S) lose 22.8 %
-and 29.6 % of padding, +3.2 % slots overall (GH200 65102 -> 67198 at 424000 MiB; Spark K3 7980 -> 8237). Host unit
+and 29.6 % of padding, +3.2 % slots overall (node-B 65102 -> 67198 at 424000 MiB; Spark K3 7980 -> 8237). Host unit
 test in `tools/validation/`; analysis in `docs/experimental/0004b-byte-stride-types.md`. Not yet measured on K3.
 
 Measured on the Spark, GLM-5.3, 80000 MiB cache, 64k context, 128-token runs, legs off/on/off/on from the same cache

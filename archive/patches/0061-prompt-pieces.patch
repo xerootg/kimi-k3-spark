@@ -218,7 +218,7 @@ index b5581c7..cdea8c6 100644
      } else {
 -        auto * gf = graph_reserve(n_seqs, n_seqs, n_seqs, mctx.get(), model.hparams.no_alloc);
 +        // patch 0061: with prompts in pieces the decode graph has a buffer of its own, which a decode at full depth in
-+        // every slot would size at ~10 GB (five 1M streams on the GH200). It is reserved for streams viewed at
++        // every slot would size at ~10 GB (five 1M streams on the node-B). It is reserved for streams viewed at
 +        // LLAMA_PREFILL_SLICE_TG_CELLS (default 65536) and grows when a deeper batch first needs it.
 +        llama_memory_context_ptr mctx_tg;
 +        if (pp_slice_layers > 0 && memory) {

@@ -9,7 +9,7 @@ index ea042e2..4481ab4 100644
 +
 +    // patch 0071 (LLAMA_KPOOL_OWN_SEQS=1): the sequences whose pools are in this ubatch's pool list. Without the
 +    // patch every sequence of the cache is listed, so a ubatch gathers, scores and masks the pools of idle
-+    // conversations in every layer (about 2 ns per token and foreign cell on the GH200).
++    // conversations in every layer (about 2 ns per token and foreign cell on the node-B).
 +    std::array<uint8_t, LLAMA_MAX_SEQ> seq_on;
 +    bool own = false;
 +

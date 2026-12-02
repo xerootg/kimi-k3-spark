@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc3 (2026-11-10): patches 0061 (prompt ubatches in pieces), 0064 (a share for a prompt while its own
+# node-B window nc3 (2026-11-10): patches 0061 (prompt ubatches in pieces), 0064 (a share for a prompt while its own
 # class generates) and 0065 (prompts of one class take turns); A legs on the CI image (NEW_TAG = kimi-k3-spark 189b94b,
 # patches 0060-0066), production config of #174 otherwise.
 #  D1: pieces of 4 layers, share 0.12, lower classes' decode steps inside the share, same-class share 0.5, hold rule off; Juno's key at 10

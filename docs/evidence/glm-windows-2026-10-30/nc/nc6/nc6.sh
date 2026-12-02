@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc6 (2026-11-10): the pieces with patches 0071 (LLAMA_KPOOL_OWN_SEQS=1), 0072
+# node-B window nc6 (2026-11-10): the pieces with patches 0071 (LLAMA_KPOOL_OWN_SEQS=1), 0072
 # (LLAMA_PREFILL_SHORT_FIRST=1: a prompt whose rest fits in one ubatch goes first) and 0073 (a prompt in pieces stops
 # at a scheduler split boundary only where the caller allows it; fix to 0061, found in Spark window nc-s2) on the CI
 # image FIX_TAG (the whole stack; 0070 is in it and off unless set). Window nc5 accepted the pieces with 0071 on image

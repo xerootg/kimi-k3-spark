@@ -165,7 +165,7 @@ index f6f1366..2450663 100644
 +        // production one (five slots), with the ids and pointers of the lookups dispatched eagerly checked
 +        // (GGML_CUDA_GDN_STATE_CHECK=1 below: outside stream capture only; replayed graphs are not checked).
 +        // GGML_CUDA_FUSE_GDN_STATE_MULTI=1 lifts the one-row guard for a deployment that has run that check (the
-+        // Spark); the default keeps it, so the GH200 and anything else on this image behave as before.
++        // Spark); the default keeps it, so the node-B and anything else on this image behave as before.
 +        // Single stream +1.5 % (the 4 MiB state gather per KDA layer is gone), bytes identical.
 +        static const bool multi = ggml_cuda_env_flag("GGML_CUDA_FUSE_GDN_STATE_MULTI");
 +        if (!multi && ggml_nrows(table) != 1) {

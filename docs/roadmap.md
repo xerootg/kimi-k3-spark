@@ -11,7 +11,7 @@ Haley's unconventional ideas and their sanity checks live in `docs/ideas.md`; ch
   2.8T MoE). Reliability first, speed second.
 - **Quality rule.** No quality loss: output bit-identical at temperature 0, relative to the UD-IQ1_S checkpoint.
   - **Spark gold md5:** warm-up `b2c79009…`, 200-token coding run `e801484d…`.
-  - **GH200:** 800-token run `ac78af0e5d` with `cache_prompt: false` on an idle server.
+  - **node-B:** 800-token run `ac78af0e5d` with `cache_prompt: false` on an idle server.
 
 ## Where we are (2026-10-28 evening)
 
@@ -117,7 +117,7 @@ The GPU waits for all of a layer's misses, then runs one 8-row late matmul. Inst
 
 ### 4. Spark: GB10 variant of the Q6_K TMA GEMV
 
-The Hopper kernel is 5-10 % faster per kernel but not bit-identical on the GB10. The variant mirrors the GB10's stock warp layout so that it stays bit-identical.
+The node-B kernel is 5-10 % faster per kernel but not bit-identical on the GB10. The variant mirrors the GB10's stock warp layout so that it stays bit-identical.
 
 - **Expected:** about +1.5-2 % per token.
 - **Status:** not started.
@@ -156,7 +156,7 @@ disk-streaming one: no SSD wall, and the 45.5 GB spine split across GPUs. The ne
 Planning, to do before the cards arrive:
 - **Placement:** layers or experts per GPU, and pipeline vs expert-parallel vs tensor-parallel for the spine.
 - **Host specs to learn:** CPU memory channels, PCIe topology, NICs (RDMA?).
-- **Bit-exactness on sm_86:** whether the GB10/GH200 bit-exact discipline carries over to Ampere kernels.
+- **Bit-exactness on sm_86:** whether the GB10/node-B bit-exact discipline carries over to Ampere kernels.
 
 The fork `xerootg/llama.cpp` is a research fork and will not be upstreamed. Its default branch is `kimi-k3`.
 
@@ -205,11 +205,11 @@ estimates in [next-floor §5](next-floor-2026-10-31.md#5-owner-ranking-and-decid
 
 | rank / lever | status / next gate |
 |---|---|
-| 1. GH200 GLM-Q2 fully in RAM | Prepare a reversible test; measure GLM with zero expert reads before claiming speed. |
+| 1. node-B GLM-Q2 fully in RAM | Prepare a reversible test; measure GLM with zero expert reads before claiming speed. |
 | 2. Smaller routed-expert quant on Spark | IQ2_XXS quality first (~6.54 tok/s model); IQ1_S (~7.44) is more aggressive. |
 | 3. Smaller dense spine | Inspect a Q4_K_M header and run paired quality/loss tests (~6.5 tok/s conditional model). |
 | 4. Second independent NVMe | Require loaded-latency/engine A/B; ~28 ms exposed wait is a planning target. |
-| 5. GH200 Q5 | Defer until Q2-in-RAM is measured; actual warm hit rate and miss waits decide. |
+| 5. node-B Q5 | Defer until Q2-in-RAM is measured; actual warm hit rate and miss waits decide. |
 | batching / --parallel | **exact at N=2/4/8, +29 % / +46 % / +57 %**. Clean-tree fdq: N=1 5.47–5.58 tok/s, exact flags free; N=2 7.14–7.15, N=4 8.06–8.16, N=8 8.71–8.72 aggregate tok/s. Every tested client matches its reference; production candidate `--parallel 4` (or 2 for per-user latency), pending the owner's go. |
 
 **Exact at N=2/4/8, +29 % / +46 % / +57 % aggregate; flags free at N=1.**
@@ -236,7 +236,7 @@ The old 124 ms / 59 GB/s bank attribution mixed dense and routed MMVQ and is sup
 The [host-bank plan outcome](experimental/host-bank-gemv-plan.md#outcome-2026-10-31) concludes
 Spark GLM-5.3 Q2 decode is near its architectural floor at **~5.8 tok/s warm** for this workload,
 with no demonstrated large scheduling win left. A material change needs fewer bytes per expert
-(a smaller quant), read parallelism (a second NVMe if misses expose more fill time), or the GH200;
+(a smaller quant), read parallelism (a second NVMe if misses expose more fill time), or the node-B;
 quality and gains require separate measurements. **Next is the huge-page bank env flip, +1.3 % expected**.
 
 Record latency has a **1.1 ms isolated floor**, rising to **1.5–3.5 ms in the engine** under
@@ -253,12 +253,12 @@ o2's stable clean-tree results do not establish that every dispatch/layout is in
 Prefill v3 passed clean-tree x3 and is deployed. THP passed the fixed checker; its production env flip
 is pending, with pressure/regrow and the capacity tradeoff still relevant.
 
-**Stack fix (2026-10-31):** GH200-only 0004b (CPU-slot-map guard) entered `patches/` in GH200 prep
+**Stack fix (2026-10-31):** node-B-only 0004b (CPU-slot-map guard) entered `patches/` in node-B prep
 `aa52f22`, and was included in production image `ge4e4290` and subsequent images and the window trees' stack checks.
-It shifted the prefill-bank patch context; `72518b8` moved it to `tools/gh200/`.
+It shifted the prefill-bank patch context; `72518b8` moved it to `tools/nodeb/`.
 Spark uses GPU slot maps, so the patch changes nothing there and the measurements stand.
 
-The **GH200 still serves K3**. The [decision memo](gh200-decision-2026-10-30.md) options stand:
+The **node-B still serves K3**. The [decision memo](nodeb-decision-2026-10-30.md) options stand:
 uninterrupted K3, a reversible K3 byte-stride window, or a GLM UD-Q5_K_XL benchmark.
 Byte strides offer **+3.2 % nominal host capacity only**, not measured speed; guard, restore,
 pressure and identity gates remain. GLM transfer/capacity/outage budgets and the loss of K3's two 256k
@@ -280,9 +280,9 @@ Haley asked to park these until token cost does not matter. Reproducibility is a
 the same request must give the same bytes across runs and restarts.
 
 - **Closed 2026-11-10: exact MTP speculation (patch 0070) is byte-exact and slower on both boxes.** Spark window
-  mtp2 and GH200 window mtp-g1 (docs/experiments.md): every token and logits row equals plain decoding's, alone and
-  batched, at temperature 0 and at production sampling; the GH200 loses 25-32 % at one and two clients and 9 % at
-  three to five, the Spark does not pay either. A decode column costs about 61 % of a solo step on the GH200, so
+  mtp2 and node-B window mtp-g1 (docs/experiments.md): every token and logits row equals plain decoding's, alone and
+  batched, at temperature 0 and at production sampling; the node-B loses 25-32 % at one and two clients and 9 % at
+  three to five, the Spark does not pay either. A decode column costs about 61 % of a solo step on the node-B, so
   verifying drafts costs more than the tokens it saves. 0070 stays in the stack, off by default. Revisit only with a
   verify path that makes extra columns of one sequence much cheaper, or a drafter without its own context. The
   original item, kept for the record:
@@ -290,7 +290,7 @@ the same request must give the same bytes across runs and restarts.
   in one server gave three different outputs (`8e00c9eb75`, `f06371d4c6`, `f2c99a7d44`), and the six exact-columns
   knobs did not fix it (and made it slower than no MTP). Find the nondeterministic step in the verify pass (tensor
   digests per layer between two identical runs, as for 0042/0043), fix it, re-measure. Only then adopt MTP.
-- **GH200 long-prompt reproducibility across restarts (Flash Q4).** On GLM-5.3 a 100k prompt's output varied across
+- **node-B long-prompt reproducibility across restarts (Flash Q4).** On GLM-5.3 a 100k prompt's output varied across
   server restarts while short requests stayed identical (2026-11-05 ledger). Flash Q4 matched at 24k and 200k between
   two legs with different ubatch sizes, but a restart test (same config, two processes, 100k+) is still owed.
 - **Cheap verify kernel for MTP windows (Strata's interleaved small-batch matvec)**: only after MTP is reproducible.
@@ -299,13 +299,13 @@ the same request must give the same bytes across runs and restarts.
 
 ## Stashed 2026-11-05 (pending Haley's answers, resume here)
 
-- **GH200 efficiency** (6 h sample, 723 requests): 96 % of 47.6M prompt tokens came from the prompt cache; the GPU was
+- **node-B efficiency** (6 h sample, 723 requests): 96 % of 47.6M prompt tokens came from the prompt cache; the GPU was
   busy 43 % (28 min reading, 127 min writing at a median 45.4 tok/s). 20 full re-reads of 57-86k-token prompts cost
   12 min, almost half the reading time: clients rewriting history (OpenClaw compaction, the RE workbench condenser
   still tuned for K3 at 48k tokens / 80 events). Proposed: (1) raise the RE workbench condenser to ~200k (config, no
   downtime); (2) HBM tier 40960 -> ~48000 (+~5 % decode, needs one 1M-context validation with the valve floor at 10).
-- **RE workbench model**: its seeded LLM still points at the retired kimi-k3-gh200 Service. Haley to choose: (a) Flash
-  as a selectable model in the existing workbench, or (b) a separate GH200-only workbench.
+- **RE workbench model**: its seeded LLM still points at the retired kimi-k3-nodeb Service. Haley to choose: (a) Flash
+  as a selectable model in the existing workbench, or (b) a separate node-B-only workbench.
 - **Spark kernel work: GO (Haley, 2026-11-07).** Target revised by the roofline entry (245 GB/s practical, ~9.7 GB per token): ~19-21 tok/s byte-identical from 16.5; steps: (A) a cold-cache MMVQ bench at production shapes, (B) MMVQ ~200 -> ~235 GB/s without changing per-row arithmetic, (C) fuse the small-kernel tail (~430 quantize launches, norms, broadcasts per token). Was: go / backlog not decided. State: split-late=1 live (16.5 tok/s); early gate/up
   fusion (0048, LLAMA_EXPERT_STORE_FUSE_VIEWS) works byte-identically but is 1.8 % slower, not adopted; ncu needs root
   plus a memory watchdog (the first root run OOM-killed the test server, dma-latency pod restarted once). **Night of 2026-11-07:** patch 0050 (five `GGML_CUDA_*` fusion switches, byte-identical, logits hashes equal) gives 16.26 -> 16.91 tok/s short and ~+3.5 % after 16k; production needs `GGML_CUDA_Q8_REUSE=1 GGML_CUDA_FUSE_HC=1 GGML_CUDA_FUSE_GDN_STATE=1 GGML_CUDA_FUSE_KDA=1 GGML_CUDA_FUSE_CONV_STATE=1` on the image with 0050. Small kernels cost ~1 us each (measured), so the tail left is ~2.5 ms; next levers: MMVQ itself and the expert-cache refill after long prefills (the 16k decode gap).
@@ -334,7 +334,7 @@ Window ek (details in `docs/experiments.md`, patch 0052/0053 in `patches/README.
 - **Found:** batched decode across slots is +30 % (N=2) / +49 % (N=4) aggregate but changes each client's bytes
   with the batch, so it is off under the reproducibility rule. The exact-batching knobs fix N=2 only and cost the
   gain. The 0050 switch `GGML_CUDA_FUSE_GDN_STATE` crashes multi-slot servers (guarded in 0052; root cause open).
-- **Decided 2026-11-09 (Haley): fixed share per slot.** Live since argo-things #172/#173: the Spark serves five slots of 200k (one kept for Juno, four for the other clients; anything beyond waits its turn), batch-invariant; the GH200 serves five slots of 1M (#169, #171). Was the candidate: four resident slots served one request at a time
+- **Decided 2026-11-09 (Haley): fixed share per slot.** Live since argo-things #172/#173: the Spark serves five slots of 200k (one kept for Juno, four for the other clients; anything beyond waits its turn), batch-invariant; the node-B serves five slots of 1M (#169, #171). Was the candidate: four resident slots served one request at a time
   (`LLAMA_SLOT_SERIAL=1`), same bytes as today, single-stream speed ~4 % lower, and alternating clients (Juno, the
   workbench, Claude Code) stop evicting each other's KV. Canary script ready (`canary0052.sh`); needs the policy
   choice (shared pool with refuse, or fixed shares) and one reviewed argo-things PR.
@@ -350,15 +350,15 @@ Window ek (details in `docs/experiments.md`, patch 0052/0053 in `patches/README.
   row-count-dependent reduction geometry. 0055: API keys map to client classes (`LLAMA_CLIENT_CLASSES`), a reserved
   slot and priority prefill give the top class (Juno) its first token in 0.4-0.6 s while others generate or wait
   (95 s without), 2-3 s while another 16k prompt is read (27.5 s without), bytes unchanged.
-- **Done 2026-11-09 (GH200 window gh200-bi): five slots on the GH200.** 0054 holds on sm_90 without a bisect: every
+- **Done 2026-11-09 (node-B window nodeb-bi): five slots on the node-B.** 0054 holds on sm_90 without a bisect: every
   client its solo bytes at N=1..5 with 16k/64k prompts, two processes. N=5 aggregate 64-66 tok/s vs 44 one at a time
   (stock batching 66-67, not reproducible). Costs: ~4 % single-stream short, ~16 % at 16k depth (BI attention has no
   stream-K), a dip to 49-50 at exactly N=4 (graph-related, open). Priority with the hold rule: Juno's first token
-  0.15-0.3 s under load and near-solo decode (40-45 tok/s) while others' prompts are read or arrive. KV in Grace
+  0.15-0.3 s under load and near-solo decode (40-45 tok/s) while others' prompts are read or arrive. KV in host memory
   memory (0051, needs `LLAMA_KV_HOST_THP=1` on the 64 KiB kernel): every slot 1M, no HBM, no refusals, decode at
   depth +11-20 %, prefill at depth 35-55 % slower. Production PR argo-things #169 (Copilot: approval recommended after a Kubernetes canary; image g64500e2,
   `--parallel 5`, Grace KV, Juno's key in Secret `glm53-client-classes`).
-- **Done 2026-11-09 (Spark windows bi2-1/bi2-2, GH200 windows gh200-bi3/bi4): the costs of #169 removed.** 0056:
+- **Done 2026-11-09 (Spark windows bi2-1/bi2-2, node-B windows nodeb-bi3/bi4): the costs of #169 removed.** 0056:
   decode attention split into fixed 128-cell chunks of each stream's own list (attention at 16k 2.29 -> 0.54 ms per
   token, stock 0.43), exact radix-select top-k (1.72 -> 0.24 ms, stock 0.47), and the bit-equal one-column kernels
   kept in BI mode (fusions, small-K). 0057: prompt attention reads a device copy of the Grace KV (100k prompt 647 ->
@@ -370,7 +370,7 @@ Window ek (details in `docs/experiments.md`, patch 0052/0053 in `patches/README.
   LLAMA_KV_STREAM_HOLES=1`).
 - **Spark four slots (2026-11-09, window spark4, argo-things #172):** Kubernetes canary of the production manifest:
   image `ga5fa848`, `--parallel 4` of 256k (fixed share), elastic KV per slot with refuse, 0054 + 0056 (chunk 128,
-  fuse) + 0058 + isolate, client classes from the GH200's Secret with reserve and the hold rule. Every client
+  fuse) + 0058 + isolate, client classes from the node-B's Secret with reserve and the hold rule. Every client
   byte-identical alone and batched (new Spark gold p0 `ce2fc95752`), one client 16.5-16.8 tok/s, Juno + three others
   23.0, Juno's first token 0.4-0.5 s, her decode 15 tok/s while another prompt is read (5.4 without the hold rule),
   lowest MemAvailable 11.5 GB at 255k + 3 x 65k.
@@ -378,18 +378,18 @@ Window ek (details in `docs/experiments.md`, patch 0052/0053 in `patches/README.
   multi-block top-k for rows past ~256k pools (250 us per row at 1M on the Spark); 0052's reserve/shrink churn on
   prompts with more than 64k tokens left (~16 % of a 255k prompt's prefill on the Spark); parking idle slots' KV on
   NVMe when the pool is full (instead of refusing); root-cause the GDN fusion crash.
-- **Found 2026-11-10 (GH200 window nc4), fixed in patch 0071 (window nc5), rollout pending (argo-things #177 and
+- **Found 2026-11-10 (node-B window nc4), fixed in patch 0071 (window nc5), rollout pending (argo-things #177 and
   #178):** the base code lists
   the pools of every slot's conversation in each ubatch, so a prompt read and every decode step slow down with what
   the other slots hold. On the production image a 16k prompt reads at 1630 tok/s fresh, 1341 next to a 16k and a 64k
   conversation, 966 after a 200k one as well, and a short answer decodes at 44-46 tok/s instead of 53.7. With
   `LLAMA_KPOOL_OWN_SEQS=1` the read stays at 1632-1670 and the decode at 50-53, every md5 unchanged.
-- **Prompts in pieces instead of the hold rule (patches 0060-0066, 0069), GH200 accepted in window nc5, rollout
+- **Prompts in pieces instead of the hold rule (patches 0060-0066, 0069), node-B accepted in window nc5, rollout
   pending:** detector gate and two acceptance processes pass on image `gadd9f81`; at share 0.05 Juno keeps 88-94 % of
   her speed alone in five scenarios (the hold rule: 92-100 % in four and 36 % when other clients are already
   decoding), and other clients' prompts no longer wait for her whole answer. A long prompt of another client gains
   nothing from it. The Spark decision and "guaranteed floor + burst" are measured in window nc-s2.
-- **State 2026-11-10 evening: both boxes accepted, neither rolled out.** GH200: image `gb5ee55a` (patches through
+- **State 2026-11-10 evening: both boxes accepted, neither rolled out.** node-B: image `gb5ee55a` (patches through
   0074) passed acceptance in window nc7; argo-things #177. Spark: image `gfbb8831` (through 0076) passed the gate
   and acceptance in window nc-s5 and the full-scale burst leg in window nc-s6 (a 500k conversation next to four
   190k clients, 39 of 39 answers unchanged, growth to 1M refused with a 503 and the conversation kept);
@@ -397,14 +397,14 @@ Window ek (details in `docs/experiments.md`, patch 0052/0053 in `patches/README.
   prompt's first token comes later next to generating clients of its class; a new request waits for the ubatch in
   flight, up to 17.5 s next to a 500k prompt; a burst's memory comes out of the expert cache), so they wait for
   the owner's yes instead of the standing merge approval.
-- **Open after that:** (1) GH200 acceptance on `gfbb8831` to pick up 0076 (production there allocates and zeroes
+- **Open after that:** (1) node-B acceptance on `gfbb8831` to pick up 0076 (production there allocates and zeroes
   20 MiB per decode step today); (2) 1M does not fit next to four clients near their floors on the Spark (about
   0.9M by the admission's arithmetic): the compute buffers grow by 16.7 KiB per cell past the floor, nearly as much
   as the KV itself (19.2 KiB), so shrinking them is the lever; about 4.4 GB more was in use in leg FB9 than KV and
   compute buffers explain (context checkpoints of 145.6 MiB each among them); (3) no burst deeper than 500k has
   been read, and the class scenarios were not rerun next to a burst; (4) the wait for the ubatch in flight grows
   with depth: cutting a deep ubatch into pieces for a waiting first token as well would bound it.
-- **2026-11-13: config A is production on the GH200 (argo-things #179, image `gfbb8831`); #177 is blocked by a
+- **2026-11-13: config A is production on the node-B (argo-things #179, image `gfbb8831`); #177 is blocked by a
   bug found in window nc10.** With prompts in pieces (config B) the first image request fails and the server then
   refuses every request until it restarts: the image path (mtmd) calls `llama_decode` directly, gets the "first
   piece done, call `llama_decode_resume`" return of patch 0061 and treats it as an error, and the pending prompt is
@@ -446,7 +446,7 @@ Window ek (details in `docs/experiments.md`, patch 0052/0053 in `patches/README.
 - 2026-10-29: hot-path audit done (docs/audit-2026-10-29.md); items 1, 2, 7, 8 go to agent Q, 4 and 10 to the pool agent.
 - 2026-10-29: plan review added the power-state/I/O tests (2b), the link options (2c) and a read-only code audit of the engine's hot path for performance left on the table.
 - 2026-10-28: the fork's default branch is `kimi-k3` (research fork, not for upstream); patch set e844a2a published as tag `kimi-k3-e844a2a`.
-- 2026-10-29: the local pool switches from K3 to GLM-5.3 UD-Q2_K_XL (user: "the smallest version of the largest model", above the 2-bit cliff; Flash rejected as a smaller, shallower model). K3 files stay on disk; the GH200 keeps serving K3.
+- 2026-10-29: the local pool switches from K3 to GLM-5.3 UD-Q2_K_XL (user: "the smallest version of the largest model", above the 2-bit cliff; Flash rejected as a smaller, shallower model). K3 files stay on disk; the node-B keeps serving K3.
 - 2026-10-29: shards live on the NAS (slow but reliable); every pool member gets a full store copy so expert ownership is a table, not a copy.
 - 2026-10-29: bounded, testable work goes to GitHub Copilot (coding agent for repo-only tasks, `copilot-agent` CLI for tasks that need the laptop iGPU); Claude reviews and reruns every gate before committing.
 - 2026-10-30: adopt 0009 + 0012 together on Spark: image ge0ba4b3, argo-things 07f7100, 4.80 → 5.43 tok/s (+13.1 %), all eight timed passes md5 gold; predictor input 3 stays after inputs 4/5 lost.
@@ -455,23 +455,23 @@ Window ek (details in `docs/experiments.md`, patch 0052/0053 in `patches/README.
 - 2026-10-30: remote tier not adopted at decode: window i −7 % with about 30 % refusals/fallback. The audit corrects the posting account and bounds even ideal I/O hiding at about 6.7 tok/s. Park RAM-only / prepare-protocol redesign behind an unproved prefill/batch > 1 case; decode work moves to rl/cap/hb/gv, with no cheap predictor ensemble win.
 - 2026-10-30: set 84000 MiB as the cache-capacity budget ceiling to test against 80000 in window cap; 88000 leaves too little projected reserve margin. Replay's 5.6 % fewer bytes/token is not a measured speedup or load-survival guarantee.
 - 2026-10-30: 0021 adoption pending o2 at 16k/ubatch 2048. Window o is order-independent by construction, decode gold and neutral at 2k; confirm the failing shape before re-baselining long-prompt golds or gating prefill changes.
-- 2026-10-30: queue o2/cap/rl/dp/hb/gv/sh/af/z/x/y/m; ctx is running. z is rebased, x uses prefill v3 with identity gates, and y follows x. GH200 remains K3 pending the owner's choice among uninterrupted service, byte-stride (+3.2 % nominal capacity, unmeasured speed), and a reversible GLM benchmark.
+- 2026-10-30: queue o2/cap/rl/dp/hb/gv/sh/af/z/x/y/m; ctx is running. z is rebased, x uses prefill v3 with identity gates, and y follows x. node-B remains K3 pending the owner's choice among uninterrupted service, byte-stride (+3.2 % nominal capacity, unmeasured speed), and a reversible GLM benchmark.
 - 2026-10-31: adopt 84000 MiB with LFU after cap's +2.7 %, observed timed passes gold and ~4.4 GB above valve reserve. Production argo-things `60335ee`; live check 5.20 cold / 5.75 warm tok/s, md5 gold, supersedes pending-rollout notes.
 - 2026-10-31: accept prefill bank v3 pending clean-tree x3 and image: pb2 measured about +45 % prefill with decode and bytes unchanged; shared landing replaces staging without taking decode cache.
 - 2026-10-31: park NUC decode tier: hedge −2.8 % with reader-backend regression, then ~−1 % after the fix. At ~1.8 ms RTT, pending-row wait and overhead outweigh wins against the local tail; exposed-wait counters are not additive delay. Revisit age-limited i5 only if economics change. Today's kernels also make NUC prefill offload unviable.
-- 2026-10-31: rank remaining levers dense-spine GEMV (~68 ms/token, gm ~6.9 ms potential), bank GEMV (~56 ms at ~132 GB/s, bg 10–19 ms ceiling), then read waits (~40 ms). Queue gm/bg/thp/z/x3; neutral affinity/top-k/demand readers/shared reorder stay off, 0012c/0024 hostalloc/MTP stay rejected. GH200 remains K3; byte-stride is +3.2 % capacity only.
+- 2026-10-31: rank remaining levers dense-spine GEMV (~68 ms/token, gm ~6.9 ms potential), bank GEMV (~56 ms at ~132 GB/s, bg 10–19 ms ceiling), then read waits (~40 ms). Queue gm/bg/thp/z/x3; neutral affinity/top-k/demand readers/shared reorder stay off, 0012c/0024 hostalloc/MTP stay rejected. node-B remains K3; byte-stride is +3.2 % capacity only.
 - 2026-10-31: prefill bank adopted after clean-tree x3 (+47 % / +48 %, unchanged decode/golds); deployed g72518b8, production patch 0020 (ledger 0010), argo-things 5df13e2, 84000 MiB LFU. Public decode 5.254 cold / 5.755 warm tok/s, md5 9449ae5738; 2k prefill 108.7 / 109.2 tok/s (previous ~72), following 32-token decode 2.65 / 3.52 tok/s, md5 aa6d55b8e3 both passes (no prior reference for this fixture; x3 matched long-prompt golds). Valve minimum 6.90 GB vs 4.29 GB reserve, 0 releases.
 - 2026-10-31: close host-bank levers: bg −60 %, dma single copy engine ~58 GB/s and ring 3x slower than direct bank reads, gm neutral to −0.5 %, hb neutral. Preserve stock scheduling; standalone bandwidth gains are not engine gains.
 - 2026-10-31: THP passed the fixed checker, +1.36 % from the fill side with gold output; next step is the pending huge-page bank env flip (`LLAMA_EXPERT_STORE_THP_BANK=1`), +1.3 % expected.
 - 2026-10-31: ready flags z c4 measured −7 %, gold; spinning GPU blocks cost more than the host wait they hide. Rejected; idea closed.
-- 2026-10-31: fix the stack: GH200-only 0004b CPU-slot-map guard entered patches/ in aa52f22, was included in ge4e4290 and subsequent production images/window stack checks, and shifted prefill-bank context. Move to tools/gh200/ in 72518b8; Spark GPU slot maps are unaffected, measurements stand.
-- 2026-10-31: the host-bank plan outcome supersedes the earlier queued-lever ranking: Spark GLM-5.3 Q2 is near its architectural floor at ~5.8 tok/s warm for this workload. Material changes need a smaller quant per expert, read parallelism, or GH200; none has a quantified gain here.
-- 2026-11-05: Spark Flash: SPLIT_LATE=1 adopted (+7 %, same bytes, argo-things #135). MTP (+15-22 %) rejected for now: not reproducible; parked with the GH200 restart check in the Backlog section.
+- 2026-10-31: fix the stack: node-B-only 0004b CPU-slot-map guard entered patches/ in aa52f22, was included in ge4e4290 and subsequent production images/window stack checks, and shifted prefill-bank context. Move to tools/nodeb/ in 72518b8; Spark GPU slot maps are unaffected, measurements stand.
+- 2026-10-31: the host-bank plan outcome supersedes the earlier queued-lever ranking: Spark GLM-5.3 Q2 is near its architectural floor at ~5.8 tok/s warm for this workload. Material changes need a smaller quant per expert, read parallelism, or node-B; none has a quantified gain here.
+- 2026-11-05: Spark Flash: SPLIT_LATE=1 adopted (+7 %, same bytes, argo-things #135). MTP (+15-22 %) rejected for now: not reproducible; parked with the node-B restart check in the Backlog section.
 - 2026-11-10: Spark Flash: column split from three clients adopted (0067, +2.9 % at three clients, +9 % at four and five, same bytes, argo-things #176); NUC expert tier stays off (+2-3.5 % for 50-60 W).
-- 2026-11-10: exact MTP speculation (0070) closed on both boxes: byte-exact at up to 8 columns, but 25-32 % slower at one and two clients and 9 % slower at three to five on the GH200, and no gain on the Spark. Kept in the stack off by default.
+- 2026-11-10: exact MTP speculation (0070) closed on both boxes: byte-exact at up to 8 columns, but 25-32 % slower at one and two clients and 9 % slower at three to five on the node-B, and no gain on the Spark. Kept in the stack off by default.
 - 2026-11-27: Spark Flash single stream: 0079 (late zero-record exit also for swiglu_clamp) adopted, +1.0-1.7 % (17.5 -> 17.75 tok/s), same bytes. 0078 (expert bank in device memory) measured and parked: experts 207 GB/s but every spine kernel 5-10 % slower at the same clocks, net -1.5 %; kept off. The NUC/10GbE path stays parked for Flash (roofline ceiling ~+9 %).
-- 2026-11-27: 0080: `GGML_CUDA_FUSE_GDN_STATE_MULTI=1` for the Spark (the ek fault does not reproduce on the stack through 0079; eager lookups' ids/pointers checked), +1.5 % single stream, same bytes; default off, the GH200 unchanged until checked there. Shipped 2026-11-29 (argo-things #217): production 17.08 -> 17.49 tok/s.
-- 2026-11-30: GH200 (Flash Q4): HBM tier 40960 -> 48000 MiB (+4.1 % one client; +4.6 % together with 0080's MULTI, +0.5 %; 1M prompt validated, 52000 no better) shipped (argo-things #223). 0079 and the split-path trace are inert there (split off next to the HBM tier). Next GH200 lever needs its own per-token profile (GGML_CUDA_OP_PROFILE, nsys import failed).
+- 2026-11-27: 0080: `GGML_CUDA_FUSE_GDN_STATE_MULTI=1` for the Spark (the ek fault does not reproduce on the stack through 0079; eager lookups' ids/pointers checked), +1.5 % single stream, same bytes; default off, the node-B unchanged until checked there. Shipped 2026-11-29 (argo-things #217): production 17.08 -> 17.49 tok/s.
+- 2026-11-30: node-B (Flash Q4): HBM tier 40960 -> 48000 MiB (+4.1 % one client; +4.6 % together with 0080's MULTI, +0.5 %; 1M prompt validated, 52000 no better) shipped (argo-things #223). 0079 and the split-path trace are inert there (split off next to the HBM tier). Next node-B lever needs its own per-token profile (GGML_CUDA_OP_PROFILE, nsys import failed).
 
 **Fork tree (2026-12-01, Mon):** the patch stack is now the commit history of https://github.com/xerootg/llama.cpp
 `main` (upstream 547208dc + 55 commits, one per patch, tree hash 5f6a092e identical to the glob-applied stack).

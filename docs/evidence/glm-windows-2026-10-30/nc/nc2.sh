@@ -1,6 +1,6 @@
 #!/bin/bash
-# GH200 window nc2 (2026-11-09): acceptance of patch 0059 + the 0050 fusion flags on the CI image (NEW_TAG), production
-# config otherwise (#171: five slots, KV in Grace, 0054-0058 switches; client classes left out, no keys in the test).
+# node-B window nc2 (2026-11-09): acceptance of patch 0059 + the 0050 fusion flags on the CI image (NEW_TAG), production
+# config otherwise (#171: five slots, KV in host memory, 0054-0058 switches; client classes left out, no keys in the test).
 # Per-client md5 equal to solo at N=1..5 with 16k and 64k mixes, two rounds, two server processes (A1, A2).
 set -u
 G=/srv/glm-5.3-flash/nc; cd $G

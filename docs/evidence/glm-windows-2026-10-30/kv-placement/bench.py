@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GH200 GLM-5.3 throughput client. Talks to a local llama-server; prints one JSON line per measurement.
+"""node-B GLM-5.3 throughput client. Talks to a local llama-server; prints one JSON line per measurement.
 
 Modes:
   depth  --lens 0,4096,...  : one request per length (prompt of ~L tokens, cache_prompt false), n_predict tokens.

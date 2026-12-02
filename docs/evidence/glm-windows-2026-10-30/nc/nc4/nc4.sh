@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc4 (2026-11-10): patch 0069 (prompt pieces keep the recurrent cell in place; the lower classes' share
+# node-B window nc4 (2026-11-10): patch 0069 (prompt pieces keep the recurrent cell in place; the lower classes' share
 # split between prompts and answers) on the CI image NEW_TAG (kimi-k3-spark c93c6d9, patches through 0069), production
 # config of #174 otherwise.
 #  V1: pieces config (4 layers, share 0.12, decode share, same-class share 0.5, turns, hold rule off), Juno's key at 10

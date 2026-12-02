@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc4, second runner (after nc4.sh): the share knob. V2 measured Juno against solo numbers of another
+# node-B window nc4, second runner (after nc4.sh): the share knob. V2 measured Juno against solo numbers of another
 # process (HB3 of window nc3), so these legs measure Juno alone (256, 512 and 1024 tokens) in the same server process as
 # the contended scenarios, at LLAMA_PREFILL_SLICE_SHARE 0.12 (leg W12) and 0.08 (leg W08). CI image NEW_TAG, test keys
 # generated here, never printed, deleted.

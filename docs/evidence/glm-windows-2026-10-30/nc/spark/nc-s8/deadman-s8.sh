@@ -1,6 +1,6 @@
 #!/bin/bash
 # deadman-s8.sh DEADLINE_EPOCH MARKER : laptop-side guard for Spark window nc-s8 (from nc/deadman.sh's Spark case; the
-# GH200 case is not here, this window never touches that box). Started detached (setsid) before the window. If MARKER
+# node-B case is not here, this window never touches that box). Started detached (setsid) before the window. If MARKER
 # exists at any check the window ended normally and this exits. At DEADLINE it stops the window's runner, leg and test
 # server by the pids in /srv/glm-5.3-flash/legs-nc3/, removes the keys and the per-leg snapshots, puts glm53-spark back
 # to 1 replica (sparkprod.sh up: waits Ready, verifies the gold through the Service) and writes a note to the

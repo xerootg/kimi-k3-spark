@@ -2,8 +2,8 @@
 # Spark windows nc-s2 (A) and nc-s3 (B), 2026-11-10, fourth version of the runner (spark-nc2.sh and spark-nc3.sh never
 # ran). Binary ~/nc/a121g (dev build of kimi-k3-spark add9f81, the patch series through 0069 + 0071, sm_121).
 # Against spark-nc3.sh: production's column split of #176 (LLAMA_EXPERT_STORE_SPLIT_COLS=1, _MIN=3) in every leg, and
-# env KO (LLAMA_KPOOL_OWN_SEQS=1 once the GH200 window nc5 has accepted patch 0071) added to the FIN config, and the
-# share of the pieces from env SHARE (default 0.05, what window nc5 chose on the GH200; window nc-s1 measured 0.12).
+# env KO (LLAMA_KPOOL_OWN_SEQS=1 once the node-B window nc5 has accepted patch 0071) added to the FIN config, and the
+# share of the pieces from env SHARE (default 0.05, what window nc5 chose on the node-B; window nc-s1 measured 0.12).
 # glm53-spark at 0. Env DEADLINE (epoch seconds): no leg and no client command starts after it.
 # FIN = the config proposed for production: five slots of 1M (--ctx-size 5242880), a guaranteed floor of 204800 cells
 # per slot with bursts past it (0060/0062/0063/0066), prompts in pieces of 2 layers with the hold rule off

@@ -1,4 +1,4 @@
-// uvmbw.cu: can a GH200 GPU read MoE experts out of host memory through the unified-memory paths (ATS on plain malloc,
+// uvmbw.cu: can a node-B GPU read MoE experts out of host memory through the unified-memory paths (ATS on plain malloc,
 // THP, cudaMallocManaged with hints, mmap of the expert file) as fast as through cudaHostRegister?
 // Pattern: each step reads 16 chunks of 6.6 MB (one K3 MoE layer) at random 64 KiB-aligned offsets in a large region.
 // "cold" = first step on fresh offsets (translations not cached), "warm" = the same offsets read again.

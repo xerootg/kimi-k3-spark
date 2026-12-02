@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc2, part b: patch 0060 (prompt ubatches in pieces, LLAMA_PREFILL_SLICE_LAYERS) on the dev build
+# node-B window nc2, part b: patch 0060 (prompt ubatches in pieces, LLAMA_PREFILL_SLICE_LAYERS) on the dev build
 # (~/nc/out-a90 = CI tree + 0059 + 0060), production config + 0050 flags.
 #  SL0u / SL0 / SL1L: prompt logits hash unsliced vs pieces of 4 / 1 layers (LLAMA_LOGITS_FNV=1), and every client's md5.
 #  HB: production behaviour (hold rule on, no pieces) and SLP: pieces of 4 layers with the hold rule off, Juno's key at 10

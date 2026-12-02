@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc3, debugging legs (2026-11-10): Juno's bytes differed from solo in "mixed" on the 0069 draft (out-b90).
+# node-B window nc3, debugging legs (2026-11-10): Juno's bytes differed from solo in "mixed" on the 0069 draft (out-b90).
 # One leg = D2's config with one thing changed; prio_nc_d.py keeps the generated text so the first differing token is known.
 #  X1: D2's config.  XF: without the fusion/Q8-reuse flags.  XT: decode graph reserved at full depth.
 #  XS: without GGML_CUDA_KV_STAGE.  XO: old build (out-a90, patch 0066) with D2's scenarios.  XN: same-class share off.

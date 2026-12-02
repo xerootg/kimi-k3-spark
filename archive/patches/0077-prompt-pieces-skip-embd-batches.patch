@@ -27,7 +27,7 @@ index b524b30..61aadae 100644
          pp_pend.cut_ok = ubatch.n_tokens >= min_tokens;
 +        // patch 0077: a ubatch with embeddings as input runs whole. Its callers (the mtmd image helper for a decoded
 +        // image, common/speculative for the MTP draft) call llama_decode once and take a 3 for an error, which left
-+        // the prompt pending for good (GH200 window nc10). Only the server's main loop, which feeds tokens, resumes.
++        // the prompt pending for good (node-B window nc10). Only the server's main loop, which feeds tokens, resumes.
 +        if (pp_pend.cut_ok && ubatch.embd != nullptr) {
 +            pp_pend.cut_ok = false;
 +            static const bool log_pieces = getenv("LLAMA_PREFILL_SLICE_LOG") != nullptr;
@@ -47,7 +47,7 @@ index b524b30..61aadae 100644
 +    // from it (it took the 3 for an error, see patch 0077) and will never call llama_decode_resume.
 +    if (pp_pend.active && pp_route(batch_inp)) {
 +        // patch 0077: drop the abandoned prompt instead of refusing every later prompt with -1 (the server was wedged
-+        // until a restart, GH200 window nc10). Its cells are removed as for a failed ubatch (decode_resume): the layers
++        // until a restart, node-B window nc10). Its cells are removed as for a failed ubatch (decode_resume): the layers
 +        // after the computed pieces were never written, so nothing may attend to them.
 +        const auto & ub = *pp_pend.ubatch;
 +        const llama_seq_id seq = ub.seq_id[0][0];

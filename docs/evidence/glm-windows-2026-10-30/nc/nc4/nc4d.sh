@@ -1,10 +1,10 @@
 #!/bin/bash
-# GH200 window nc4, fourth runner (nc4d.sh): DG and DW of nc4c.sh read a long prompt alone at the speed without pieces
+# node-B window nc4, fourth runner (nc4d.sh): DG and DW of nc4c.sh read a long prompt alone at the speed without pieces
 # (1638 and 1481 tok/s), so the 1334 / 1408 of A1t and A2t come from the state the earlier mixes leave (a 16k and a 64k
 # conversation in two slots). Legs here rebuild that state (the mix p1 p2 L16384 L65536, then p0, 16k, 64k alone):
 # DH with pieces and the pieces log, DJ the same image with the hold rule and no pieces (production flags), DI with
 # pieces on but every ubatch whole (LLAMA_PREFILL_SLICE_MIN_TOKENS above any ubatch). Header of nc4c.sh:
-# GH200 window nc4, third runner: legs DG and DW look at a long prompt read ALONE with pieces (acceptance A1t/A2t read
+# node-B window nc4, third runner: legs DG and DW look at a long prompt read ALONE with pieces (acceptance A1t/A2t read
 # 16k at 1334 and 64k at 1408 tok/s against 1642 and 1488 without pieces): DG logs the pieces, DW is the control with
 # the same build and flags but LLAMA_PREFILL_SLICE_MIN_TOKENS above any ubatch (every ubatch runs whole). Then W12 of
 # nc4b.sh. Original header of nc4b.sh: V2 measured Juno against solo numbers of another

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GH200 window nc10 (2026-11-13): vision requests next to text requests, with client classes. One invocation = one
+"""node-B window nc10 (2026-11-13): vision requests next to text requests, with client classes. One invocation = one
 timeline of requests; every request is one JSON line. Keys come from the class file and are never printed.
 Usage: vis10.py NAME --classes FILE EVENT [EVENT ...] [--rounds R]
   EVENT = SECONDS:CLIENT:SPEC[:N]   CLIENT = juno | hef | wb0 | wb1 | cc (the five production clients)

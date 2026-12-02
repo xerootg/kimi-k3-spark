@@ -1,9 +1,9 @@
 // kvprobe: can GPU kernels use KV-cache-shaped buffers in host memory, and what do Flash's decode access patterns
 // cost there? (kimi-k3-spark patch 0051 companion, 2026-11-08). Three placements of one buffer:
-//   dev  cudaMalloc (HBM on the GH200; the same LPDDR5X on the GB10)
+//   dev  cudaMalloc (HBM on the node-B; the same LPDDR5X on the GB10)
 //   reg  mmap + MADV_HUGEPAGE + mbind to the CPU nodes + populate + cudaHostRegister (what patch 0051 does with
 //        4 KiB pages)
-//   regnothp  the same without MADV_HUGEPAGE (patch 0051's default with 64 KiB pages, e.g. the GH200)
+//   regnothp  the same without MADV_HUGEPAGE (patch 0051's default with 64 KiB pages, e.g. the node-B)
 //   halloc cudaHostAlloc(Mapped|Portable)
 // Checks: device pointer == host pointer, cudaMemset / cudaMemcpy (explicit kinds and Default) on the buffer, kernel
 // read and write. Benchmarks, per decode token of GLM-5.3-Flash (11 attention layers):

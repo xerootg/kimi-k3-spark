@@ -1,7 +1,7 @@
 # Next floor — 2026-10-31
 
 Planning arithmetic, not new hardware measurements; decimal MB/GB throughout.
-Sources: [ledger](experiments.md) (window v, record latency rl, nsys m, third pass), [closure](experimental/host-bank-gemv-plan.md#outcome-2026-10-31), [inventory](evidence/glm-windows-2026-10-30/legs-v.out) lines 6–12, [GH plan](gh200-glm-plan.md), [memo](gh200-decision-2026-10-30.md).
+Sources: [ledger](experiments.md) (window v, record latency rl, nsys m, third pass), [closure](experimental/host-bank-gemv-plan.md#outcome-2026-10-31), [inventory](evidence/glm-windows-2026-10-30/legs-v.out) lines 6–12, [GH plan](nodeb-glm-plan.md), [memo](nodeb-decision-2026-10-30.md).
 Warm Spark baseline is ~5.8 tok/s, T0=1000/5.8=172.414 ms; buckets D/B/W≈68/56/40 ms leave R=8.414 ms for this calibrated model.
 The captures contain prompt work and overlapping host activity: R is a calibration remainder, not a measured fourth bucket. Hold context, routing, predictor and miss counts fixed below.
 
@@ -13,7 +13,7 @@ The actual routed mix also has one IQ3_XXS gate/up exception and FOUR IQ4_XS dow
 Current routed payload P0=8×49,152×[2×(74×74+98)+71×98+4×136]=7,333,478,400 B/token; mean record=P0/(75×8)=12,222,464 B.
 This gives active store=256×75×12,222,464=234,671,308,800 B≈235 GB (excludes MTP); ledger's 238.17 GB v1 includes MTP, and v2 padding raises it to 247.50 GB.
 For uniform replacement of ALL routed parts: record E=3×49,152×b; token P=75×8×E; r=P/P0. These records are already 4096-aligned; no slot padding charged to GEMV.
-Block sizes b=66/50/82/84 are in [repo type table](../tools/glm53/inventory.py); 50-byte IQ1_S is K3's dominant GH200 expert type, with mixed IQ2_XXS exceptions ([GH plan](gh200-glm-plan.md)).
+Block sizes b=66/50/82/84 are in [repo type table](../tools/glm53/inventory.py); 50-byte IQ1_S is K3's dominant node-B expert type, with mixed IQ2_XXS exceptions ([GH plan](nodeb-glm-plan.md)).
 
 | Routed quant | b B/256 weights | E B/record | P GB/token | r | D / B / W ms | T0−96×(1−r) ms | tok/s |
 |---|---:|---:|---:|---:|---|---:|---:|
@@ -51,11 +51,11 @@ Stripe the store across genuinely independent drives, or route layer-parity stor
 A second 4 TB NVMe is overkill for this ~235 GB active store (~118 GB/drive split); a smaller compatible drive dedicated to store data suffices, allowing metadata, staging and free-space margin. No local price quote exists.
 First settle it with matched warm one/two-drive runs, frozen snapshots, per-drive physical bytes and loaded record latency plus exposed wait; preserve the original store for rollback.
 
-## 4. GH200: capacity changes the problem
+## 4. node-B: capacity changes the problem
 
 The memo's rounded 96 GB HBM +441 GB host (ledger:431 GiB, unit difference) and 9.6 GB/s NVMe support Q2's entire ~235 GB active expert store in host RAM, with spine/KV/workspace in HBM and ample host reserve.
 Once populated and verified fully resident, Q2 has W=0: no decode NVMe expert reads, regardless of predictor misses. Startup loading and other process I/O remain separate.
-K3 reference: 13.65–13.84≈13.7 tok/s warm, mixed records up to 7.827456 MB, smaller6.451200-MB IQ1_S records on 80/92 layers; it is not a same-model benchmark ([memo](gh200-decision-2026-10-30.md), GH plan).
+K3 reference: 13.65–13.84≈13.7 tok/s warm, mixed records up to 7.827456 MB, smaller6.451200-MB IQ1_S records on 80/92 layers; it is not a same-model benchmark ([memo](nodeb-decision-2026-10-30.md), GH plan).
 GH plan calibrates effective host-bank GEMV at ~340 GB/s, not the advertised fabric peak; Q2 bank≈7.3334784/340×1000=21.57 ms (versus Spark 56). K3's ~34 MB/82µs profile also includes HBM-tier effects, so this is provisional.
 GH plan's K3-derived no-miss floor51–91 ms minus (9.8−7.3334784)/340×1000=7.25 ms suggests Q2≈43.75–83.75 ms, ~12–23 tok/s, ONLY assuming comparable spine/other costs.
 That broad extrapolation brackets K3 13.7; it is not a measured GLM forecast. GLM attention/context and IQ kernels differ; measure its HBM spine and host GEMV before narrowing it. Spark 68 ms must not be carried unchanged into HBM.
@@ -65,9 +65,9 @@ Hence memo's ~4–9 tok/s warm (~2 downside with uniform routing) remains approp
 
 ## 5. Owner ranking and deciding measurement
 
-1. Prepare a GLM-Q2-in-RAM GH200 test first: largest structural gain without reducing quant precision. Stage/verify artifacts and sm_90 build while K3 stays up; take one ≤60-min interruption including rollback, with a hard stop leaving restoration time.
+1. Prepare a GLM-Q2-in-RAM node-B test first: largest structural gain without reducing quant precision. Stage/verify artifacts and sm_90 build while K3 stays up; take one ≤60-min interruption including rollback, with a hard stop leaving restoration time.
    One warm short/context-matched decode profile with zero expert reads, measured HBM/host allocations and bank bandwidth settles the speed claim. Retain K3 config/store/snapshot; verify K3 gold/service after restoration. Abort rather than extend if preparation/fit fails; no production replacement implied.
 2. For keeping Spark, test expert IQ2_XXS quality first (~6.54 tok/s model); IQ1_S (~7.44) is more aggressive. One paired held-out perplexity/task window decides whether the byte savings are acceptable before kernel/store integration investment.
 3. Test a Q4_K_M spine header and paired quality/loss window (~6.5 tok/s only under the explicit inventories above); attention/indexer sensitivity makes the exact tensor recipe decisive.
 4. Buy/borrow a smaller second NVMe only after a two-drive loaded-latency/engine A/B shows ~28 ms exposed wait or better. Same quality, modest expected gain; capacity alone is no reason for another 4 TB.
-5. Defer GH200 Q5 until Q2-in-RAM answers GLM suitability/performance; first deciding measurement is actual Q5 warm hit rate and loaded miss-wait distribution, not K3 speed or nominal aggregate RAM.
+5. Defer node-B Q5 until Q2-in-RAM answers GLM suitability/performance; first deciding measurement is actual Q5 warm hit rate and loaded miss-wait distribution, not K3 speed or nominal aggregate RAM.

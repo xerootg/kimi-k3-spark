@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc7 (2026-11-10): acceptance of the CI image FIX_TAG (the whole stack through 0074) with the config
+# node-B window nc7 (2026-11-10): acceptance of the CI image FIX_TAG (the whole stack through 0074) with the config
 # proposed for production: pieces of 4 layers at share 0.05, hold rule off, 0071 (LLAMA_KPOOL_OWN_SEQS=1), 0072
 # (LLAMA_PREFILL_SHORT_FIRST=1) and 0074 (LLAMA_PREFILL_SLICE_SAME_FREE=512: a prompt with at most 512 tokens left is
 # not held to the same-class share). Window nc6 accepted the image g76c2c21 without 0074 and measured its cost in a

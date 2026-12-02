@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc1, part d: decode at depth on a cached prompt (no prefill right before), stock single slot vs 0059 + 0050.
+# node-B window nc1, part d: decode at depth on a cached prompt (no prefill right before), stock single slot vs 0059 + 0050.
 set -u
 G=/srv/glm-5.3-flash/nc; cd $G
 NEW=ghcr.io/xerootg/llamacpp-spark:547208dca250-ga5fa848
