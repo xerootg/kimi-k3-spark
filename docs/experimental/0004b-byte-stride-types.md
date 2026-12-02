@@ -22,7 +22,7 @@ K3 capacity (gate/up/down; one zero slot/group, proportional byte budgets, no HB
 | IQ1_S/IQ1_S/IQ1_S | 80 | 6451200 | 6451200 | 0 | 58436 -> 58436 | 7165 -> 7165 |
 | IQ2_XXS/IQ2_XXS/IQ1_S | 10 | 10137600 | 7827456 | 2310144 (22.788%) | 5639 -> 7303 | 690 -> 894 |
 | IQ1_S/IQ1_S/IQ2_XXS | 2 | 10137600 | 7139328 | 2998272 (29.576%) | 1027 -> 1459 | 125 -> 178 |
-Totals: GH200 65102 -> 67198 (+2096, 3.220%); Spark 7980 -> 8237 (+257, 3.221%).
+Totals: node-B 65102 -> 67198 (+2096, 3.220%); Spark 7980 -> 8237 (+257, 3.221%).
 All three groups pass the new alignment guard with CUDA GPU slots enabled.
 Reproduce: python3 validation/k3-capacity.py (also regenerates validation/store-parts.tsv).
 

@@ -9,7 +9,7 @@ PRECONDITION baseline ~/llama-k3-c: expected 0001-0006 + 0009 + 0012 + 0011 v2 +
 PRECONDITION baseline compatibility OK; patch lineage must be established by earlier windows, not git clean (stack is uncommitted).
 PRECONDITION exact attestation supplied; NaN health probe proves protocol only; every K1 response still must pass md5 9449ae5738
 PRECONDITION NUC: laptop must scale glm53-nuc2 to 1 first; Spark never invokes kubectl.
-PRECONDITION nuc2:19600 (192.168.4.249) k3x NaN sentinel health OK
+PRECONDITION nuc2:19600 (<nuc2-ip>) k3x NaN sentinel health OK
 PRECONDITION frozen snapshot, local store and model OK; stores are read only inputs
 build13c=0
 K0 remote deadline_us=0 SZ=1 HL=1
@@ -40,7 +40,7 @@ K1 remote deadline_us=2500 SZ=1 HL=1
 K1 r0 5.362 tok/s md5 9449ae5738
 K1 r1 5.324 tok/s md5 9449ae5738
 K1 r2 5.336 tok/s md5 9449ae5738
-2.31.402.064 I llama_moe_cache: expert store: remote box 0 (192.168.4.249:19600, up): 6963 posts, 1.22 rows per post, 2131 rows placed, 235 requests short (0 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 1.79 p90 2.45 p99 3.42 ms (3059 replies); 1 connects, 0 drops (0 stale)
+2.31.402.064 I llama_moe_cache: expert store: remote box 0 (<nuc2-ip>:19600, up): 6963 posts, 1.22 rows per post, 2131 rows placed, 235 requests short (0 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 1.79 p90 2.45 p99 3.42 ms (3059 replies); 1 connects, 0 drops (0 stale)
 2.31.401.876 I llama_moe_cache: expert store: remote experts: 6963 layers with candidates, 5455 of them read some locally; wait at the real lookup 0.151 ms per layer with candidates
 2.31.401.864 I llama_moe_cache: ubatch  > 8: hits = 6167, misses = 3751, hit rate = 62.18%, uploaded = 43771.69 MiB
 1.26.024.101 I fill_late: expert store: split GEMV: 3948 early lookups, 6.7 of 8 experts complete at the early lookup, 1.28 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.002 ms, wait at the real lookup 0.52 ms, 0 early lookups without a real one
@@ -714,7 +714,7 @@ K1b remote deadline_us=2500 SZ=1 HL=1
 K1b r0 5.36 tok/s md5 9449ae5738
 K1b r1 5.35 tok/s md5 9449ae5738
 K1b r2 5.311 tok/s md5 9449ae5738
-2.29.774.554 I llama_moe_cache: expert store: remote box 0 (192.168.4.249:19600, up): 6942 posts, 1.22 rows per post, 2196 rows placed, 246 requests short (0 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 1.79 p90 2.45 p99 3.29 ms (3138 replies); 1 connects, 0 drops (0 stale)
+2.29.774.554 I llama_moe_cache: expert store: remote box 0 (<nuc2-ip>:19600, up): 6942 posts, 1.22 rows per post, 2196 rows placed, 246 requests short (0 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 1.79 p90 2.45 p99 3.29 ms (3138 replies); 1 connects, 0 drops (0 stale)
 2.29.774.422 I llama_moe_cache: expert store: remote experts: 6942 layers with candidates, 5380 of them read some locally; wait at the real lookup 0.151 ms per layer with candidates
 2.29.774.340 I llama_moe_cache: ubatch  > 8: hits = 6166, misses = 3752, hit rate = 62.17%, uploaded = 43783.22 MiB
 1.24.365.825 I fill_late: expert store: split GEMV: 3948 early lookups, 6.7 of 8 experts complete at the early lookup, 1.28 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.003 ms, wait at the real lookup 0.52 ms, 0 early lookups without a real one

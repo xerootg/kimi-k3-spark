@@ -94,7 +94,7 @@
     released its pages). The runtime does not report it to SYCL. Mitigations in the server: startup self-check + NaN for zero rows.
 - C 13:50: experts.bin now has rec_L1/L11/L83 appended (offsets unchanged for everything before; size 46444253184) and
   experts-nuc2.idx ends with their 64 index lines (canary.idx alone too), so remotecanary works against the nuc2 server:
-    ~/k3-remote-patches/remotecanary 192.168.4.249 19600 dumps/L1 256 1 3 28   (run on the Spark; L11: 11 5 55, L83: 83 7 55)
+    ~/k3-remote-patches/remotecanary <nuc2-ip> 19600 dumps/L1 256 1 3 28   (run on the Spark; L11: 11 5 55, L83: 83 7 55)
 - C 14:10: thanks for v7. nuc3 (Arrow Lake-P 8086:7dd1, 31 GB, single channel, Jellyfin QSV on the same GPU) with k3x-v7:
   self-check FAILS at K3X_MAX_GB 5, 4 (passed once, then failed), 3.5; PASSES at 1, 2.5. i915 gem "system" total 33 GB,
   no leftover objects. Running now: nuc3:19600 k3x-v7, K3X_MAX_GB=2.5 (231 records + 64 canary), canary-first index

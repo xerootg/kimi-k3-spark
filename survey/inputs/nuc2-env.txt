@@ -43,7 +43,7 @@ diag)   # one full cold start with i915 tracepoints and NEO exec printing
   memwait 55; traceon; echo "diag $(date +%T)"
   run ../remote/experts.idx 19613 /tmp/b_diag.log K3X_MAX_GB=49 K3X_FULLCHECK=1 NEOReadDebugKeys=1 PrintBOsForSubmit=1 $EXTRAENV
   traceoff; stopport 19613 ;;
-enp86s0          UP             192.168.4.249/22 metric 100 fe80::8aae:ddff:fe73:785b/64 
+enp86s0          UP             <nuc2-ip>/22 metric 100 fe80::8aae:ddff:fe73:785b/64 
 thunderbolt0     UP             10.77.23.1/30 fe80::f0:afff:feb9:beec/64 
 thunderbolt1     UP             10.77.28.1/30 fe80::1a:f0ff:fe87:d812/64 
 	Speed: 2500Mb/s

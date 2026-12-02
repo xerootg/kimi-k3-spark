@@ -1,7 +1,7 @@
 #!/bin/bash
-# GH200 windows nc* (2026-11-09/10, no-compromise work), from gbi2-leg.sh (gh200-bi3/bi4). One leg = one test server in docker (the CI image that
-# would ship), production env, mounts and args (argo-things configs/glm53-gh200/llama-server.yaml, image g7f117e1) except
-# --parallel/--ctx-size and the leg's extra env. glm53-gh200 must be at 0 replicas.
+# node-B windows nc* (2026-11-09/10, no-compromise work), from gbi2-leg.sh (nodeb-bi3/bi4). One leg = one test server in docker (the CI image that
+# would ship), production env, mounts and args (argo-things configs/glm53-nodeb/llama-server.yaml, image g7f117e1) except
+# --parallel/--ctx-size and the leg's extra env. glm53-nodeb must be at 0 replicas.
 # Usage: gbi-leg.sh TAG PARALLEL "EXTRA_ENV" "script.py args" ["script.py args" ...]   (scripts in this directory)
 #   env IMG (default the 0054+0055 image), OPT (a dev build dir mounted over the image's /opt/llama),
 #   CACHE_RAM (default 98304), XARGS (extra server args)
@@ -12,7 +12,7 @@ IMG=${IMG:-ghcr.io/xerootg/llamacpp-spark:547208dca250-ga5fa848}
 PROD_ENV="LLAMA_LOG_COLORS=0 LLAMA_EXPERT_STORE=/store/glm53flash-q4.k3xs LLAMA_EXPERT_STORE_THREADS=32 LLAMA_EXPERT_STORE_URING=0 LLAMA_EXPERT_STORE_GPU_SLOTS=1 LLAMA_EXPERT_STORE_BYTE_STRIDE=1 LLAMA_EXPERT_STORE_SPLIT=1 LLAMA_EXPERT_STORE_SPLIT_SKIP_ZERO=1 LLAMA_EXPERT_STORE_HOOK_LEAN=1 GGML_CUDA_MMQ_ID_TILING=1 LLAMA_EXPERT_STORE_POLICY=lfu LLAMA_EXPERT_STORE_LFU_HALF_LIFE=262144 LLAMA_EXPERT_STORE_HBM_MIB=40960 LLAMA_EXPERT_STORE_VALVE_FLOOR=10 LLAMA_EXPERT_STORE_HBM_DECAY=512 LLAMA_EXPERT_STORE_RESERVE_MIB=8192 LLAMA_EXPERT_STORE_HBM_RESERVE_MIB=8192 LLAMA_ELASTIC_KV=1 LLAMA_EXPERT_STORE_HBM_SPARE=1 LLAMA_EXPERT_STORE_MAX_BATCH=4096 LLAMA_EXPERT_STORE_PREFILL_BANK=0 LLAMA_EXPERT_STORE_PREFETCH=0 LLAMA_EXPERT_STORE_SELF_PREFETCH=0 LLAMA_EXPERT_STORE_PREFILL_LOOKAHEAD=0 LLAMA_EXPERT_STORE_THP_BANK=0"
 TAG=$1; PAR=$2; EXTRA=$3; shift 3
 CTX=$((PAR * 1048576)); NAME=nc-$TAG; R=$OUT/results.jsonl
-pgrep -f "[l]lama-server -m " >/dev/null && { echo "ABORT $TAG: a llama-server is running (is glm53-gh200 at 0?)"; exit 1; }
+pgrep -f "[l]lama-server -m " >/dev/null && { echo "ABORT $TAG: a llama-server is running (is glm53-nodeb at 0?)"; exit 1; }
 sudo docker ps -q --filter name=nc- | grep -q . && { echo "ABORT $TAG: an nc container is running"; exit 1; }
 mkdir -p $G/snap; sudo cp /srv/glm-5.3-flash/snapshot/glm53flash-q4-full.k3sn $G/snap/snap-$TAG.k3sn
 EOPTS=""; for kv in $PROD_ENV LLAMA_EXPERT_STORE_SNAPSHOT=/snapshot/snap-$TAG.k3sn $EXTRA; do EOPTS="$EOPTS -e $kv"; done

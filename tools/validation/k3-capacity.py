@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Reproduce K3 capacity; group counts from gh200-plan.md, index capture is truncated."""
+"""Reproduce K3 capacity; group counts from nodeb-plan.md, index capture is truncated."""
 import json
 import math
 from pathlib import Path
 
-text = Path('evidence/gh200-store-and-hw.txt').read_text()
+text = Path('evidence/nodeb-store-and-hw.txt').read_text()
 decoder = json.JSONDecoder()
 pos = text.index('[', text.index('"layers"')) + 1
 layers = []

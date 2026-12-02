@@ -231,7 +231,7 @@ index feba5bf..32ef1b0 100644
 +        std::vector<size_t> bank_retry;
 +
          // piece: records are submitted as SQEs of this many bytes (0 = whole). On the Spark's NVMe the size does not
-         // matter; on the GH200's virtio disk one 6.6 MB request is served serially (1.0 vs 0.58 ms per layer fill),
+         // matter; on the node-B's virtio disk one 6.6 MB request is served serially (1.0 vs 0.58 ms per layer fill),
          // so the records go out as 1 MiB pieces there as with the threads.
 -        bool read_all(int fd, const std::vector<job> & in, size_t piece) {
 -            struct pending { char * dst; size_t len; off_t off; };
@@ -285,7 +285,7 @@ index feba5bf..32ef1b0 100644
      std::mutex                mutex;
 @@ -1710,19 +1742,29 @@ static unsigned long store_gpu_node_mask() {
  // page-aligned, populated host memory for the banks and the staging (O_DIRECT reads land here).
- // hbm_bytes > 0: the first hbm_bytes are bound to the GPU's HBM node (GH200), where the GPU reads them at HBM
+ // hbm_bytes > 0: the first hbm_bytes are bound to the GPU's HBM node (node-B), where the GPU reads them at HBM
  // speed through the same registered mapping; the allocation fails if that node cannot hold them.
 -static void * store_region_alloc(size_t size, std::string & err, size_t hbm_bytes = 0) {
 +static void * store_region_alloc(size_t size, std::string & err, size_t hbm_bytes = 0, int landing_fd = -1, size_t landing_off = 0) {

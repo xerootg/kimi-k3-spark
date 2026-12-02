@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc8 (2026-11-10/11): config A = today's production flags unchanged (hold rule on, no prompt pieces, no
+# node-B window nc8 (2026-11-10/11): config A = today's production flags unchanged (hold rule on, no prompt pieces, no
 # floor or burst) plus LLAMA_KPOOL_OWN_SEQS=1 (patch 0071) on the CI image FIX_TAG (stack through 0076; 0076 has no
 # switch), against the production image OLD_TAG with production flags in the same window. Legs:
 #  CP8 : production image and flags: p0 and 16k fresh, the mix that leaves a 16k and a 64k conversation in two slots,

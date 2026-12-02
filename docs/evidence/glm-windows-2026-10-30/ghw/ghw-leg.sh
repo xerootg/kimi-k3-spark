@@ -1,7 +1,7 @@
 #!/bin/bash
-# GH200 window (2026-11-30): one llama-server leg with glm53-gh200's production env and args (five slots, 1M each,
+# node-B window (2026-11-30): one llama-server leg with glm53-nodeb's production env and args (five slots, 1M each,
 # single client measured), binary $BD/bin/llama-server (default ~/kf/src/build = stack through 0081, sm_90).
-# glm53-gh200 must be at 0 replicas. Usage: ghw-leg.sh TAG bench|nsys "EXTRA_ENV"
+# glm53-nodeb must be at 0 replicas. Usage: ghw-leg.sh TAG bench|nsys "EXTRA_ENV"
 set -u
 cd /srv/glm-5.3-flash; OUT=legs-ghw; mkdir -p $OUT nsys
 BD=${BD:-$HOME/kf/src/build}; BIN=$BD/bin/llama-server; export LD_LIBRARY_PATH="$BD/bin:/usr/lib/aarch64-linux-gnu/nsight-systems/target-linux-sbsa-armv8"; export PATH=/usr/local/cuda/bin:$PATH

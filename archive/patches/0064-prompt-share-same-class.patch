@@ -8,7 +8,7 @@ index 9879b94..a42db3e 100644
  
 +    // kimi-k3-spark patch 0064: LLAMA_PREFILL_SLICE_SHARE_SAME (default 0 = off): the share of the time a prompt gets
 +    // while a client of its own class is generating. Off, the prompt is read first and that client's answer stops
-+    // until it is done (a 64k prompt: 49 s on the GH200; a 190k prompt: 12 minutes on the Spark). With 0.5 the prompt
++    // until it is done (a 64k prompt: 49 s on the node-B; a 190k prompt: 12 minutes on the Spark). With 0.5 the prompt
 +    // and the answers each get half the time.
 +    static double pp_share_same() {
 +        static const double v = [] {

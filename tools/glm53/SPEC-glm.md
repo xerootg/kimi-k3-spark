@@ -166,7 +166,7 @@ Actual fusion selection must still be confirmed by the owner's production decode
 
 patches/0002-zero-copy-host-experts.patch changes CUDA weight access/dispatch.
 patches/0003-expert-store.patch touches mmvq.cu: 64-bit sample/channel weight addressing
-(ref/ggml-cuda/mmvq.cu:742-751), adds Hopper Q6_K TMA code, and expert-store/split scheduling.
+(ref/ggml-cuda/mmvq.cu:742-751), adds node-B Q6_K TMA code, and expert-store/split scheduling.
 It does not change these IQ vec-dot functions, quantize.cu or unary math.
 The Q6_K TMA path is not this GB10 IQ path. Use the patched sources, not generic upstream
 launch guesses; the ref/ files used above already contain the relevant patches.

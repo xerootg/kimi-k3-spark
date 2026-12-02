@@ -2,7 +2,7 @@
 Scope: use both NUCs' RAM and compute for prefill; window-i4 hedge handles decode. No implementation proposed for immediate deployment.
 Sources below are local; decimal MB/GB and dense-equivalent FLOPs (an FMA counts as two operations) throughout.
 [A] Owner task: B=2048 tokens, K=8 routes, E=256 experts/layer, L=75 layers, D=6144, H=2048; resident n2=3588, n3=1471; Spark 62–67 tok/s, NVMe ~6 GB/s.
-[B] `docs/experiments.md:1138,1160`: measured B=2048 prefill 65.9 tok/s; GH200 reads each nonresident expert once/ubatch, so bytes/token scale as 1/B.
+[B] `docs/experiments.md:1138,1160`: measured B=2048 prefill 65.9 tok/s; node-B reads each nonresident expert once/ubatch, so bytes/token scale as 1/B.
 [C] `tools/glm53/PLACEMENT.md`: NUCs own next-hottest records after Spark; exclusive RAM owners, mixed record sizes, decode-derived/synthetic placement is not a prefill distribution.
 [D] `tools/glm53/EXACT-RESULT.md`, `FASTEXACT-RESULT.md`: scalar exact and parallel development; `MERGE-RESULT.md:34` supplies later validated exact-mode timings used below.
 [E] `tools/glm53/cpu/SOL-RESULT.md:35` and `cpu/SOL-RESULT-2.md:24`: exact CPU ms/expert; latter is synthetic, laptop 165H, not deployed NUC hardware.

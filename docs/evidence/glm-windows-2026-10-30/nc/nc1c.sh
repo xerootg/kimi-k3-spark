@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc1, part c: 0059 + the 0050 small-kernel fusions (never measured on the GH200) on the production config.
+# node-B window nc1, part c: 0059 + the 0050 small-kernel fusions (never measured on the node-B) on the production config.
 set -u
 G=/srv/glm-5.3-flash/nc; cd $G
 NEW=ghcr.io/xerootg/llamacpp-spark:547208dca250-ga5fa848

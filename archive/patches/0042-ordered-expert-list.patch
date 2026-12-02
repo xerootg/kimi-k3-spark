@@ -10,7 +10,7 @@ index 97675af..4da9b2b 100644
 +// a list: out[0] = count, out[1..] = the expert indices.
 +// Patch 0042: the list is in ascending expert order. An atomicAdd compaction gave a different order every run, and
 +// the stream-k decomposition walks the list in order, so an expert's K split points (its summation order) changed
-+// from run to run: identical inputs and weights, different bytes (found on the GH200, whose prefill uses this path).
++// from run to run: identical inputs and weights, different bytes (found on the node-B, whose prefill uses this path).
 +// One block of 1024 threads does a stable ballot/prefix compaction; the list is tiny and n_experts is ~20k.
  static __global__ void k_mmq_compact_experts(const int32_t * __restrict__ expert_bounds, const int n_experts, int32_t * __restrict__ out) {
 -    const int e = blockIdx.x*blockDim.x + threadIdx.x;

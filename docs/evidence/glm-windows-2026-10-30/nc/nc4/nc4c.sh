@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc4, third runner: legs DG and DW look at a long prompt read ALONE with pieces (acceptance A1t/A2t read
+# node-B window nc4, third runner: legs DG and DW look at a long prompt read ALONE with pieces (acceptance A1t/A2t read
 # 16k at 1334 and 64k at 1408 tok/s against 1642 and 1488 without pieces): DG logs the pieces, DW is the control with
 # the same build and flags but LLAMA_PREFILL_SLICE_MIN_TOKENS above any ubatch (every ubatch runs whole). Then W12 of
 # nc4b.sh. Original header of nc4b.sh: V2 measured Juno against solo numbers of another

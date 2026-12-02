@@ -1,11 +1,11 @@
 #!/bin/bash
-# GH200 window nc1 (2026-11-09): diagnostics for the no-compromise items.
+# node-B window nc1 (2026-11-09): diagnostics for the no-compromise items.
 #  item 1: one client, short prompt, warm: stock single slot (ST) vs the new config on one slot (A0), one slot with the KV
-#          in Grace (A1G), production five slots (P5), five slots with the KV in HBM (P5H), stock five slots (ST5);
+#          in host memory (A1G), production five slots (P5), five slots with the KV in HBM (P5H), stock five slots (ST5);
 #          op profiles (R-*), nsys kernel traces (NS-*).
 #  item 2: do a prompt's bytes depend on its ubatch boundaries? LLAMA_LOGITS_FNV=1, cold vs split prompts (CH), and
 #          ubatch 2048 (CH2).
-# glm53-gh200 at 0, workbench paused. Usage (detached): setsid nohup ./nc1.sh LEG... > nc1.log 2>&1 < /dev/null &
+# glm53-nodeb at 0, workbench paused. Usage (detached): setsid nohup ./nc1.sh LEG... > nc1.log 2>&1 < /dev/null &
 set -u
 G=/srv/glm-5.3-flash/nc; cd $G; mkdir -p legs keys
 NEW=ghcr.io/xerootg/llamacpp-spark:547208dca250-ga5fa848

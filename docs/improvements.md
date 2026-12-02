@@ -68,7 +68,7 @@ No change is allowed to alter which experts the model uses or their weights. Tha
 
 - **Spark.** A fixed request sequence (a 32-token warm-up, then three 200-token coding answers) must reproduce
   the gold md5s on every run of every A/B leg: `b2c79009` for the warm-up and `e801484d` for each run.
-- **GH200.** An 800-token coding run with `cache_prompt: false` on an idle server must give md5 `ac78af0e5d`.
+- **node-B.** An 800-token coding run with `cache_prompt: false` on an idle server must give md5 `ac78af0e5d`.
 - **Before new engine code reaches the Spark,** it runs on a laptop with a small MoE
   (granite-3.0-1b-a400m, Q8_0, Vulkan, the same `-ngl 99 --n-cpu-moe 99` topology). The output must be
   token-identical to the no-store baseline both with a 10 % cache and with an 83 % cache.
@@ -91,8 +91,8 @@ Changes rejected on these grounds:
 | change | speed | why it was rejected |
 |---|---|---|
 | 12 instead of 16 experts per token | 1.71 tok/s at the time | changes the model's output |
-| n-gram speculation on the GH200 | 7.9 → 8.05 tok/s | not bit-identical |
-| the Hopper Q6_K kernel on the GB10 | 5-10 % faster per kernel | not bit-identical on that chip |
+| n-gram speculation on the node-B | 7.9 → 8.05 tok/s | not bit-identical |
+| the node-B Q6_K kernel on the GB10 | 5-10 % faster per kernel | not bit-identical on that chip |
 
 ## The improvements, in the order they were built
 
@@ -171,7 +171,7 @@ buffers. A hugepage bank would therefore not help the GPU side.
   with IQ2_XXS parts (66-byte blocks) have record sizes that are not a multiple of 66, so the first build read
   misaligned blocks and answered `????`. The fix pads the slot stride to a multiple of every part's block size.
 - **32-bit offsets.** The MMQ and MMVQ kernels computed expert offsets in 32 bits. The Spark's bank fits under
-  that limit, but the GH200's bank of 49k slots overflowed it.
+  that limit, but the node-B's bank of 49k slots overflowed it.
 
 **Effect.** **1.43-1.47 tok/s**, up from 0.84. The gap between fills fell from 12 to 4 ms per layer, and prefill
 of 102 tokens took 18 s. The token was bound by the NVMe again.
@@ -324,7 +324,7 @@ noise. It was kept because it costs nothing. It is a node setting, not part of t
 
 **Why.** The cache size (`--moe-cache-mib`) had only ever been checked with short prompts. A long prompt grows the
 CUDA compute buffers by several GB. With no swap and a locked bank, the kernel's answer is the OOM killer, which
-killed the GH200 pod on a 30k-token prompt.
+killed the node-B pod on a 30k-token prompt.
 
 **What it does.** The valve samples `MemAvailable` every 500 ms, and also on a PSI trigger where the process runs
 as root. Below `LLAMA_EXPERT_STORE_RESERVE_MIB` (4096) it gives the least recently used slots back to the kernel
@@ -342,7 +342,7 @@ cache. A record is dropped whole or not at all, so the change is lossless.
 ### 13. Second-chance eviction
 
 **Why.** The Spark's cache holds about 10 % of the experts, so the eviction policy matters more than on the
-GH200. The real top-16 selections of 700 decode tokens were replayed at the Spark's 7980 slots with
+node-B. The real top-16 selections of 700 decode tokens were replayed at the Spark's 7980 slots with
 [`tools/cachepolicy.py`](../tools/cachepolicy.py):
 
 | policy | hit rate, code / prose |
@@ -429,7 +429,7 @@ What bounds further gains:
 | `MADV_COLD`, `vm.watermark_scale_factor=500` (mmap path) | no change | reclaim stayed on the critical path |
 | Experts of some layers on LAN nodes via llama.cpp RPC | 0.30 tok/s with 0001; with the store, 0.68-0.70 vs 0.71 without RPC | the LAN is 40-90× slower than the NVMe, and round trips cost as much as the bytes they saved |
 | Spark plus two Intel NUCs over a Thunderbolt mesh (2026-10 study, [`tools/distributed/`](../tools/distributed/)) | predicted 0-1 % bit-identical; 3-6 % with other kernels | The mesh does not reach the Spark, which has only a 2.5 GbE port (about 290 MB/s). A NUC RAM tier can carry only predictions 4+ layers ahead. Remote compute round trips (p50 1.9 / p90 3.3 ms) do not fit the ~2.5 ms window. The Arc iGPU runs IQ1_S no faster than the CPU (~23 GB/s). The NPU path needs Q4 requantization. Rejected. |
-| Speculative decoding (draft or n-gram) | n-gram 7.9 → 8.05 tok/s on the GH200, not bit-identical | while NVMe-bound, each draft token selects its own experts |
+| Speculative decoding (draft or n-gram) | n-gram 7.9 → 8.05 tok/s on the node-B, not bit-identical | while NVMe-bound, each draft token selects its own experts |
 | vLLM, SGLang, ktransformers | cannot run K3 on these boxes | ktransformers is x86 AMX only |
 | Predictive prefetch v1 (on the poller, full depth) | 1.33-1.35 vs 1.39-1.43 tok/s | wasted reads compete with real ones on a saturated drive; v2 fixed the overlap |
 | Prefetch window depth 4 / 16, demoting unused predictions | no better than depth 8 | depth 8 already fills the window |
@@ -439,15 +439,15 @@ What bounds further gains:
 | Lossless compression of records | 0-3.4 % | IQ1_S grid indices are about 8.0 bits per byte |
 | CPU pinning of the I/O threads to the X925 cores | no gain, slightly slower | contention with the matmul threads |
 | Eviction policies other than second chance (ARC, LFU with decay, CLOCK) | at or below second chance in the replay | second chance was the simplest of the winners |
-| Hopper TMA Q6_K GEMV on the GB10 | 5-10 % per kernel (about 1.5-2 % of a token) | not bit-identical on the GB10, whose stock kernel uses its own warp layout; opt-in (`GGML_CUDA_MMVQ_Q6K_TMA=2`) |
+| node-B TMA Q6_K GEMV on the GB10 | 5-10 % per kernel (about 1.5-2 % of a token) | not bit-identical on the GB10, whose stock kernel uses its own warp layout; opt-in (`GGML_CUDA_MMVQ_Q6K_TMA=2`) |
 
-Items that only apply to the GH200 are measured there and do not transfer to the Spark:
+Items that only apply to the node-B are measured there and do not transfer to the Spark:
 
-- **io_uring loses on the GH200's virtio disk** (8.4 vs 9.6 tok/s), because one submitter feeds one blk-mq
-  queue. The GH200 uses 32 `pread` threads instead.
+- **io_uring loses on the node-B's virtio disk** (8.4 vs 9.6 tok/s), because one submitter feeds one blk-mq
+  queue. The node-B uses 32 `pread` threads instead.
 - **Speculative prefetch loses at 99 % residency** (13.84 → 11.3-11.5 tok/s). Wrong guesses evict resident
   experts, and the predictor's GPU time exceeds the 0.14 ms per layer of real reads it could hide.
-- **Neutral there:** `GGML_CUDA_GRAPH_OPT=1`, a spin-wait in the I/O pool, and Hopper variants of the GB10 MMVQ
+- **Neutral there:** `GGML_CUDA_GRAPH_OPT=1`, a spin-wait in the I/O pool, and node-B variants of the GB10 MMVQ
   tuning.
 
 ## Open ideas
@@ -470,10 +470,10 @@ None of these has been measured end to end yet. Estimates come from the ledger.
 - **Prefill numerics that do not depend on the cache layout.** The suspect is MMQ stream-k over the slot-ordered
   expert list. Fixing it would make prefill changes testable bit for bit.
 
-## The GH200 port
+## The node-B port
 
-The same engine runs on a GH200 (Grace with 431 GiB of LPDDR5X, an H100 with 96 GB of HBM3 exposed as a CPU-less
-NUMA node, NVLink-C2C between them, and a virtio NVMe at about 9.5 GB/s). Here the cache holds most of the
+The same engine runs on a node-B (Grace with 431 GiB of LPDDR5X, an node-B GPU with 96 GB of HBM3 exposed as a CPU-less
+NUMA node, the CPU-GPU link between them, and a virtio NVMe at about 9.5 GB/s). Here the cache holds most of the
 experts: 424000 MiB in host RAM plus a 24 GiB HBM tier, with about 98-99 % of decode lookups hitting. The
 bottleneck becomes the GPU reading host memory over C2C plus the Q6_K spine.
 
@@ -481,17 +481,17 @@ Steady decode is **about 13.2-13.8 tok/s** on the 800-token coding run, with 2 �
 
 Features that differ from the Spark:
 
-| feature | what it does on the GH200 | effect |
+| feature | what it does on the node-B | effect |
 |---|---|---|
 | Slot maps on the CPU (`LLAMA_EXPERT_STORE_GPU_SLOTS=0`) | faster than the async GPU path here | 13.65 vs 12.8 tok/s |
 | No speculative prefetch, no split GEMV | the split GEMV needs GPU slot maps and no HBM tier | not used |
 | HBM tier (`LLAMA_EXPERT_STORE_HBM_MIB`) | the most used experts are swapped into slots on the HBM NUMA node, which the GPU reads at 2-3 TB/s instead of about 345 GB/s over C2C | 7.77 → 9.58 tok/s at the time |
 | Prefill from the bank (`LLAMA_EXPERT_STORE_MAX_BATCH=2048`, ubatch 2048) | only the misses are read; MMQ walks only the experts a batch uses | prefill of 512 / 1024 / 2048 tokens 23 / 20 / 16 → 54 / 90 / 126 tok/s |
 | Prefill lookahead (`LLAMA_EXPERT_STORE_PREFILL_LOOKAHEAD=1`) | the next layer's misses are read while the GPU computes the current layer | 16k-token prompt 98-106 → 127-145 tok/s, now read-bound at the drive's 9.6 GB/s |
-| Hopper Q6_K TMA GEMV (`mmvq.cu`, on by default on sm_90) | streams weight tiles through shared memory with the bulk-copy engine and keeps the stock arithmetic | bit-identical; steady decode 12.99 → 13.25 tok/s (+2 %) |
+| node-B Q6_K TMA GEMV (`mmvq.cu`, on by default on sm_90) | streams weight tiles through shared memory with the bulk-copy engine and keeps the stock arithmetic | bit-identical; steady decode 12.99 → 13.25 tok/s (+2 %) |
 | Reads | 32 `pread` threads in 1 MiB pieces (`LLAMA_EXPERT_STORE_URING=0`, `_THREADS=32`) instead of io_uring | one 6.6 MB record 2.9 → 1.2 ms |
 
-Several GH200 fixes are in the shared code:
+Several node-B fixes are in the shared code:
 
 - 64-bit expert offsets in the MMQ and MMVQ kernels;
 - `mbind` of the cache to the CPU nodes, so a populate cannot spill into HBM;
@@ -529,7 +529,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTU
 cmake --build build -j
 ```
 
-Use architecture `90` for a GH200. Install `liburing-dev` before configuring: without it the engine falls back to
+Use architecture `90` for a node-B. Install `liburing-dev` before configuring: without it the engine falls back to
 the `pread` pool.
 
 ### The expert store
@@ -550,7 +550,7 @@ it. `--index-only` prints the plan without writing anything.
 ### Server flags and environment (Spark)
 
 These are the values of the Spark deployment. The Kubernetes manifests for both boxes live in a private GitOps
-repo (`configs/kimi-k3/llama-server.yaml` for the Spark, `configs/kimi-k3-gh200/llama-server.yaml` for the GH200),
+repo (`configs/kimi-k3/llama-server.yaml` for the Spark, `configs/kimi-k3-nodeb/llama-server.yaml` for the node-B),
 so the relevant settings are reproduced here.
 
 ```sh
@@ -598,7 +598,7 @@ Defaults the Spark relies on:
 - `LLAMA_EXPERT_STORE_VALVE=1`;
 - `LLAMA_EXPERT_STORE_MAX_BATCH=32`, so prefill uses the copy path.
 
-The GH200 adds:
+The node-B adds:
 
 - `LLAMA_EXPERT_STORE_URING=0` and `LLAMA_EXPERT_STORE_THREADS=32`;
 - `LLAMA_EXPERT_STORE_GPU_SLOTS=0`;
@@ -625,7 +625,7 @@ with `cache_prompt: false`, and compare md5s. Without a Spark, use the small-MoE
 - **[`docs/experiments.md`](experiments.md):** every experiment with its setup, raw runs and verdict, including
   the dead ends.
 - **[`patches/README.md`](../archive/patches/README.md):** what each part of each patch does, and every knob.
-- **[`docs/uvm-experiment.md`](uvm-experiment.md):** the GH200 unified-memory bandwidth study behind the HBM
+- **[`docs/uvm-experiment.md`](uvm-experiment.md):** the node-B unified-memory bandwidth study behind the HBM
   tier.
 - **The deployment notes** (per-pass results for each box) live with the private manifests. The figures quoted
   here are copied from them into the ledger.

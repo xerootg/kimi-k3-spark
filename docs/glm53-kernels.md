@@ -63,7 +63,7 @@ DSA indexer (32 heads x 128, top-k 2048), vocabulary 154880.
 | experts in ~48 GB / ~24 GB usable (what nuc2 gives K3 today / a guess for nuc3) | 3928 / 1964 | 2092 / 1046 |
 
 For phase 2: **UD-Q5_K_XL** is 562.5 GB (gate/up Q5_K, down Q6_K, Q8_0 down in 4 layers; 27.83 MB per expert, 36.4 GB
-read per token). It does not fit in the GH200's ~537 GB of HBM + LPDDR, so it needs the expert store there too.
+read per token). It does not fit in the node-B's ~537 GB of HBM + LPDDR, so it needs the expert store there too.
 
 ## 2. Test set
 
@@ -174,7 +174,7 @@ multiply, so `--check` read rows scaled by 1/k; the check now marks those tensor
   measured on an Arrow Lake box, which needs a window when K3 does not need nuc2/nuc3. The k3x serving lessons (host-USM
   arena, immediate lists, forcewake, memwarm, EPP performance) carry over unchanged, and the field-run repack fits the
   k3x export step (records are repacked once at load).
-- **Spark (GB10) and GH200 (CUDA):** the main lesson is the layout. ggml CUDA's IQ vec-dots read the same 74/98-byte
+- **Spark (GB10) and node-B (CUDA):** the main lesson is the layout. ggml CUDA's IQ vec-dots read the same 74/98-byte
   blocks with 2-byte-aligned `get_int_b2` loads, so the per-field repack is worth testing there (it is the same idea as
   the Spark's aligned expert store). GLM's UD-Q5_K_XL experts are Q5_K/Q6_K: the Q6_K TMA GEMV work (roadmap step 4,
   `tools/q6k-gemv-bench.cu`) applies directly to its down projections. Bit-exactness against a CUDA build is a later
@@ -206,7 +206,7 @@ Q4_K_XL is the quality choice, and the Spark would stream almost twice the bytes
 
 1. **GLM routing traces.** Run UD-Q2_K_XL with the expert-id dump (`k3-pfdump` equivalent) for prose and code, then
    `remotesim.py` / `remoteset.py` for GLM's 75 x 256 experts, to replace the estimates in section 7 with measured miss
-   shares and pick each box's set. This needs a host with ~254 GB (the GH200, or the Spark streaming from NVMe) during a
+   shares and pick each box's set. This needs a host with ~254 GB (the node-B, or the Spark streaming from NVMe) during a
    K3 window: the user's call.
 2. **g53x serve mode:** the k3x wire protocol and arena (`serveidx`, host-USM records, immediate lists, forcewake,
    memwarm, trace) with hidden size 6144, types per record, and the field-run repack done at export. Then the CPU
@@ -215,7 +215,7 @@ Q4_K_XL is the quality choice, and the Spark would stream almost twice the bytes
 3. **Measure on Arrow Lake** (nuc2-class) under the k3x conditions (EPP performance, forcewake, memwarm, 8 ms gaps),
    k = 1-3 like the engine.
 4. **Upstream ggml-sycl:** the IQ2_XS / IQ3_XXS / IQ4_XS reorder with the field-run layout, measured with `glmbench`.
-5. **GH200, UD-Q5_K_XL:** 562 GB > ~537 GB of HBM + LPDDR, so it runs on the expert store with ~95 % resident. Its experts
+5. **node-B, UD-Q5_K_XL:** 562 GB > ~537 GB of HBM + LPDDR, so it runs on the expert store with ~95 % resident. Its experts
    are Q5_K/Q6_K: test ggml CUDA's GEMV against the Q6_K TMA GEMV and the field-run layout, when K3 can spare the box.
 
 ## 9. g53x serveidx: GLM experts behind the k3x protocol

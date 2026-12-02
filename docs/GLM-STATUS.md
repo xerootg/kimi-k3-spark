@@ -4,12 +4,12 @@ As of 2026-10-31. This page separates deployed behavior, measured experiments an
 
 ## What runs today
 
-The Spark serves full GLM-5.3 UD-Q2_K_XL, chosen as the smallest quant above the quality cliff of the largest model; Flash was rejected. Local K3 pods were scaled down and their files retained. The GH200 still serves K3; moving it to GLM remains the owner's decision. Sources: [roadmap and decision log](roadmap.md), [GLM bring-up ledger](experiments.md#glm-53-weights-laid-out-store-v2-ssd-tier-g53x-serveidx-2026-10-29).
+The Spark serves full GLM-5.3 UD-Q2_K_XL, chosen as the smallest quant above the quality cliff of the largest model; Flash was rejected. Local K3 pods were scaled down and their files retained. The node-B still serves K3; moving it to GLM remains the owner's decision. Sources: [roadmap and decision log](roadmap.md), [GLM bring-up ledger](experiments.md#glm-53-weights-laid-out-store-v2-ssd-tier-g53x-serveidx-2026-10-29).
 
 | Deployed setting or measured step | Value | Source |
 |---|---|---|
 | Short-prompt decode progression | 3.76 → 3.85 tok/s with cache expansion → 4.25 with byte strides → 4.90–4.93 with prediction | [Ledger: cache, byte-stride and predictive-prefetch legs](experiments.md) |
-| Expert cache / context / request slots | 84000 MiB deployed / 65536 tokens / one slot | [Production profile configuration](glm-floor-profile-2026-10-30.md), [GH200 service trade](gh200-glm-plan.md) |
+| Expert cache / context / request slots | 84000 MiB deployed / 65536 tokens / one slot | [Production profile configuration](glm-floor-profile-2026-10-30.md), [node-B service trade](nodeb-glm-plan.md) |
 | Cache expert slots | 6859 restored experts; distinct layout groups constrain capacity | [Prefill analysis](experimental/0007-prefill-analysis.md), [placement assumptions](../tools/glm53/PLACEMENT.md) |
 | Spark store and active knobs / eviction policy | Store v1; split expert GEMV, byte strides, predictive prefetch input 3, second chance, snapshot restore and memory valve. **LFU adopted after window l: +5.49 % (5.40525 → 5.70225 tok/s), bit-identical in all eight timed passes**; final hit rate 92.0 → 92.7 %, decode reads 234.1 → 212.6 GB. Patch 0018 v2 with headroom and no-growth fixes goes into the stack; manifest sets `LLAMA_EXPERT_STORE_POLICY=lfu`, `LLAMA_EXPERT_STORE_LFU_HALF_LIFE=262144` (owner commits) | [Ledger: window l](experiments.md#glm-53-the-candidate-windows-second-pass-2026-10-30-evening), [profile configuration](glm-floor-profile-2026-10-30.md), [patches](../archive/patches/README.md) |
 | Spark platform after OTA (2026-11-01) | OTA 26.09.3; driver 580.178.04; kernel 7.0.0-1024; EC 0x03000d07; SoC 0x02009e0f; USB-PD 0x519; VBIOS 9A.0B.34; production image unchanged (`g72518b8` = `:stable`) | [OTA ledger](experiments.md#spark-osdriverfirmware-update-2026-11-01), [checks](evidence/glm-windows-2026-10-30/ota/checks.txt) |
@@ -100,11 +100,11 @@ Use unique owner-filtered supported sets, not both disk servers' all-record adve
 
 The exact-column harness does pass singleton-equivalent expert arithmetic with its knob enabled; that is not whole-model equivalence. Attention, indexer, dense dispatch/fusions and batch prediction still need work. The archived MTP study's speed scenarios predate the measured loss. Sources: [ledger](experiments.md), [MTP archive](experimental/mtp/README.md), [study](experimental/mtp/STUDY.md).
 
-## GH200: decision pending the owner
+## node-B: decision pending the owner
 
-The choice is whether to reserve a reversible GLM UD-Q5_K_XL benchmark window and eventually displace K3. The plan estimates a 562.46 GB GGUF, 534.35 GB active expert store and roughly 75% expert residency with its proposed tier budgets. Estimated warm decode is roughly 4–9 tok/s with about 2 tok/s downside under less favorable routing; none is measured GLM GH200 throughput. Capacity, hit rate, indexer/KV memory and long-prefill peaks need hardware gates. Source: [GH200 plan](gh200-glm-plan.md).
+The choice is whether to reserve a reversible GLM UD-Q5_K_XL benchmark window and eventually displace K3. The plan estimates a 562.46 GB GGUF, 534.35 GB active expert store and roughly 75% expert residency with its proposed tier budgets. Estimated warm decode is roughly 4–9 tok/s with about 2 tok/s downside under less favorable routing; none is measured GLM node-B throughput. Capacity, hit rate, indexer/KV memory and long-prefill peaks need hardware gates. Source: [node-B plan](nodeb-glm-plan.md).
 
-The service cost is losing the existing K3 backend's two 256k slots. Spark GLM currently offers one 64k slot and a different model/quant; it cannot transparently absorb those sessions. The plan recommends a benchmark window, not immediate production replacement. Its old Spark prefill comparison predates today's larger-ubatch result and should not be reused as current evidence. Keep K3 artifacts/config for rollback; no GH200 conversion is recorded. Sources: [GH200 plan](gh200-glm-plan.md), [decision log](roadmap.md), [latest prefill ledger](experiments.md).
+The service cost is losing the existing K3 backend's two 256k slots. Spark GLM currently offers one 64k slot and a different model/quant; it cannot transparently absorb those sessions. The plan recommends a benchmark window, not immediate production replacement. Its old Spark prefill comparison predates today's larger-ubatch result and should not be reused as current evidence. Keep K3 artifacts/config for rollback; no node-B conversion is recorded. Sources: [node-B plan](nodeb-glm-plan.md), [decision log](roadmap.md), [latest prefill ledger](experiments.md).
 
 ## Method and ownership
 
@@ -112,7 +112,7 @@ Patches are opt-in knobs, not automatic speed claims. The patch series moves fro
 
 Workers (sol and Copilot) draft bounded changes; the owner reviews them and the hardware gates decide. Every candidate is A/B'd from the same immutable cache snapshot, with the original greedy fixture and a byte-identical md5 gate before accepting a speed claim. A changed store needs its own equivalent warm snapshot: the first store-format comparison was invalid because its candidate started cold. Keep model, prompt, context, cache budget and output fixture matched; report any deliberate difference. Sources: [decision log](roadmap.md), [patch README](../archive/patches/README.md), [store-format ledger](experiments.md), [profile measurement procedure](glm-floor-profile-2026-10-30.md).
 
-Exact math, allocation/fault gates and end-to-end speed are separate gates. A remote identity run must actually use remote rows, rather than merely pass through local fallback; absent, refused or late rows must fall back locally. No production offload speedup, image rollout or GH200 migration is implied by a worker report or synthetic replay. Sources: [remote audit](evidence/glm-windows-2026-10-30/remote-tier-result.md), [merge result](../tools/glm53/MERGE-RESULT.md), [placement result](../tools/glm53/PLACEMENT-RESULT.md).
+Exact math, allocation/fault gates and end-to-end speed are separate gates. A remote identity run must actually use remote rows, rather than merely pass through local fallback; absent, refused or late rows must fall back locally. No production offload speedup, image rollout or node-B migration is implied by a worker report or synthetic replay. Sources: [remote audit](evidence/glm-windows-2026-10-30/remote-tier-result.md), [merge result](../tools/glm53/MERGE-RESULT.md), [placement result](../tools/glm53/PLACEMENT-RESULT.md).
 
 ## energy
 

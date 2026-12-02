@@ -118,8 +118,8 @@ index a0d94dc..cb966b3 100644
 +        info.devices[id].host_bank = false;
 +        {
 +            // kernels read registered host memory in place where the fabric makes that fast: an integrated device
-+            // (GB10) or a discrete one whose pageable access goes through the host page tables (Grace Hopper's
-+            // NVLink-C2C); a PCIe device with HMM has the pointer but not the bandwidth
++            // (GB10) or a discrete one whose pageable access goes through the host page tables (node-B's
++            // the CPU-GPU link); a PCIe device with HMM has the pointer but not the bandwidth
 +            int host_ptr = 0;
 +            int pageable = 0;
 +            int host_pt  = 0;
@@ -207,7 +207,7 @@ index a0d94dc..cb966b3 100644
 +// moved on to the next ubatch of the same decode and rebuilt the scheduler's graph in the same memory. So nothing
 +// in it may point into the graph: the slot map (a tensor owned by the MoE cache) and the kind of lookup go by
 +// value. Passing the lookup node itself made the poller read a tensor of the next graph, fill the wrong layer or
-+// none, and the lookup then read -1 as an expert slot (two sequences decoding together on the GH200).
++// none, and the lookup then read -1 as an expert slot (two sequences decoding together on the node-B).
 +struct ggml_cuda_bank_mailbox {
 +    volatile uint32_t req;      // set to 1 by the GPU once ids/slot_map/kind/n_ids are written
 +    volatile uint32_t done;     // set to 1 by the poller after the hook; reset to 0 by the GPU after its wait
@@ -1046,7 +1046,7 @@ index 930f1ad..b1c2509 100644
      }
  }
  
-+// Hopper (cc 9.x) streaming path for Q6_K with ncols_dst == 1 on a plain 2D weight matrix.
++// node-B (cc 9.x) streaming path for Q6_K with ncols_dst == 1 on a plain 2D weight matrix.
 +// A persistent grid streams tiles of R consecutive weight rows into a 2-stage shared memory ring with
 +// cp.async.bulk (TMA) and computes from there. The arithmetic is exactly that of mul_mat_vec_q<Q6_K, 1>:
 +// every row is still reduced by 4 warps of 32 virtual threads, thread tid handles the q6_K blocks
@@ -1291,7 +1291,7 @@ index 930f1ad..b1c2509 100644
 +        const ggml_cuda_kernel_launch_params & launch_params, const void * vx, const void * vy,
 +        const ggml_cuda_mm_fusion_args_device & fusion, float * dst, const int ncols_x, const int nrows_x) {
 +    // raise the dynamic shared memory limit to what this device allows next to the kernel's static shared memory
-+    // (227 KiB opt-in on Hopper, ~99 KiB on the GB10)
++    // (227 KiB opt-in on node-B, ~99 KiB on the GB10)
 +    static bool limit_raised[GGML_CUDA_MAX_DEVICES] = { false };
 +    const int id = ggml_cuda_get_device();
 +    if (!limit_raised[id]) {
@@ -1305,13 +1305,13 @@ index 930f1ad..b1c2509 100644
 +        vx, vy, fusion, dst, (uint32_t) ncols_x, (uint32_t) nrows_x);
 +}
 +
-+// Returns true if the Hopper Q6_K streaming kernel handled the multiplication.
++// Returns true if the node-B Q6_K streaming kernel handled the multiplication.
 +static bool mul_mat_vec_q6_K_tma_try(
 +        const void * vx, const void * vy, const int32_t * ids, const ggml_cuda_mm_fusion_args_device & fusion, float * dst,
 +        const int ncols_x, const int nrows_x, const int ncols_dst, const int stride_row_x,
 +        const int nchannels_x, const int nchannels_dst, const int nsamples_x, const int nsamples_dst, cudaStream_t stream) {
 +#if !defined(GGML_USE_HIP) && !defined(GGML_USE_MUSA)
-+    // GGML_CUDA_MMVQ_Q6K_TMA: 0 off, 1 (default) on Hopper, 2 also on newer archs (bulk copies exist from sm_90 on)
++    // GGML_CUDA_MMVQ_Q6K_TMA: 0 off, 1 (default) on node-B, 2 also on newer archs (bulk copies exist from sm_90 on)
 +    static const int mode = [] {
 +        const char * env = getenv("GGML_CUDA_MMVQ_Q6K_TMA");
 +        return env == nullptr ? 1 : atoi(env);
@@ -2624,7 +2624,7 @@ index 2ea2ac7..3439cd4 100644
 -        moe_cache_lru lru;
 -    };
 +    // chunk: a record is read as pieces of this many bytes by different threads (0 = whole records). One
-+    // 6.6 MB O_DIRECT read is latency-bound (~2.9 ms on a GH200 virtio NVMe, ~2.3 GB/s); eight 0.8 MB
++    // 6.6 MB O_DIRECT read is latency-bound (~2.9 ms on a node-B virtio NVMe, ~2.3 GB/s); eight 0.8 MB
 +    // reads in flight finish in ~1.2 ms, and a decode fill is only one or two records.
 +    io_pool(int n_threads, size_t chunk) : chunk(chunk) {
 +        for (int i = 0; i < n_threads; ++i) {
@@ -2743,7 +2743,7 @@ index 2ea2ac7..3439cd4 100644
 +        for (;;) {
 +            if (spin_us > 0) {
 +                // LLAMA_EXPERT_STORE_SPIN_US: stay awake this long between runs, so the next fill does not pay the
-+                // wake-up of a sleeping thread (or of a parked vCPU on a VM); on the GH200 the GPU gap between two
++                // wake-up of a sleeping thread (or of a parked vCPU on a VM); on the node-B the GPU gap between two
 +                // layer fills is ~0.85 ms
 +                const auto t0 = std::chrono::steady_clock::now();
 +                while (gen.load(std::memory_order_acquire) == seen && !stop &&
@@ -2859,7 +2859,7 @@ index 2ea2ac7..3439cd4 100644
 -    ggml_backend_buffer_ptr buf_host;
 -    size_t buf_host_size = 0;
 +        // piece: records are submitted as SQEs of this many bytes (0 = whole). On the Spark's NVMe the size does not
-+        // matter; on the GH200's virtio disk one 6.6 MB request is served serially (1.0 vs 0.58 ms per layer fill),
++        // matter; on the node-B's virtio disk one 6.6 MB request is served serially (1.0 vs 0.58 ms per layer fill),
 +        // so the records go out as 1 MiB pieces there as with the threads.
 +        bool read_all(int fd, const std::vector<job> & in, size_t piece) {
 +            struct pending { char * dst; size_t len; off_t off; };
@@ -3455,7 +3455,7 @@ index 2ea2ac7..3439cd4 100644
 +// finished (a half-read record is never left resident) and the ones not started are handed back to the cache, which
 +// empties their slots. The reader never touches the LRU; per-slot states tell the cache what is in flight.
 +// The pieces go out through one io_uring ring (Spark: the NVMe takes the whole depth from one submitter) or through
-+// `depth` pread threads (GH200: the virtio disk gives one blk-mq queue per submitting CPU, so one ring is slow).
++// `depth` pread threads (node-B: the virtio disk gives one blk-mq queue per submitting CPU, so one ring is slow).
 +struct spec_reader {
 +    struct rec {
 +        int32_t ig;
@@ -3793,7 +3793,7 @@ index 2ea2ac7..3439cd4 100644
 +};
 +
 +#if defined(__linux__)
-+// the NUMA nodes that have CPUs, as a bitmask (0 if unknown). A GH200 exposes the GPU's HBM as a CPU-less NUMA node
++// the NUMA nodes that have CPUs, as a bitmask (0 if unknown). A node-B exposes the GPU's HBM as a CPU-less NUMA node
 +// that the kernel hands out to anyone when the host node runs low (before reclaiming its page cache): a cache
 +// region that spills into it takes the memory the CUDA allocations need. Bind the regions to the CPU nodes.
 +static unsigned long store_cpu_node_mask() {
@@ -3822,7 +3822,7 @@ index 2ea2ac7..3439cd4 100644
 +    return mask;
 +}
 +
-+// the NUMA nodes with memory but no CPUs: on a GH200 the GPU's HBM
++// the NUMA nodes with memory but no CPUs: on a node-B the GPU's HBM
 +static unsigned long store_gpu_node_mask() {
 +    static unsigned long mask = [] {
 +        unsigned long m = 0;
@@ -3850,7 +3850,7 @@ index 2ea2ac7..3439cd4 100644
 +#endif
 +
 +// page-aligned, populated host memory for the banks and the staging (O_DIRECT reads land here).
-+// hbm_bytes > 0: the first hbm_bytes are bound to the GPU's HBM node (GH200), where the GPU reads them at HBM
++// hbm_bytes > 0: the first hbm_bytes are bound to the GPU's HBM node (node-B), where the GPU reads them at HBM
 +// speed through the same registered mapping; the allocation fails if that node cannot hold them.
 +static void * store_region_alloc(size_t size, std::string & err, size_t hbm_bytes = 0) {
 +#if defined(__linux__)
@@ -4321,7 +4321,7 @@ index 2ea2ac7..3439cd4 100644
 +    // LLAMA_EXPERT_STORE_SNAPSHOT=<file>: the cache contents (which experts, their recency and use counts, not the
 +    // bytes) are written there at exit and every LLAMA_EXPERT_STORE_SNAPSHOT_EVERY seconds (default 300, 0 = exit
 +    // only), and read back at the next start, so the cache is warm from the first token instead of after minutes of
-+    // misses (GH200: ~6 min at 6 instead of 13 tok/s after every restart; the refill reads ~410 GB in ~1 min)
++    // misses (node-B: ~6 min at 6 instead of 13 tok/s after every restart; the refill reads ~410 GB in ~1 min)
 +    std::string snapshot_path;
 +    int         snapshot_every_s = 300;
 +    std::chrono::steady_clock::time_point t_snapshot_last{};
@@ -4359,7 +4359,7 @@ index 2ea2ac7..3439cd4 100644
 +    // --- memory pressure valve (kimi-k3-spark patch 0003) ---
 +    //
 +    // The cache is sized by hand to what the box has left after the model, and that guess is only ever checked with
-+    // short prompts: a long prompt grows the CUDA compute buffers by several GB (on the GH200 a 30k-token prompt
++    // short prompts: a long prompt grows the CUDA compute buffers by several GB (on the node-B a 30k-token prompt
 +    // added ~10 GB on the HBM node), the driver and the server allocate a little more over time, and when the host
 +    // node reaches its min watermark the kernel's answer is SIGKILL, not reclaim (the bank is anonymous and locked).
 +    // The valve keeps a reserve per memory domain instead: a thread samples the host node's MemAvailable and, with an
@@ -4635,7 +4635,7 @@ index 2ea2ac7..3439cd4 100644
 +    }
 +
 +    // the whole pages inside a run of slots: madvise needs a page-aligned start, and rounding outwards would drop
-+    // the first or last bytes of a neighbouring slot that is still resident (on the GH200's 64 KiB pages a slot
++    // the first or last bytes of a neighbouring slot that is still resident (on the node-B's 64 KiB pages a slot
 +    // boundary is almost never page aligned). The partial pages at the two ends stay resident.
 +    bool slots_page_range(const group & g, int32_t first, int32_t last, char *& p, size_t & len) const {
 +        const uintptr_t page = (uintptr_t) sysconf(_SC_PAGESIZE);

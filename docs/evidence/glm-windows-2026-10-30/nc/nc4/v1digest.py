@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""GH200 window nc4, leg with the recurrent-state detectors of patch 0069 (LLAMA_RS_LOG=1 LLAMA_RS_SUM=512).
-Usage: v1digest.py LEG [DIR [spark]]   (reads DIR/results.jsonl and DIR/server-LEG.log, DIR = the GH200's legs
+"""node-B window nc4, leg with the recurrent-state detectors of patch 0069 (LLAMA_RS_LOG=1 LLAMA_RS_SUM=512).
+Usage: v1digest.py LEG [DIR [spark]]   (reads DIR/results.jsonl and DIR/server-LEG.log, DIR = the node-B's legs
 directory by default; "spark" = the Spark's golds; exit 1 if anything is wrong)
 Checks: every request's md5 is the gold of its request; every long prompt ubatch (same end position and length) has
 one and the same state hash wherever it ran (alone, between other clients' steps, whole or in pieces); no ubatch's

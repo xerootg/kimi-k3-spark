@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GH200 window nc10: digest of the vision legs (records of vis10.py). Per leg: every image request's md5 alone (the
+"""node-B window nc10: digest of the vision legs (records of vis10.py). Per leg: every image request's md5 alone (the
 scenario "solo", every round) and whether every other occurrence (next to other requests) gave the same md5; every text
 request against its gold. Then every image request's md5 across the legs. Exit 1 if anything differs.
 Usage: visdigest.py results.jsonl LEG [LEG ...]"""

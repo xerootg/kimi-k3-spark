@@ -7,9 +7,9 @@ This note records the hardware facts, the parts, the install procedure and what 
 
 | node | model | memory | channels |
 |---|---|---|---|
-| nuc1 (192.168.4.248) | ASUS NUC 15 Pro NUC15CRKU5, Core Ultra 5 225H, BIOS CRARL579.0025 (2025-06-25) | 1 x 32 GB Crucial CT32G56C46S5 (DDR5-5600, 2R) | **one** |
-| nuc2 (192.168.4.249) | same | 2 x 32 GB CT32G56C46S5 | two |
-| nuc3 (192.168.4.250) | same | 1 x 32 GB CT32G56C46S5 | **one** |
+| nuc1 (<nuc1-ip>) | ASUS NUC 15 Pro NUC15CRKU5, Core Ultra 5 225H, BIOS CRARL579.0025 (2025-06-25) | 1 x 32 GB Crucial CT32G56C46S5 (DDR5-5600, 2R) | **one** |
+| nuc2 (<nuc2-ip>) | same | 2 x 32 GB CT32G56C46S5 | two |
+| nuc3 (<nuc3-ip>) | same | 1 x 32 GB CT32G56C46S5 | **one** |
 
 nuc1 and nuc3 run on a single memory channel: half the DRAM bandwidth, and the iGPU loses its Arc 130T mode (it
 reports as "Intel Graphics", 8086:7dd1). The ledger measured nuc3's CPU expert stream at 12 GB/s against nuc2's 27 GB/s.

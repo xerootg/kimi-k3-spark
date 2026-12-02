@@ -9,7 +9,7 @@ index 2bd0c58..4452cc8 100644
 +// kimi-k3-spark patch 0057: GGML_CUDA_KV_STAGE=1 (exact value, inert when unset). Prompt attention over a KV cache in
 +// host memory (patch 0051, LLAMA_KV_HOST=1) first copies the viewed KV of the layer into a device scratch buffer and runs
 +// the same kernel on the copy: the gather of a prompt ubatch re-reads the selected cells many times, which over
-+// NVLink-C2C costs about half of the prefill speed (GH200 window gh200-bi), while one streaming copy of the stream's KV
++// the CPU-GPU link costs about half of the prefill speed (node-B window nodeb-bi), while one streaming copy of the stream's KV
 +// costs ~1 ms per layer at 100k cells. Same kernel, same values: same bytes. Decode (fewer than
 +// GGML_CUDA_KV_STAGE_MIN_TOKENS queries, default 32) reads the host memory directly as before. A copy larger than
 +// GGML_CUDA_KV_STAGE_MAX_MIB (default 1024, a 1M-cell stream of 1 KiB cells) is not made. The scratch comes from the

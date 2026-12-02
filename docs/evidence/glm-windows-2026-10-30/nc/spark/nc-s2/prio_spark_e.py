@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""(nc windows, patch 0060: prompt ubatches in pieces) Patch 0055 (per-client priority) test client for the GH200's five clients (gh200-bi window, 2026-11-09).
+"""(nc windows, patch 0060: prompt ubatches in pieces) Patch 0055 (per-client priority) test client for the node-B's five clients (nodeb-bi window, 2026-11-09).
 Derived from bi/prio_bench.py. Keys come from the class file and are never printed.
 Classes: juno (priority 10); workbench x2, claude-code, hef-posters (priority 1) = the four "low" clients.
 Scenarios (one JSON line per request):

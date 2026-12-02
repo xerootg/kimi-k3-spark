@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc6, second runner (2026-11-10): candidate patch 0074 (LLAMA_PREFILL_SLICE_SAME_FREE=<tokens>: a prompt
+# node-B window nc6, second runner (2026-11-10): candidate patch 0074 (LLAMA_PREFILL_SLICE_SAME_FREE=<tokens>: a prompt
 # with at most that many tokens left is not held to the same-class share). KA1/KA2 of this window against PB (the
 # production image, adjacent): equal at two clients, 1.2 % lower at three, 2.6 % at four, 2.3 % at five in ekbench's
 # aggregate (tokens over the round's wall time), while every stream's own decode speed is equal or higher. The same

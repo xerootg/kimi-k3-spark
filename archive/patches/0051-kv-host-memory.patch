@@ -101,9 +101,9 @@ index 57d273b..2be216d 100644
 +// kimi-k3-spark patch 0051: a buffer of the device's ordinary buffer type (so the scheduler keeps every op that uses
 +// it on this GPU, and CUDA graphs, views and the copy paths treat it as any CUDA buffer) whose memory is host memory
 +// the GPU reads and writes directly: anonymous mmap, optionally MADV_HUGEPAGE, bound to the NUMA nodes that have CPUs
-+// when there is more than one node (on the GH200 node 1 is the HBM; this keeps the pages in Grace memory), populated
++// when there is more than one node (on the node-B node 1 is the HBM; this keeps the pages in host memory), populated
 +// on the CPU so no GPU access ever faults, then cudaHostRegister'ed (the expert host bank's path, 345 GB/s over
-+// NVLink-C2C in docs/uvm-experiment.md; cudaMallocManaged can migrate pages to HBM and cudaHostAlloc gives no node
++// the CPU-GPU link in docs/uvm-experiment.md; cudaMallocManaged can migrate pages to HBM and cudaHostAlloc gives no node
 +// control). With unified addressing the device address equals the host address. nullptr on failure.
 +static ggml_backend_buffer_t ggml_backend_cuda_host_kv_buffer_alloc(int device, size_t size, int thp) {
 +#if defined(__linux__)

@@ -40,7 +40,7 @@ index cdea8c6..9f62645 100644
      // patch 0061: with prompts in pieces the prompt graph is reserved on the prompt scheduler only
 @@ -888,10 +917,19 @@ void llama_context::sched_reserve() {
          // patch 0061: with prompts in pieces the decode graph has a buffer of its own, which a decode at full depth in
-         // every slot would size at ~10 GB (five 1M streams on the GH200). It is reserved for streams viewed at
+         // every slot would size at ~10 GB (five 1M streams on the node-B). It is reserved for streams viewed at
          // LLAMA_PREFILL_SLICE_TG_CELLS (default 65536) and grows when a deeper batch first needs it.
 +        // With an elastic KV floor (and no pieces) the same holds for the shared buffer: reserved at full depth the
 +        // decode graph of five 1M streams took 10.3 GB on the Spark where five 200k streams took 3.3 GB. It is

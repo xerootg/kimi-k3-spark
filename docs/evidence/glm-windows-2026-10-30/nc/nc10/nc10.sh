@@ -1,5 +1,5 @@
 #!/bin/bash
-# GH200 window nc10 (2026-11-13): what argo-things #177 still lacks before it can merge. Config B = the flags of #177
+# node-B window nc10 (2026-11-13): what argo-things #177 still lacks before it can merge. Config B = the flags of #177
 # (prompts in pieces at 4 layers and share 0.05, hold rule off, 0071, 0072, 0074) on the CI image FIX_TAG (stack through
 # 0076, the image production runs since #179), and for the first time image requests: production serves the poster
 # pipeline (--mmproj), and no window with prompts in pieces ever sent an image. Legs:
