@@ -2,9 +2,9 @@
 # Laptop orchestrator. Model/store/snapshot traffic stays on the cluster LAN.
 set -euo pipefail
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-SPARK=${SPARK:-xero@<spark-ip>}
-NUC=${NUC:-xero@<nuc2-ip>}
-NUC_IP=${NUC_IP:-<nuc2-ip>}
+SPARK=${SPARK:-xero@${SPARK_IP:?set SPARK_IP}}
+NUC=${NUC:-xero@${NUC2_IP:?set NUC2_IP}}
+NUC_IP=${NUC_IP:-${NUC2_IP:?set NUC2_IP}}
 PORT=${PORT:-19600}
 WORK=${WORK:-/home/xero/glm53-nuc-window}
 SPWORK=${SPWORK:-/srv/glm-5.3/nuc-window}

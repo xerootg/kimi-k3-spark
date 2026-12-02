@@ -313,7 +313,7 @@ def main():
     ap.add_argument('command', choices=['stage', 'start', 'launch', 'stopped', 'stop', 'probe', 'build', 'ab', 'ready-set'])
     ap.add_argument('--work', required=True)
     ap.add_argument('--port', type=int, default=19600)
-    ap.add_argument('--ip', default='<nuc2-ip>')
+    ap.add_argument('--ip', default='${NUC2_IP:?set NUC2_IP}')
     ap.add_argument('--rows', type=int, choices=[1, 2], default=1)
     ap.add_argument('--placement', default='/srv/glm-5.3/placement/nuc2-ram.set')
     ap.add_argument('--skip-runtime', action='store_true')

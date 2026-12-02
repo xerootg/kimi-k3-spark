@@ -13,7 +13,7 @@ echo "$(date -u +%FT%T) armed for the Spark, deadline $(date -u -d @$DL +%T) UTC
 while [ "$(date +%s)" -lt "$DL" ]; do [ -e "$MARK" ] && { echo "$(date -u +%T) marker present, disarmed" >> $LOG; exit 0; }; sleep 20; done
 [ -e "$MARK" ] && { echo "$(date -u +%T) marker present, disarmed" >> $LOG; exit 0; }
 echo "$(date -u +%T) DEADLINE: stopping the window on the Spark and restoring production" >> $LOG
-ssh -o ConnectTimeout=20 xero@<spark-ip> 'cd /srv/glm-5.3-flash/legs-nc3 2>/dev/null || exit 0
+ssh -o ConnectTimeout=20 xero@${SPARK_IP:?set SPARK_IP} 'cd /srv/glm-5.3-flash/legs-nc3 2>/dev/null || exit 0
   for f in runner.pid leg.pid; do [ -s $f ] && { p=$(cat $f); kill -KILL -- -$p 2>/dev/null; kill -KILL $p 2>/dev/null; echo "killed $f $p"; }; done
   [ -s server.pid ] && { p=$(cat server.pid); kill -KILL $p 2>/dev/null; echo "killed server $p"; }
   sleep 3; rm -f runner.pid leg.pid server.pid /srv/glm-5.3-flash/keys-nc/classes.txt /srv/glm-5.3-flash/keys-nc/key-cc.txt /srv/glm-5.3-flash/snapshot/nc-S*.k3sn

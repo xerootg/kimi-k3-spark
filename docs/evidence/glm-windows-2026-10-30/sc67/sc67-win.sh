@@ -5,8 +5,8 @@
 # added (B, B2) runs as glm53-spark-canary (no Service traffic), from the same copy of production's cache snapshot;
 # the request list runs on the Spark against the pod IP (sc67-phase.sh), then the canary is deleted.
 # Needs: $W/canary-A.yaml $W/canary-B.yaml (mkcanary67.py), the keys file on the Spark (0600, deleted after).
-W=${W:?work dir}; SP=xero@<spark-ip>; D=/srv/glm-5.3-flash/legs-sc67
-K="kubectl --server=https://<k8s-api-ip>:6443 --tls-server-name=kubernetes -n kimi-k3"
+W=${W:?work dir}; SP=xero@${SPARK_IP:?set SPARK_IP}; D=/srv/glm-5.3-flash/legs-sc67
+K="kubectl --server=https://${K8S_API_IP:?set K8S_API_IP}:6443 --tls-server-name=kubernetes -n kimi-k3"
 for leg in "$@"; do
   case $leg in A*) Y=$W/canary-A.yaml ;; B*) Y=$W/canary-B.yaml ;; *) echo "unknown leg $leg"; continue ;; esac
   echo "=== LEG $leg $(date -u +%T)"

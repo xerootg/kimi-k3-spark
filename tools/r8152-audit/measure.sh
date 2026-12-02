@@ -7,7 +7,7 @@
 # All ping-pongs: spin + cpu_dma_latency 0 on both ends, client source port 40000, server port 5555.
 set -u
 label=$1 iface=$2 sopt=${3:-} copt=${4:-}
-SPARK=<lan-host-ip>; NUC2=<nuc2-ip>; SPARK_IP=<spark-ip>
+SPARK=${LAN_HOST_IP:?set LAN_HOST_IP}; NUC2=${NUC2_IP:?set NUC2_IP}; SPARK_IP=${SPARK_IP:?set SPARK_IP}
 N=${N:-3000}; D=${D:-200}
 S() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$@"; }
 ctr() { S $NUC2 "ethtool -S $iface 2>/dev/null | grep -iE 'err|drop|miss|fifo|abort|undersize|fail' | grep -v ': 0\$' | tr -s ' ' | tr '\n' ';'"; }
