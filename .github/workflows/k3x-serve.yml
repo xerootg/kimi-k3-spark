@@ -48,6 +48,8 @@ jobs:
           platforms: linux/amd64
           load: true
           push: false
+          secrets: |
+            fork_token=${{ secrets.FORK_TOKEN }}
           build-args: |
             LLAMA_SHA=${{ steps.v.outputs.llama_sha }}
           labels: |
