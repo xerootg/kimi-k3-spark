@@ -486,3 +486,8 @@ per-token link waits (140 x 82 us) also bound the dense-spine split to a few per
 expert GEMVs (IQ3_XXS 162 GB/s, IQ2_XS 181) and the small-N Q8_0 spine GEMVs (171 GB/s), about 3 ms per token
 together, then fusions; a partner box needs a PCIe NIC
 under 40 us and 150+ GB/s to pay.
+
+**Spark single stream is aggregate-bandwidth bound (2026-12-02, Tue):** windows contend falsified both explanations
+for the device-bank slowdown (no TLB effect, copies cheap); the overlapped expert and spine streams already share
+the DRAM, so moving experts to faster memory redistributes time instead of saving it. Headroom is the ~10 ms per
+token of DRAM idle during launch-bound stretches: pursue fusions and stream scheduling before any GEMV kernel work.

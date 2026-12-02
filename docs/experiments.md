@@ -3097,3 +3097,25 @@ checked against the Spark's and would not be bit-exact for Flash as built. **Ver
 fits the ~0.3 ms per-layer window at N = 1; the expert tier cannot add single-stream speed with these boxes.** The CPU
 path is exact; the Arc path would need the clamp and the MoE order before an exactness claim; the engine change stays
 off by default.
+
+**Why the device bank gave nothing: the single stream is aggregate-bandwidth bound (2026-12-02 19:45-20:00 UTC,
+Spark windows contend).** Question: 0078 moved the experts from the registered host bank (165 GB/s ceiling) to
+`cudaMalloc` (227) and the expert GEMVs did get faster, yet every other kernel, latency-bound ones included, slowed
+5-7 % at the same clocks (window kw, B7/B9). Two hypotheses tested with a standalone CUDA bench
+(`evidence/glm-windows-2026-10-30/contend/contend.cu`, results `contend-16b.txt`; `contend-32-l2resident.txt` is a
+first run whose 27 MB spine sat in L2 and is kept only for the streamer numbers; `gran.cu`: the GB10 reports 2 MiB
+allocation granularity, VMM, pageable access through the host page tables). (1) GPU page-table reach: a 512 MB
+DRAM-bound read kernel ("spine", 248 GB/s alone) next to a 16 GiB streamer slows to 215 GB/s whether the streamer
+reads `cudaMalloc` (182 GB/s on half the SMs) or the registered host bank (160), and a 1 GiB streamer does the same
+as 16 GiB: **no TLB effect, pure bandwidth sharing.** (2) The device bank's fill copies: flat-out H2D
+`cudaMemcpyAsync` of 8 MB records from pinned staging run at 53 GB/s and cost the spine 14 %; at the production miss
+rate (~0.2 GB/s) they cost 1.5 %: **copies are not disproportionate either.** What is left explains the window:
+the expert GEMVs run on their own stream under the spine and the small kernels; experts read faster from device
+memory, so they take bandwidth from the overlapped kernels and every one of them, down to the 2 us ones whose memory
+latency rises under load, gets slower; the bytes per token are the same, so the token is the same. **The single
+stream is bound by aggregate DRAM bandwidth across overlapped streams, not by any one kernel's placement.** Average
+achieved bandwidth today is 9.5 GB / 51.7 ms = 184 GB/s against a measured 248 GB/s streaming ceiling (227 for
+mmvq-shaped reads): the ~20 % headroom (~10 ms per token) is DRAM idle time during the launch-bound stretches
+(small kernels 4.8 ms, quantize 1.7, router 1.0, idle 1.2), not kernel efficiency. Levers in order: fewer launches
+(fusions, the ledger's ~2500 tiny launches), keeping the expert stream busy under those stretches (scheduling), and
+only then kernel-level work. The device bank stays off.

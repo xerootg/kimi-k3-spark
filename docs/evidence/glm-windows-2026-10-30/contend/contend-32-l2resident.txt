@@ -1,0 +1,5 @@
+spine alone: 71.0 us (398 GB/s)
+spine with device streamer, full     : 129.0 us (220 GB/s); streamer alone 181 GB/s, during 180 GB/s avg
+spine with device streamer, 1 GiB    : 127.5 us (222 GB/s); streamer alone 179 GB/s, during 185 GB/s avg
+spine with host-bank streamer, full  : 128.6 us (220 GB/s); streamer alone 160 GB/s, during 159 GB/s avg
+spine with host-bank streamer, 1 GiB : 130.3 us (217 GB/s); streamer alone 158 GB/s, during 159 GB/s avg
