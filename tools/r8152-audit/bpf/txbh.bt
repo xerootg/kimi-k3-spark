@@ -1,0 +1,11 @@
+// txbh.bt: break down the r8152 TX bottom half (bottom_half -> r8152_tx_agg_sg_fill, inlined) on nuc2.
+kprobe:bottom_half { @in[cpu] = 1; }
+kretprobe:bottom_half { @in[cpu] = 0; }
+kprobe:usb_submit_urb /@in[cpu]/ { @s[cpu] = nsecs; }
+kretprobe:usb_submit_urb /@s[cpu]/ { @submit_ns = hist(nsecs - @s[cpu]); @s[cpu] = 0; }
+kprobe:pskb_expand_head /@in[cpu]/ { @e[cpu] = nsecs; }
+kretprobe:pskb_expand_head /@e[cpu]/ { @expand_ns = hist(nsecs - @e[cpu]); @e[cpu] = 0; }
+kprobe:skb_copy_expand /@in[cpu]/ { @copy_expand = count(); }
+kprobe:__pskb_pull_tail /@in[cpu]/ { @pull_tail = count(); }
+kprobe:usb_autopm_get_interface_async /@in[cpu]/ { @a[cpu] = nsecs; }
+kretprobe:usb_autopm_get_interface_async /@a[cpu]/ { @autopm_ns = hist(nsecs - @a[cpu]); @a[cpu] = 0; }

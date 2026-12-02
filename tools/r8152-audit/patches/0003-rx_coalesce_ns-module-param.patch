@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Haley Grandle <haley.grandle@gmail.com>
+Date: Tue, 1 Dec 2026 17:22:00 -0800
+Subject: [PATCH 3/3] r8152: rx_coalesce_ns module parameter for the default rx aggregation timeout
+
+---
+ src/r8152.c | 37 ++++++++++++++++++++++++++++---------
+ 1 file changed, 28 insertions(+), 9 deletions(-)
+
+diff --git a/src/r8152.c b/src/r8152.c
+index 8097f10..8f6fa8f 100644
+--- a/src/r8152.c
++++ b/src/r8152.c
+@@ -1164,6 +1164,25 @@ enum adv_access_type {
+ static const int multicast_filter_limit = 32;
+ static unsigned int agg_buf_sz = 16384;
+ 
++/* Default RX aggregation timeout in ns (what ethtool -C rx-usecs sets later).
++ * -1 keeps the per-chip default (15000 ns on most chips). The value is applied
++ * whenever the chip init runs (probe, and resets that re-run init), so a
++ * low-latency setting such as 5000 survives without a udev/ethtool hook.
++ */
++static int rx_coalesce_ns = -1;
++module_param(rx_coalesce_ns, int, 0644);
++MODULE_PARM_DESC(rx_coalesce_ns,
++		 "default rx aggregation timeout in ns (-1 = chip default, max 524280)");
++
++static u32 rtl_default_coalesce(u32 chip_default)
++{
++	int v = READ_ONCE(rx_coalesce_ns);
++
++	if (v < 0)
++		return chip_default;
++	return min_t(u32, v, COALESCE_SLOW);
++}
++
+ #define RTL_LIMITED_TSO_SIZE	(size_to_mtu(agg_buf_sz) - tp->tx_desc.size)
+ 
+ static
+@@ -13588,13 +13607,13 @@ static int r8153_init(struct r8152 *tp)
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,6,0)
+ 	case USB_SPEED_SUPER_PLUS:
+ #endif
+-		tp->coalesce = COALESCE_SUPER;
++		tp->coalesce = rtl_default_coalesce(COALESCE_SUPER);
+ 		break;
+ 	case USB_SPEED_HIGH:
+-		tp->coalesce = COALESCE_HIGH;
++		tp->coalesce = rtl_default_coalesce(COALESCE_HIGH);
+ 		break;
+ 	default:
+-		tp->coalesce = COALESCE_SLOW;
++		tp->coalesce = rtl_default_coalesce(COALESCE_SLOW);
+ 		break;
+ 	}
+ 
+@@ -13726,7 +13745,7 @@ static int r8153b_init(struct r8152 *tp)
+ 	if (ret < 0)
+ 		goto out;
+ 
+-	tp->coalesce = 15000;	/* 15 us */
++	tp->coalesce = rtl_default_coalesce(15000);	/* 15 us */
+ 
+ out:
+ 	return (ret < 0) ? ret : 0;
+@@ -13840,7 +13859,7 @@ static int r8153c_init(struct r8152 *tp)
+ 	if (ret < 0)
+ 		goto out;
+ 
+-	tp->coalesce = 15000;	/* 15 us */
++	tp->coalesce = rtl_default_coalesce(15000);	/* 15 us */
+ 
+ out:
+ 	return (ret < 0) ? ret : 0;
+@@ -30292,7 +30311,7 @@ static int r8156_init(struct r8152 *tp)
+ 	if (ret < 0)
+ 		goto out;
+ 
+-	tp->coalesce = 15000;	/* 15 us */
++	tp->coalesce = rtl_default_coalesce(15000);	/* 15 us */
+ 
+ out:
+ 	return (ret < 0) ? ret : 0;
+@@ -30482,7 +30501,7 @@ static int r8156b_init(struct r8152 *tp)
+ 	if (ret < 0)
+ 		goto out;
+ 
+-	tp->coalesce = 15000;	/* 15 us */
++	tp->coalesce = rtl_default_coalesce(15000);	/* 15 us */
+ 
+ out:
+ 	return (ret < 0) ? ret : 0;
+@@ -30661,7 +30680,7 @@ static int r8157_init(struct r8152 *tp)
+ 	if (ret < 0)
+ 		goto out;
+ 
+-	tp->coalesce = 15000;	/* 15 us */
++	tp->coalesce = rtl_default_coalesce(15000);	/* 15 us */
+ 
+ out:
+ 	if (ret < 0)
+@@ -30886,7 +30905,7 @@ static int r8159_init(struct r8152 *tp)
+ 	if (ret < 0)
+ 		goto out;
+ 
+-	tp->coalesce = 15000;	/* 15 us */
++	tp->coalesce = rtl_default_coalesce(15000);	/* 15 us */
+ 
+ out:
+ 	if (ret < 0)
+-- 
+2.56.1
+

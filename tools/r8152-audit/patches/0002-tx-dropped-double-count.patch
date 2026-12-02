@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Haley Grandle <haley.grandle@gmail.com>
+Date: Tue, 1 Dec 2026 17:21:49 -0800
+Subject: [PATCH 2/3] r8152: do not count tx_dropped twice when a tx URB fails
+
+---
+ src/r8152.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/r8152.c b/src/r8152.c
+index 61f6010..8097f10 100644
+--- a/src/r8152.c
++++ b/src/r8152.c
+@@ -3880,12 +3880,13 @@ static void tx_bottom(struct r8152 *tp)
+ 			netif_device_detach(netdev);
+ 			break;
+ 		} else if (res < 0) {
+-			struct net_device_stats *stats = &netdev->stats;
+ 			unsigned long flags;
+ 
++			/* r8152_tx_agg_fill() and r8152_tx_agg_sg_fill()
++			 * already counted these drops on their error path.
++			 */
+ 			netif_warn(tp, tx_err, netdev,
+ 				   "failed tx_urb %d\n", res);
+-			stats->tx_dropped += agg->skb_num;
+ 
+ 			spin_lock_irqsave(&tp->tx_lock, flags);
+ 			list_add_tail(&agg->list, &tp->tx_free);
+-- 
+2.56.1
+

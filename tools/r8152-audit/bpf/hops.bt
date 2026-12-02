@@ -1,0 +1,11 @@
+// hops.bt: time the r8152 software hops on nuc2 while a ping-pong runs.
+//  tx_hop: rtl8152_start_xmit -> bottom_half (the TX tasklet hop that patch B1 would remove)
+//  tx_bh:  bottom_half duration (agg fill + usb_submit_urb)
+//  tx_usb: bottom_half entry -> write_bulk(_sg)_callback (URB on the bus + xHCI completion + giveback)
+//  rx_hop: read_bulk_callback -> r8152_poll (napi_schedule -> NET_RX softirq)
+kprobe:rtl8152_start_xmit { @nxmit = count(); if (@x[cpu] == 0) { @x[cpu] = nsecs; } }
+kprobe:bottom_half { @nbh = count(); @b[cpu] = nsecs; if (@x[cpu] != 0) { @tx_hop_ns = hist(nsecs - @x[cpu]); @x[cpu] = 0; } @tb = nsecs; }
+kretprobe:bottom_half /@b[cpu]/ { @tx_bh_ns = hist(nsecs - @b[cpu]); @b[cpu] = 0; }
+kprobe:write_bulk_sg_callback, kprobe:write_bulk_callback { @ntxcb[probe] = count(); if (@tb) { @tx_usb_ns = hist(nsecs - @tb); @tb = 0; } }
+kprobe:read_bulk_callback { @nrxcb = count(); @r[cpu] = nsecs; }
+kprobe:r8152_poll { @npoll = count(); if (@r[cpu] != 0) { @rx_hop_ns = hist(nsecs - @r[cpu]); @r[cpu] = 0; } }
