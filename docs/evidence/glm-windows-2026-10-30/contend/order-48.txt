@@ -1,0 +1,11 @@
+spine allocated first                      : 248 GB/s
+same spine, after 48 GiB cudaMalloc touched : 245 GB/s
+spine allocated after the 48 GiB cudaMalloc: 265 GB/s
+  big buffer at  0 GiB                      : 245 GB/s
+  big buffer at 12 GiB                      : 260 GB/s
+  big buffer at 24 GiB                      : 258 GB/s
+  big buffer at 36 GiB                      : 260 GB/s
+spine first, big freed                     : 245 GB/s
+spine first, 48 GiB host bank registered   : 245 GB/s
+spine allocated after the host bank        : 248 GB/s
+  host bank itself at 0                    : 162 GB/s

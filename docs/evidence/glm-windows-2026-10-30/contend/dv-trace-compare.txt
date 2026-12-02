@@ -1,0 +1,29 @@
+family            n/A  medA us  medB us    B/A  ovlA%  ovlB%
+experts(moe)    15330     96.7     90.3   0.93    0.0    0.0
+spine Q5_K       9789    116.9    112.3   0.96    0.0    0.0
+spine Q6_K       7656    128.2    125.5   0.98    0.0    0.0
+spine Q8_0      22308      9.1      9.1   0.99    0.0    0.0
+small           63994      1.4      1.4   1.00    1.7    1.6
+output Q4_K        64   1795.7   1748.2   0.97    0.0    0.0
+router F32       3445     24.3     23.6   0.97    0.0    0.0
+rms_norm        19824      3.1      3.1   0.98    0.0    0.0
+quantize        29723      1.2      1.2   0.97    5.1    5.0
+gdn              2210     22.7     21.5   0.95    0.0    0.0
+hc              17550      2.7      2.7   0.99    0.0    0.0
+ssm_conv         6630      2.8      2.8   1.00    0.0    0.0
+bank_request     5460      2.3      2.2   0.95    0.0    2.5
+memcpy           7749      0.7      0.7   1.00    0.0    0.0
+rs-HN_cuda_gpu_trace.csv: 64 tokens traced, 55 measured; per token: wall median 56940.6 us, kernel sum 56730.4 us (overl
+  spine Q5_K          14694.7 us/token
+  spine Q6_K          11432.1 us/token
+  experts IQ2_XS (moe)   9229.5 us/token
+  experts IQ3_XXS (moe)   6942.8 us/token
+  small kernels        4964.5 us/token
+  spine Q8_0           4859.8 us/token
+  output Q4_K          1798.6 us/token
+  router F32           1109.6 us/token
+  quantize             1038.5 us/token
+  experts IQ4_XS (moe)    698.7 us/token
+  memcpy                126.5 us/token
+  mailbox waits after k_bank_request: 84/token, p50 5.6 us, p90 6.7 us, sum 2165 us/token
+rs-DN_cuda_gpu_trace.csv: 64 tokens traced, 55 measured; per token: wall median 51982.9 us, kernel sum 52865.6 us (overl

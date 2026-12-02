@@ -1,0 +1,10 @@
+spine alone: median 2243.8 us (239 GB/s), mean 2314.4 us, p90 2368.4 us
+spine with device streamer, full     : 2562.3 us (210 GB/s); streamer alone 182 GB/s, during 174 GB/s avg
+spine with device streamer, 1 GiB    : 2563.3 us (209 GB/s); streamer alone 178 GB/s, during 179 GB/s avg
+spine with host-bank streamer, full  : 2596.4 us (207 GB/s); streamer alone 159 GB/s, during 154 GB/s avg
+spine with host-bank streamer, 1 GiB : 2567.3 us (209 GB/s); streamer alone 158 GB/s, during 154 GB/s avg
+spine with device scatter 2MiB pages, full: 2563.6 us (209 GB/s); streamer alone 188 GB/s, during 182 GB/s avg
+spine with host-bank scatter 2MiB pages, full: 2614.8 us (205 GB/s); streamer alone 160 GB/s, during 156 GB/s avg
+spine with H2D record copies at  0.0 GB/s target: median 2574.2 us (209 GB/s), mean 2578.8 us (208 GB/s), p90 2586.2 us; copies 17.04 GB/s achieved over 0.6 s
+spine with H2D record copies at  0.8 GB/s target: median 2268.4 us (237 GB/s), mean 2285.1 us (235 GB/s), p90 2340.6 us; copies 0.80 GB/s achieved over 0.5 s
+spine with H2D record copies at  4.0 GB/s target: median 2345.6 us (229 GB/s), mean 2360.4 us (227 GB/s), p90 2398.1 us; copies 4.00 GB/s achieved over 0.5 s

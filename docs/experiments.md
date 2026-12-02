@@ -3097,3 +3097,59 @@ checked against the Spark's and would not be bit-exact for Flash as built. **Ver
 fits the ~0.3 ms per-layer window at N = 1; the expert tier cannot add single-stream speed with these boxes.** The CPU
 path is exact; the Arc path would need the clamp and the MoE order before an exactness claim; the engine change stays
 off by default.
+
+**The device-bank slowdown: two hypotheses tested, neither holds; the launch diet is empty (2026-12-02 19:45-20:20 UTC,
+Spark windows contend and q8).** Question: 0078 moved the experts from the registered host bank (165 GB/s ceiling) to
+`cudaMalloc` (227) and the expert GEMVs got faster, yet every other kernel, latency-bound ones included, slowed 5-7 %
+at the same clocks (window kw, B7/B9). Standalone CUDA bench `evidence/glm-windows-2026-10-30/contend/contend.cu`
+(final numbers `contend-16c.txt`; `contend-16b.txt` is the previous version with a mis-paced copier,
+`contend-32-l2resident.txt` a first run whose 27 MB spine sat in L2; `gran.cu`: the GB10 reports 2 MiB allocation
+granularity, VMM, pageable access through the host page tables). A 512 MB DRAM-bound read kernel ("spine", 233 GB/s
+alone in this run, 248 in the previous) is timed next to a streamer on half the SMs:
+(1) *GPU page-table reach.* Sequential 16 GiB and 1 GiB streamers, and a streamer that hops over random 2 MiB pages
+of the whole 16 GiB (thousands of distinct pages per pass, the shape of the expert bank's accesses), slow the spine to
+211-214 GB/s whether they read `cudaMalloc` (182-188 GB/s) or the registered host bank (157-161): no difference
+beyond the bandwidth each takes. Within this workload there is no translation effect; the production bank (88 GB,
+~1,400 distinct 2 MB pages per token under real kernels) is only approximated, not reproduced.
+(2) *The fill copies.* H2D `cudaMemcpyAsync` of 8 MB records from pinned staging, issued by a host thread at a fixed
+cadence while the spine is timed: at 0.8 GB/s (the B9 window's measured decode-read rate, 0.77 GB/s) the spine runs
+at 242 GB/s and at 4 GB/s at 234 by the median; the rerun with five times the reads (`contend-16d.txt`, the median can
+hide a copy that lands under one read in five) gives mean 235 GB/s at 0.8 GB/s (median 237, p90 3 % slower than the
+median) and mean 227 at 4 GB/s, i.e. about 1 % mean cost at the production rate; flat out (17-28 GB/s achieved) 208-212
+GB/s, proportional to the bandwidth taken. Copy traffic at production rate does not explain the slowdown.
+(3) *Physical placement* (`order.cu`, `order-48.txt`): the 512 MB read runs at 245-265 GB/s depending on where it
+lands, with no systematic penalty after a touched 48 GiB `cudaMalloc` (245 before, 245 after; a buffer allocated
+after it read 265) or after a 48 GiB registered host bank (245/248); the bank itself reads at 162. Power 11-17 W
+during the bench; the November device-bank legs ran at the same 2405 MHz and ~37 W as the host-bank legs with no
+throttle flag (`kw/clk-*.txt`).
+(4) *Overlap* (`overlap.py` on the November traces `kw-A2` vs `kw-B7`, `dv-trace-compare.txt` for today's; the script
+measures, per family, the share of its runtime during which an expert GEMV is running, and the expert row itself is
+0 by construction): the spine GEMVs, output head, router, norms, hc, gdn, ssm_conv and memcpys show 0 %, quantize
+about 5 % and the small kernels 1.6-1.7 %. The expert GEMVs run essentially in sequence with everything else, so the
+earlier "aggregate bandwidth across overlapped streams" idea is wrong.
+**Window dv (20:24-20:33 UTC, today's build with 0082-0084): the bench-level loss is real and small, the per-kernel
+story is noise.** Bench legs (`dv-results.jsonl`, 3 x 256 tokens, md5 `ce2fc95752` everywhere): host bank H1
+18.16/18.14/18.15, H2 18.05/18.05/18.09; device bank D1 17.81/17.85/17.90, D2 17.78/17.84/17.85 tok/s: **−1.6 %**,
+the same as November. Under nsys the two orders flipped between runs: first pair HN 19.05 / DN 17.63 tok/s, second
+pair (session names fixed, traces kept) HN 17.16 / DN 18.92, wall 56.9 vs 52.0 ms, and in that pair every spine family
+was 2-4 % *faster* with the device bank while the experts were 12 % faster (`dv-trace-compare.txt`). Traced legs drift
+by 5-10 % between runs regardless of the bank, so the November per-kernel comparison (B7 "every spine kernel 5-10 %
+slower") was within trace variance and is withdrawn as evidence. What the bench measures is a steady −1.6 % whose
+cause is not in any kernel's duration: candidates left are the launcher wait the device bank requires
+(`GGML_CUDA_HOST_BANK_LAUNCHER_WAIT=1`, GPU bubbles before each real lookup, ~0.8 ms per token of mailbox waits in
+the device-bank trace against 2.2 in the host-bank one of the same pair, so not obviously) and the fill path through
+pinned staging. **Parked as measured and unexplained; the device bank stays off.** Methodology note for the ledger:
+a single nsys trace is good for where a token goes, not for 5 % comparisons between builds; use bench legs for those.
+**Window q8 (20:10-20:17 UTC): the launch diet is empty.** Since `LLAMA_EXPERT_STORE_SPLIT_COLS=1` reached production
+(2026-11-10) the Q8 reuse slots were bypassed by the exact-columns branch in `mmvq.cu`, so every MMVQ quantized its
+activation again: 825 `quantize_q8_1` launches per token, 1.7 ms (window prof). Fork branch `q8-reuse-cols` lets the
+slots serve first (the exact arena stays the fallback). Same build, `GGML_CUDA_Q8_REUSE` 0/1 twice
+(`contend/q8-results.jsonl`): Q0 18.10/18.14/18.16, Q1 18.11/18.14/18.20, Q0b 18.07/18.10/18.11, Q1b 18.11/18.15/18.18
+tok/s, md5 `ce2fc95752` on every leg; the stats confirm 368 hits per graph. **Removing ~370 quantize launches per
+token (about 0.75 ms of kernel time) changed the token by nothing.** Why is not established: the traces show only
+~5 % of quantize time under an expert GEMV, and nothing maps the 368 hits to those intervals; whatever the
+mechanism, the launches were not on the critical path. The ledger's launch-diet estimate (2-3 ms) is withdrawn. The token is the
+GEMV time: bytes per token (9.5 GB, from the tensor tables, not a traffic counter) over about 47 ms of GEMV kernels
+is ~202 GB/s against the 227-248 GB/s ceilings; where the remaining ~5-8 ms per token goes (expert GEMVs at the host
+bank's 165, the rest at 71-94 % of ceiling, GPU idle 1.2 ms) is the open question, and placement of the experts is
+back on the table once the device-bank slowdown is understood.

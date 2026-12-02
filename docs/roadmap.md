@@ -486,3 +486,10 @@ per-token link waits (140 x 82 us) also bound the dense-spine split to a few per
 expert GEMVs (IQ3_XXS 162 GB/s, IQ2_XS 181) and the small-N Q8_0 spine GEMVs (171 GB/s), about 3 ms per token
 together, then fusions; a partner box needs a PCIe NIC
 under 40 us and 150+ GB/s to pay.
+
+**Spark single stream: launch diet withdrawn, device bank parked (2026-12-02, Tue):** windows contend/order (TLB reach,
+fill copies, placement, power ruled out for the tested shapes), q8 (370 fewer launches per token, no change) and dv
+(device bank −1.6 % at the bench, traces too noisy for per-kernel claims) leave one fact: the token is GEMV time with
+the experts at the host bank's 165 GB/s, and moving them to device memory loses 1.6 % for a reason no kernel duration
+shows. Rule from now on: compare builds with bench legs, not single traces. Next candidate levers need a new idea,
+not another window on this one.

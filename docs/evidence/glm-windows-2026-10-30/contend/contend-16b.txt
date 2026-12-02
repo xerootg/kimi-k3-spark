@@ -1,0 +1,7 @@
+spine alone: 2154.6 us (248 GB/s)
+spine with device streamer, full     : 2493.1 us (215 GB/s); streamer alone 182 GB/s, during 175 GB/s avg
+spine with device streamer, 1 GiB    : 2498.8 us (215 GB/s); streamer alone 180 GB/s, during 182 GB/s avg
+spine with host-bank streamer, full  : 2531.3 us (212 GB/s); streamer alone 160 GB/s, during 155 GB/s avg
+spine with host-bank streamer, 1 GiB : 2532.1 us (212 GB/s); streamer alone 159 GB/s, during 155 GB/s avg
+spine with flat-out H2D record copies: 2509.3 us (214 GB/s); copies 53.0 GB/s avg over 0.9 s
+spine with paced H2D record copies   : 2195.2 us (245 GB/s); copies 0.2 GB/s avg over 84.4 s
