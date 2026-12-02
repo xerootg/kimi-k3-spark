@@ -1,0 +1,13 @@
+IR0_IMOD was 0x000000a0: interval 160 x 250ns = 40.00 us
+IR0_IMOD now 0x00000000: interval 0 x 250ns = 0.00 us
+sport=40000 rrlat sparkTX=mlx5 sparkRX=mlx5 | 192.168.4.249 req=16384 resp=16384 n=3000 gap=0: p50 82  p90 152  p99 181  min 73  max 729 us | req spread at server p50 3.3 p90 4.0 us
+sport=40000 udppp sparkTX=mlx5 sparkRX=mlx5 | size=16384 chunks=12 n=2800 lost=0 (short replies 0)  min=106.4 p50=125.0 p90=155.1 p99=226.7 max=498.7 mean=133.4 us
+sport=40002 rrlat sparkTX=r8127 sparkRX=r8127 | 192.168.4.249 req=16384 resp=16384 n=3000 gap=0: p50 98  p90 146  p99 186  min 81  max 915 us | req spread at server p50 3.3 p90 8.2 us
+sport=40002 udppp sparkTX=r8127 sparkRX=r8127 | size=16384 chunks=12 n=2800 lost=0 (short replies 0)  min=120.5 p50=168.5 p90=226.3 p99=320.3 max=1199.2 mean=180.4 us
+sport=40001 rrlat sparkTX=mlx5 sparkRX=mlx5 | 192.168.4.249 req=16384 resp=16384 n=3000 gap=0: p50 87  p90 142  p99 218  min 75  max 1184 us | req spread at server p50 3.4 p90 4.0 us
+sport=40001 udppp sparkTX=mlx5 sparkRX=mlx5 | size=16384 chunks=12 n=2800 lost=0 (short replies 0)  min=116.5 p50=136.7 p90=216.3 p99=253.4 max=550.9 mean=151.1 us
+sport=40003 rrlat sparkTX=r8127 sparkRX=mlx5 | 192.168.4.249 req=16384 resp=16384 n=3000 gap=0: p50 88  p90 154  p99 186  min 77  max 735 us | req spread at server p50 3.3 p90 5.5 us
+sport=40003 udppp sparkTX=r8127 sparkRX=mlx5 | size=16384 chunks=12 n=2800 lost=0 (short replies 0)  min=113.6 p50=151.6 p90=227.4 p99=252.7 max=405.6 mean=165.1 us
+IR0_IMOD was 0x00000000: interval 0 x 250ns = 0.00 us
+IR0_IMOD now 0x000000a0: interval 160 x 250ns = 40.00 us
+rx-usecs:	15

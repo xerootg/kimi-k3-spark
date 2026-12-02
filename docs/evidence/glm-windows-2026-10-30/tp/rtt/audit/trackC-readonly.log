@@ -1,0 +1,152 @@
+== nuc2
+-- enx34c8d6b3077e
+EEE settings for enx34c8d6b3077e:
+	EEE status: enabled - inactive
+	Tx LPI: disabled
+	Supported EEE link modes:  100baseT/Full
+	                           1000baseT/Full
+	                           10000baseT/Full
+	Advertised EEE link modes:  100baseT/Full
+	                            1000baseT/Full
+	                            10000baseT/Full
+	Link partner advertised EEE link modes:  Not reported
+Pause parameters for enx34c8d6b3077e:
+Autonegotiate:	on
+RX:		off
+TX:		off
+RX negotiated: off
+TX negotiated: off
+
+mtu 1500
+mtu 68
+maxmtu 16362
+-- enp86s0
+EEE settings for enp86s0:
+	EEE status: disabled
+	Tx LPI: disabled
+	Supported EEE link modes:  Not reported
+	Advertised EEE link modes:  Not reported
+	Link partner advertised EEE link modes:  Not reported
+Pause parameters for enp86s0:
+Autonegotiate:	on
+RX:		on
+TX:		off
+
+mtu 1500
+mtu 68
+maxmtu 9216
+mtu 1500
+mtu 1370
+mtu 68
+mtu 65535
+sudo: lldpctl: command not found
+info: Using default fan map value (33)
+== spark
+-- enP7s7
+driver: r8127
+EEE settings for enP7s7:
+	EEE status: disabled
+	Tx LPI: disabled
+	Supported EEE link modes:  100baseT/Full
+	                           1000baseT/Full
+	                           10000baseT/Full
+	                           2500baseT/Full
+	                           5000baseT/Full
+	Advertised EEE link modes:  100baseT/Full
+	                            1000baseT/Full
+	                            10000baseT/Full
+	                            2500baseT/Full
+	                            5000baseT/Full
+	Link partner advertised EEE link modes:  Not reported
+Pause parameters for enP7s7:
+Autonegotiate:	on
+RX:		on
+TX:		on
+RX negotiated: off
+TX negotiated: off
+
+mtu 1500
+mtu 68
+maxmtu 9194
+-- enp1s0f1np1
+driver: mlx5_core
+netlink error: Operation not supported
+Pause parameters for enp1s0f1np1:
+Autonegotiate:	off
+RX:		on
+TX:		on
+
+mtu 1500
+mtu 68
+maxmtu 9978
+bond0            UP             192.168.1.111/24 fd9c:2725:851d:418b:3594:f0a7:c8e5:602/64 fd9c:2725:851d:418b:643f:8cec:cf10:2921/64 fd9c:2725:851d:418b:64fc:ec98:867f:b307/64 fe80::8d3d:54df:6831:b432/64 
+bond0.3@bond0    UP             192.168.4.209/22 
+mtu 1500
+mtu 1500
+/usr/sbin/lldpctl
+-------------------------------------------------------------------------------
+LLDP neighbors:
+-------------------------------------------------------------------------------
+Interface:    enP7s7, via: LLDP, RID: 5, Time: 6 days, 23:59:07
+  Chassis:     
+    ChassisID:    mac 08:17:f4:a0:c1:00
+    SysName:       
+    SysDescr:     IBM Networking Operating System RackSwitch G8124-E, IBM Networking OS: version 7.7.5, Boot image: version 7.7.5
+    MgmtIP:       192.168.49.50
+    MgmtIface:    1
+    Capability:   Bridge, on
+    Capability:   Router, on
+  Port:        
+    PortID:       local 11
+    PortDescr:    11
+    TTL:          120
+-------------------------------------------------------------------------------
+Interface:    enp1s0f1np1, via: LLDP, RID: 4, Time: 6 days, 23:59:34
+  Chassis:     
+    ChassisID:    mac 4c:bb:47:00:3a:cd
+    SysName:      spark-3acd
+    SysDescr:     Ubuntu 24.04.5 LTS Linux 7.0.0-1024-nvidia #25~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Thu Oct 22 21:37:03 UTC 2 aarch64
+    MgmtIP:       172.17.0.1
+    MgmtIface:    8
+    MgmtIP:       fd7a:115c:a1e0::4738:ca7d
+    MgmtIface:    9
+    Capability:   Bridge, on
+    Capability:   Router, on
+    Capability:   Wlan, off
+    Capability:   Station, off
+  Port:        
+    PortID:       mac 4c:bb:47:00:3a:d3
+    PortDescr:    enP2p1s0f1np1
+    TTL:          120
+    PMD autoneg:  supported: yes, enabled: no
+      MAU oper type: 10GigBaseCX4 - X copper over 8 pair 100-Ohm balanced cable
+-------------------------------------------------------------------------------
+Interface:    enp1s0f1np1, via: LLDP, RID: 5, Time: 6 days, 23:59:07
+  Chassis:     
+    ChassisID:    mac 08:17:f4:a0:c1:00
+Slave Interface: enP7s7
+MII Status: up
+Speed: 10000 Mbps
+Duplex: full
+--
+Slave Interface: enp1s0f1np1
+MII Status: up
+Speed: 10000 Mbps
+Duplex: full
+Aggregator ID: 2
+Partner Churn State: none
+Partner Churned Count: 0
+Aggregator ID: 2
+Partner Churn State: none
+Partner Churned Count: 0
+== pause counters
+     rx_flow_control_xon: 0
+     rx_flow_control_xoff: 0
+     tx_flow_control_xon: 0
+     tx_flow_control_xoff: 0
+     tx_pause_on: 0
+     tx_pause_off: 0
+     tx_pause_all: 0
+     rx_pause_on: 0
+     rx_pause_off: 0
+     rx_pause_all: 0

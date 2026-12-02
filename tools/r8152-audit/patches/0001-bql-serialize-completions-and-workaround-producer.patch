@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Haley Grandle <haley.grandle@gmail.com>
+Date: Tue, 1 Dec 2026 17:21:40 -0800
+Subject: [PATCH 1/3] r8152: serialize BQL completions; lock the queue in the csum workaround producer
+
+---
+ src/r8152.c | 48 ++++++++++++++++++++++++++++++++++--------------
+ 1 file changed, 34 insertions(+), 14 deletions(-)
+
+diff --git a/src/r8152.c b/src/r8152.c
+index 3985bfc..61f6010 100644
+--- a/src/r8152.c
++++ b/src/r8152.c
+@@ -1003,6 +1003,7 @@ struct r8152 {
+ 	struct list_head rx_done, tx_free;
+ 	struct sk_buff_head tx_queue, rx_queue;
+ 	spinlock_t rx_lock, tx_lock;
++	spinlock_t bql_lock;	/* serializes BQL completions */
+ 	struct delayed_work schedule, hw_phy_work;
+ 	struct mii_if_info mii;
+ 	struct mutex control;	/* use for hw setting */
+@@ -2338,6 +2339,21 @@ static inline struct net_device_stats *rtl8152_get_stats(struct net_device *dev)
+ #endif
+ }
+ 
++/* dql_completed() assumes a single completer. Completions arrive from
++ * write_bulk(_sg)_callback in the HCD giveback context, and the tx tasklet
++ * reports drops from its error paths on whatever CPU it runs on, so the two
++ * can run at the same time. Funnel every BQL completion through one lock.
++ */
++static void rtl_bql_completed(struct r8152 *tp, unsigned int pkts,
++			      unsigned int bytes)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&tp->bql_lock, flags);
++	netdev_completed_queue(tp->netdev, pkts, bytes);
++	spin_unlock_irqrestore(&tp->bql_lock, flags);
++}
++
+ static void read_bulk_callback(struct urb *urb)
+ {
+ 	struct net_device *netdev;
+@@ -2437,7 +2453,7 @@ static void write_bulk_callback(struct urb *urb)
+ 		stats->tx_bytes += agg->skb_bytes;
+ 	}
+ 
+-	netdev_completed_queue(netdev, agg->skb_num, agg->skb_bytes);
++	rtl_bql_completed(tp, agg->skb_num, agg->skb_bytes);
+ 
+ 	spin_lock_irqsave(&tp->tx_lock, flags);
+ 	list_add_tail(&agg->list, &tp->tx_free);
+@@ -2499,7 +2515,7 @@ static void write_bulk_sg_callback(struct urb *urb)
+ 		stats->tx_bytes += agg->skb_bytes;
+ 	}
+ 
+-	netdev_completed_queue(netdev, agg->skb_num, agg->skb_bytes);
++	rtl_bql_completed(tp, agg->skb_num, agg->skb_bytes);
+ 
+ 	spin_lock_irqsave(&tp->tx_lock, flags);
+ 	list_add_tail(&agg->list, &tp->tx_free);
+@@ -2693,6 +2709,7 @@ static int alloc_all_mem(struct r8152 *tp)
+ 
+ 	spin_lock_init(&tp->rx_lock);
+ 	spin_lock_init(&tp->tx_lock);
++	spin_lock_init(&tp->bql_lock);
+ 	INIT_LIST_HEAD(&tp->rx_info);
+ 	INIT_LIST_HEAD(&tp->tx_free);
+ 	INIT_LIST_HEAD(&tp->rx_done);
+@@ -2801,6 +2818,7 @@ static void r8152_csum_workaround(struct r8152 *tp, struct sk_buff *skb,
+ 		netdev_features_t features = tp->netdev->features;
+ 		struct sk_buff *segs, *seg, *next;
+ 		struct sk_buff_head seg_list;
++		struct netdev_queue *txq;
+ 
+ 		features &= ~(NETIF_F_SG | NETIF_F_IPV6_CSUM | NETIF_F_TSO6);
+ 		segs = skb_gso_segment(skb, features);
+@@ -2809,15 +2827,21 @@ static void r8152_csum_workaround(struct r8152 *tp, struct sk_buff *skb,
+ 
+ 		__skb_queue_head_init(&seg_list);
+ 
++		/* Runs from the tx tasklet, not from ndo_start_xmit: take the
++		 * queue lock so dql_queued() does not race the producer in
++		 * rtl8152_start_xmit() on another CPU.
++		 */
++		txq = netdev_get_tx_queue(tp->netdev, 0);
++		__netif_tx_lock(txq, smp_processor_id());
+ 		skb_list_walk_safe(segs, seg, next) {
+ 			skb_mark_not_on_list(seg);
+ 			netdev_sent_queue(tp->netdev, seg->len);
+ 			__skb_queue_tail(&seg_list, seg);
+ 		}
++		__netif_tx_unlock(txq);
+ 
+ 		skb_queue_splice(&seg_list, list);
+-		netdev_completed_queue(tp->netdev,
+-				       skb_shinfo(skb)->gso_segs ?: 1,
++		rtl_bql_completed(tp, skb_shinfo(skb)->gso_segs ?: 1,
+ 				       skb->len);
+ 		dev_kfree_skb_any(skb);
+ 	} else if (skb->ip_summed == CHECKSUM_PARTIAL) {
+@@ -2827,8 +2851,7 @@ static void r8152_csum_workaround(struct r8152 *tp, struct sk_buff *skb,
+ 		__skb_queue_head(list, skb);
+ 	} else {
+ drop:
+-		netdev_completed_queue(tp->netdev,
+-				       skb_shinfo(skb)->gso_segs ?: 1,
++		rtl_bql_completed(tp, skb_shinfo(skb)->gso_segs ?: 1,
+ 				       skb->len);
+ 		rtl_drop_tx_skb(tp, skb);
+ 	}
+@@ -3160,8 +3183,7 @@ static int r8152_tx_agg_fill(struct r8152 *tp, struct tx_agg *agg)
+ 
+ 		len = skb->len;
+ 		if (skb_copy_bits(skb, 0, tx_data, len) < 0) {
+-			netdev_completed_queue(netdev,
+-					       skb_shinfo(skb)->gso_segs ?: 1,
++			rtl_bql_completed(tp, skb_shinfo(skb)->gso_segs ?: 1,
+ 					       len);
+ 			tx_data -= tp->tx_desc.size;
+ 			rtl_drop_tx_skb(tp, skb);
+@@ -3217,7 +3239,7 @@ out_tx_fill:
+ 
+ 		stats = rtl8152_get_stats(netdev);
+ 		stats->tx_dropped += agg->skb_num;
+-		netdev_completed_queue(netdev, agg->skb_num, agg->skb_bytes);
++		rtl_bql_completed(tp, agg->skb_num, agg->skb_bytes);
+ 	}
+ 
+ 	return ret;
+@@ -3397,8 +3419,7 @@ static int r8152_tx_agg_sg_fill(struct r8152 *tp, struct tx_agg *agg)
+ 				  "headroom: %d, nr_frags: %d\n",
+ 				  skb, skb->len, skb_headroom(skb),
+ 				  skb_shinfo(skb)->nr_frags);
+-			netdev_completed_queue(netdev,
+-					       skb_shinfo(skb)->gso_segs ?: 1,
++			rtl_bql_completed(tp, skb_shinfo(skb)->gso_segs ?: 1,
+ 					       skb->len);
+ 			rtl_drop_tx_skb(tp, skb);
+ 			continue;
+@@ -3425,8 +3446,7 @@ static int r8152_tx_agg_sg_fill(struct r8152 *tp, struct tx_agg *agg)
+ 			netif_err(tp, tx_err, netdev,
+ 				  "skb_to_sgvec fail %d, sg_num=%d\n",
+ 				  num_sgs, sg_num);
+-			netdev_completed_queue(netdev,
+-					       skb_shinfo(skb)->gso_segs ?: 1,
++			rtl_bql_completed(tp, skb_shinfo(skb)->gso_segs ?: 1,
+ 					       len);
+ 			rtl_drop_tx_skb(tp, skb);
+ 			WARN_ON_ONCE(1);
+@@ -3500,7 +3520,7 @@ static int r8152_tx_agg_sg_fill(struct r8152 *tp, struct tx_agg *agg)
+ 
+ out_tx_fill:
+ 	if (ret < 0) {
+-		netdev_completed_queue(netdev, agg->skb_num, agg->skb_bytes);
++		rtl_bql_completed(tp, agg->skb_num, agg->skb_bytes);
+ 		while (!skb_queue_empty(&agg->tx_skb))
+ 			rtl_drop_tx_skb(tp, __skb_dequeue(&agg->tx_skb));
+ 	}
+-- 
+2.56.1
+
