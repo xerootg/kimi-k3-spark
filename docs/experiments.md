@@ -3122,9 +3122,11 @@ lands, with no systematic penalty after a touched 48 GiB `cudaMalloc` (245 befor
 after it read 265) or after a 48 GiB registered host bank (245/248); the bank itself reads at 162. Power 11-17 W
 during the bench; the November device-bank legs ran at the same 2405 MHz and ~37 W as the host-bank legs with no
 throttle flag (`kw/clk-*.txt`).
-(4) *Overlap* (`overlap.py` on the November traces `kw-A2` vs `kw-B7`, `dv-trace-compare.txt` for today's): the expert
-GEMVs overlap no other family at all (0 %); the engine runs them strictly in sequence, so the earlier "aggregate
-bandwidth across overlapped streams" idea is wrong.
+(4) *Overlap* (`overlap.py` on the November traces `kw-A2` vs `kw-B7`, `dv-trace-compare.txt` for today's; the script
+measures, per family, the share of its runtime during which an expert GEMV is running, and the expert row itself is
+0 by construction): the spine GEMVs, output head, router, norms, hc, gdn, ssm_conv and memcpys show 0 %, quantize
+about 5 % and the small kernels 1.6-1.7 %. The expert GEMVs run essentially in sequence with everything else, so the
+earlier "aggregate bandwidth across overlapped streams" idea is wrong.
 **Window dv (20:24-20:33 UTC, today's build with 0082-0084): the bench-level loss is real and small, the per-kernel
 story is noise.** Bench legs (`dv-results.jsonl`, 3 x 256 tokens, md5 `ce2fc95752` everywhere): host bank H1
 18.16/18.14/18.15, H2 18.05/18.05/18.09; device bank D1 17.81/17.85/17.90, D2 17.78/17.84/17.85 tok/s: **−1.6 %**,
@@ -3144,8 +3146,9 @@ activation again: 825 `quantize_q8_1` launches per token, 1.7 ms (window prof). 
 slots serve first (the exact arena stays the fallback). Same build, `GGML_CUDA_Q8_REUSE` 0/1 twice
 (`contend/q8-results.jsonl`): Q0 18.10/18.14/18.16, Q1 18.11/18.14/18.20, Q0b 18.07/18.10/18.11, Q1b 18.11/18.15/18.18
 tok/s, md5 `ce2fc95752` on every leg; the stats confirm 368 hits per graph. **Removing ~370 quantize launches per
-token (about 0.75 ms of kernel time) changed the token by nothing**: those launches run under the expert stream's
-GEMVs and are not on the critical path. The ledger's launch-diet estimate (2-3 ms) is withdrawn. The token is the
+token (about 0.75 ms of kernel time) changed the token by nothing.** Why is not established: the traces show only
+~5 % of quantize time under an expert GEMV, and nothing maps the 368 hits to those intervals; whatever the
+mechanism, the launches were not on the critical path. The ledger's launch-diet estimate (2-3 ms) is withdrawn. The token is the
 GEMV time: bytes per token (9.5 GB, from the tensor tables, not a traffic counter) over about 47 ms of GEMV kernels
 is ~202 GB/s against the 227-248 GB/s ceilings; where the remaining ~5-8 ms per token goes (expert GEMVs at the host
 bank's 165, the rest at 71-94 % of ceiling, GPU idle 1.2 ms) is the open question, and placement of the experts is
