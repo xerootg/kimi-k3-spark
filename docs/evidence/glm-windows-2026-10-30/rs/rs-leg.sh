@@ -15,7 +15,7 @@ pgrep -f "[l]lama-server -m " >/dev/null && { echo "ABORT $TAG: a llama-server i
 cp snapshot/el-seed.k3sn snapshot/rs-$TAG.k3sn
 echo "=== LEG $TAG mode=$MODE extra=[$EXTRA] $(date -u +%T)"
 if [ $MODE = nsys ]; then
-  nsys sessions list 2>/dev/null | grep -q kw$TAG && nsys stop --session=kw$TAG >/dev/null 2>&1
+  nsys sessions list 2>/dev/null | grep -q rs$TAG && nsys stop --session=rs$TAG >/dev/null 2>&1
   env $PROD_ENV LLAMA_EXPERT_STORE_SNAPSHOT=$PWD/snapshot/rs-$TAG.k3sn $EXTRA nsys launch --session-new=rs$TAG --trace=cuda,nvtx --cuda-graph-trace=node $BIN $ARGS > $OUT/server-$TAG.log 2>&1 & pid=$!
 else
   env $PROD_ENV LLAMA_EXPERT_STORE_SNAPSHOT=$PWD/snapshot/rs-$TAG.k3sn $EXTRA $BIN $ARGS > $OUT/server-$TAG.log 2>&1 & pid=$!
@@ -29,9 +29,9 @@ if [ $ok = 1 ]; then
   grep -a -c "CUDA0" $OUT/server-$TAG.log | sed "s/^/CUDA0 lines: /"
   if [ $MODE = nsys ]; then
     curl -s -m 900 127.0.0.1:18080/completion -H "Content-Type: application/json" -d "$P64" > /dev/null
-    nsys start --session=kw$TAG -o $PWD/nsys/rs-$TAG --force-overwrite=true > $OUT/$TAG.nsys.out 2>&1; sleep 2
+    nsys start --session=rs$TAG -o $PWD/nsys/rs-$TAG --force-overwrite=true > $OUT/$TAG.nsys.out 2>&1; sleep 2
     curl -s -m 900 127.0.0.1:18080/completion -H "Content-Type: application/json" -d "$P64" > $OUT/$TAG.r1.json
-    nsys stop --session=kw$TAG >> $OUT/$TAG.nsys.out 2>&1
+    nsys stop --session=rs$TAG >> $OUT/$TAG.nsys.out 2>&1
     python3 -c "import json,hashlib;d=json.load(open(\"$OUT/$TAG.r1.json\"));print(\"traced\",round(d[\"timings\"][\"predicted_per_second\"],2),\"tok/s md5\",hashlib.md5(d[\"content\"].encode()).hexdigest()[:10])"
   else
     python3 -I bench.py conc --url http://127.0.0.1:18080 --tag $TAG --n 1 --rounds 3 --n-predict 256 | tee -a $OUT/results.jsonl
