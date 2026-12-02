@@ -1,0 +1,4 @@
+./f53s4 reps=20 bench k=1 ntok=1: p50 2651 us p90 3380 us min 1941 us (3.04 GB/s of records) 5909118076 cycles,1333971186,100.00  9855181996 instructions,1333971186,100.00,1.67,insn per cycle 
+./f53s4 reps=220 bench k=1 ntok=1: p50 1833 us p90 2041 us min 1808 us (4.40 GB/s of records) 7339077606 cycles,1646296966,100.00  16650788850 instructions,1646296966,100.00,2.27,insn per cycle 
+../f53fast/f53s-fast reps=20 bench k=1 ntok=1: p50 1491 us p90 2176 us min 1464 us (5.41 GB/s of records) 5411953118 cycles,1209365617,100.00  8524882312 instructions,1209365617,100.00,1.58,insn per cycle 
+../f53fast/f53s-fast reps=220 bench k=1 ntok=1: p50 1431 us p90 1958 us min 1409 us (5.63 GB/s of records) 6931367912 cycles,1579870594,100.00  14082962081 instructions,1579870594,100.00,2.03,insn per cycle 

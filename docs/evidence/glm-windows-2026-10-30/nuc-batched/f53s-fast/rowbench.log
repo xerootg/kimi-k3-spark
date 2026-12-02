@@ -1,0 +1,19 @@
+random rows: 20000 x 4 (IQ2_XS/IQ3_XXS, both orders), fast_row3 vs fast_row2: 0 differ
+cpu 0 mode 2: 253.9 ns per row
+cpu 0 mode 3: 176.5 ns per row
+cpu 0 mode 7: 54.4 ns per row
+cpu 0 mode 12: 202.5 ns per row
+cpu 0 mode 13: 129.1 ns per row
+cpu 0 mode 17: 37.8 ns per row
+cpu 5 mode 2: 438.9 ns per row
+cpu 5 mode 3: 352.2 ns per row
+cpu 5 mode 7: 152.9 ns per row
+cpu 5 mode 12: 251.0 ns per row
+cpu 5 mode 13: 212.1 ns per row
+cpu 5 mode 17: 98.5 ns per row
+cpu 12 mode 2: 1003.3 ns per row
+cpu 12 mode 3: 817.1 ns per row
+cpu 12 mode 7: 373.9 ns per row
+cpu 12 mode 12: 587.8 ns per row
+cpu 12 mode 13: 484.7 ns per row
+cpu 12 mode 17: 246.7 ns per row
