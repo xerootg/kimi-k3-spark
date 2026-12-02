@@ -1,0 +1,7 @@
+// rxalloc.bt: inside r8152_poll, count and time high-order page allocations (rtl_get_free_rx -> alloc_rx_agg,
+// order 4 for the 48 KiB RTL8159 buffers) and time the whole poll call.
+kprobe:r8152_poll { @p[tid] = nsecs; }
+kretprobe:r8152_poll /@p[tid]/ { @poll_ns = hist(nsecs - @p[tid]); delete(@p[tid]); }
+kprobe:__alloc_pages /@p[tid]/ { @a[tid] = nsecs; @order[arg1] = count(); }
+kretprobe:__alloc_pages /@a[tid]/ { @alloc_ns = hist(nsecs - @a[tid]); delete(@a[tid]); }
+END { clear(@p); clear(@a); }

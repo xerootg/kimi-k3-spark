@@ -13,6 +13,16 @@ S() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$@"; }
 ctr() { S $NUC2 "ethtool -S $iface 2>/dev/null | grep -iE 'err|drop|miss|fifo|abort|undersize|fail' | grep -v ': 0\$' | tr -s ' ' | tr '\n' ';'"; }
 srv() { S $NUC2 "cd ~/kf/rtt-audit && (sudo nohup ./$1 serve 5555 -S -L 0 $sopt >/dev/null 2>&1 & echo \$! >/tmp/audit.$1.pid)"; sleep 0.5; }
 kill_srv() { S $NUC2 "sudo kill \$(cat /tmp/audit.$1.pid) 2>/dev/null; sudo pkill -x $1; rm -f /tmp/audit.$1.pid"; }
+# Never leave a spinning -S -L 0 process behind (it burns a core and keeps C-states off): on any exit, including
+# Ctrl-C or a failed ssh, stop the nuc2 servers (by pid file, then pkill -x) and any client still spinning on the
+# Spark (a client whose server died spins on recv until killed; ssh without a tty does not deliver SIGHUP to it).
+# Killing them closes /dev/cpu_dma_latency, which drops the PM QoS request.
+cleanup() {
+  kill_srv rrlat >/dev/null 2>&1; kill_srv udppp >/dev/null 2>&1
+  S $SPARK "sudo pkill -x rrlat; sudo pkill -x udppp" >/dev/null 2>&1
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
 irq() { S $NUC2 "awk '/^ *126:/{s=0; for(i=2;i<=NF && \$i ~ /^[0-9]+\$/;i++) s+=\$i; print s}' /proc/interrupts"; }
 
 echo "### $label  iface=$iface  sopt='$sopt' copt='$copt'  $(date -Is)"

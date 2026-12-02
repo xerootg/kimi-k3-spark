@@ -16,6 +16,8 @@ build/install notes: `tools/r8152-audit/patches/`. Driver source copy (GPL-2.0-o
   under 1 us at p50 and at most about 2 us on average. RX and TX are already zero-copy (page frags and
   scatter-gather), so B4 was already done. B2 cannot help one 16 KiB message. The biggest software cost on nuc2 TX is
   `usb_submit_urb` at 2-4 us per URB (xHCI plus IOMMU mapping), which is not driver code.
+  One driver-side candidate remains: about one order-4 (64 KiB) RX buffer allocation per round trip inside the NAPI
+  poll (A14). Patch 0004 lets that be A/B tested live after one module load; it is not measured.
 - **Real bugs:** BQL accounting has races between the URB-completion path and the tx-tasklet error paths, and between
   the tasklet and `ndo_start_xmit`. `tx_dropped` is counted twice when a TX URB fails. Patches written and
   compile-tested, not loaded.
@@ -65,14 +67,15 @@ Line numbers are in `tools/r8152-audit/src/src/r8152.c` (unpatched).
 | A2 | 2440, 2502 (URB callbacks) vs 2819, 2830, 3163, 3220, 3400, 3428, 3503 (tasklet error paths) | correctness | `netdev_completed_queue()` runs from the HCD giveback context and, on drop or error paths, from the tasklet on a different CPU. `dql_completed` assumes one completer. Rare (error paths only), but a corrupted DQL can stall the queue or hit the `BUG_ON`. | patch 0001 |
 | A3 | 3868 (`tx_bottom`) with 3219 and 3428 | correctness (stats) | When a fill fails, `tx_bottom` adds `agg->skb_num` to `tx_dropped`, but `r8152_tx_agg_fill` (3219) and `r8152_tx_agg_sg_fill` (via `rtl_drop_tx_skb`) already counted the same drops. Double count. | patch 0002 |
 | A4 | 2623 with 33379 | efficiency | RX buffers are 48 KiB, allocated with `alloc_pages(order 4)` = 64 KiB, so 25% of each is never used (100 aggs by default = 1.6 MiB idle). When `rtl_get_free_rx` has to grow (3608), it makes an order-4 `GFP_ATOMIC` allocation from softirq; under fragmentation that fails silently, and the frame falls back to the copy path. | report upstream; no patch |
-| A5 | 4193 (`tasklet_schedule` in `start_xmit`) | latency | B1 candidate. Measured with bpftrace (`bpf/hops.bt` v2, 15,152 samples): the time from the oldest waiting `start_xmit` entry to `bottom_half` entry, keyed by the tasklet pointer. The mode is the **512 ns-1 us bucket (median about 0.7 us), mean 2.0 us**. 86% are under 4 us, 97.5% under 8 us, and 0.3% over 16 us (max bucket 64-128 us). The sample includes the rest of `start_xmit` and three kprobes, so it is an upper bound on what inlining removes. The first version of the script keyed by CPU and reported a tail out to 128 ms; Copilot flagged the mis-correlation on PR #14, and that tail was an artefact. Inlining also has traps: the fill functions take `netif_tx_lock` (3187, 3472), which would deadlock inside `ndo_start_xmit`, and two concurrent fills could reorder frames. Gain under 1 us p50, at most about 2 us mean. | **rejected** (below the 3 us bar; still well under it at p50) |
+| A5 | 4193 (`tasklet_schedule` in `start_xmit`) | latency | B1 candidate. Measured with bpftrace (`bpf/hops.bt` v3, 20,557 samples, 0 stale): the time from the oldest waiting `start_xmit` entry to `bottom_half` entry, keyed by the tasklet pointer. The mode is the **512 ns-1 us bucket (median about 0.7 us), mean 2.0 us**. 87% are under 4 us, 97% under 8 us, and 0.5% over 16 us (max bucket 256-512 us). The v2 run gave the same picture. The sample includes the rest of `start_xmit` and three kprobes, so it is an upper bound on what inlining removes. The first version of the script keyed by CPU and reported a tail out to 128 ms; Copilot flagged the mis-correlation on PR #14, and that tail was an artefact. Inlining also has traps: the fill functions take `netif_tx_lock` (3187, 3472), which would deadlock inside `ndo_start_xmit`, and two concurrent fills could reorder frames. Gain under 1 us p50, at most about 2 us mean. | **rejected** (below the 3 us bar; still well under it at p50) |
 | A6 | 4556-4590 (`r8153_set_rx_early_size`) | latency | B2 candidate. Early size is a fill threshold: the device ends the bulk transfer when this much data is buffered. A 16 KiB message is about 18 KiB with descriptors. A threshold below that splits the message, and the tail then waits for the timer anyway. A threshold above it never fires before the timer. The end of a message is flushed by the aggregation timer (`rx-usecs`), which is already tunable. | **rejected** |
 | A7 | 4534 | latency | `USB_RX_EARLY_TIMEOUT` is hardcoded to 640 ns for the 8156B/8157/8159. It is already small. | no change |
 | A8 | 13708, 13822, 30274, 30464, 30643, 30868 (+ 13570-13576) | convenience | The default coalesce of 15 us is hardcoded per chip, so `rx-usecs 5` must be reapplied by ethtool after every probe or reset. | patch 0003 (`rx_coalesce_ns` module param); no latency change beyond the knob |
 | A9 | 3288-3355 (`rtl_skb_check`) + 3418 | latency, small | TCP transmits clones, and the descriptor is pushed into the headroom, so `pskb_expand_head` (or `__pskb_pull_tail`) runs on some TX skbs. Measured: 272 `pskb_expand_head` calls at 0.5-2 us and 3,416 `__pskb_pull_tail` calls per 3,000 round trips. Worth well under 1 us per round trip. | not patched |
 | A10 | 3195, 3480 | latency, small | `usb_autopm_get_interface_async` on every TX URB, even with runtime PM off (`power/control=on`): about 0.3 us median. | not patched |
 | A11 | (xHCI, not r8152) | latency | **`usb_submit_urb` takes 2-4 us per TX URB** (15,912 samples; 75% in 2-4 us). This is most of the 2-8 us TX bottom half. It covers xHCI TRB queueing and doorbell, plus IOMMU mapping of the scatterlist (nuc2 runs the IOMMU in `DMA-FQ`, lazy mode). Options, untested: `iommu=pt` (needs a reboot) or the driver's non-SG copy mode (one contiguous buffer, one mapping; needs a reload). Best case is about 1-2 us. | noted; needs a reboot or reload to test |
-| A12 | 2341-2409, 3946-3955 | none | `read_bulk_callback` return → next `r8152_poll` on any CPU (bpftrace v2, oldest pending completion): bimodal. There is a 0.13-4 us group, and a 4-8 us mode (6,418 of 17,949 samples). The 4-8 us group most likely holds completions that land while the receiving thread is in its own send path, so nothing polls until it returns (for example, the Spark's ACKs during the reply). The script cannot separate those from the request frames on the critical path. The first per-CPU version saw only polls on the IRQ CPU and reported 0.25-1 us. nuc2 has `net.core.busy_read=busy_poll=50` set globally, so the spinning receiver calls `r8152_poll` about 37 times per USB completion. This is harmless, and the NAPI work runs in the busy-poll loop without a softirq hop. | no change |
+| A12 | 2341-2409, 3616-3835 | measured, not a driver hop | RX enqueue → first frame of that aggregate handed to the stack (bpftrace `hops.bt` v3). The stamp is taken at `read_bulk_callback` only when the URB will be queued (status 0, length ≥ 60). It is keyed by the aggregate's page and consumed by the first `skb_add_rx_frag()` on that page, so every sample belongs to one aggregate (29,396 full-size-frame aggregates; small copied frames give no sample). Result: **median 8-16 us, mean 15.4 us**, 18% under 2 us, 12% over 32 us. That is not a driver hop. It includes (a) the time nobody polls, because nuc2's spinning server is in its own send path (TX bottom half 2-8 us plus TCP), (b) earlier aggregates being processed in the same poll, and (c) the allocation churn in A14. **The critical-path share cannot be isolated with this method, so no RX driver-hop number is claimed.** The earlier versions of this row (0.25-1 us, then 4-8 us) came from timestamps that were not tied to the aggregate; Copilot rounds 1-2 on PR #14 caught both. nuc2 has `net.core.busy_read=busy_poll=50` set globally, so `r8152_poll` runs about 45 times per USB completion from the busy-poll loop. | no number claimed |
+| A14 | 3586-3613 (`rtl_get_free_rx`), 2615-2650 (`alloc_rx_agg`) | latency, candidate | **RX aggregate alloc/free churn in the NAPI poll.** bpftrace (`bpf/rxalloc.bt`, `trackA-bpf-rxalloc.log`): 2,708 **order-4 (64 KiB) page allocations inside `r8152_poll` in 3,000 round trips**, about one per round trip. The pool is capped at `rx_pending` (100), so each allocation is matched by a free: `rtl_get_free_rx` frees a surplus aggregate once `rx_agg_free_ref` runs out, then allocates a new one with `GFP_ATOMIC` as soon as none is free (pages are still held by skbs in the socket queue). Allocations inside the poll take 0.13-16 us; the slow 1-16 us group (about 4,000 calls) matches the order-4 count. This sits before the first frame of an aggregate reaches the stack, so it may be on the critical path. Estimated 1-5 us per round trip, unmeasured. | patch 0004 (`rx_agg_keep`, runtime-writable module param, default off); compile-tested; needs one module load, then a live A/B |
 | A13 | 4144-4196 | none | `start_xmit` reads `tx_free` without the lock to decide whether to schedule the tasklet. A stale read only delays the send to the next completion, which reschedules the tasklet (2460, 2522). Benign; mainline does the same. | no change |
 
 Things checked and found equal to mainline (no finding): the RX budget handling and `rx_queue` spill, URB
@@ -218,7 +221,9 @@ What is left on the 10G path, ranked by size:
 2. The knobs from the earlier session, made persistent (IMOD 0, rx-usecs 5, spinning receiver): -25 us. Not yet
    persistent on nuc2; this audit left it at stock.
 3. `iommu=pt` or the non-SG TX mode: about 1-2 us, needs a reboot or reload.
-4. Driver patches: under 1 us. Not worth loading for latency; load 0001/0002 only for correctness.
+4. Driver patches: B1 under 1 us, not worth loading. Patch 0004 (`rx_agg_keep`) targets the RX aggregate
+   allocation churn (A14). It is the only driver change with a plausible 1-5 us, and it needs one module load to
+   test. 0001/0002 are for correctness.
 
 The floor remains about 70 us min / 80 us p50 for 16 KiB on this adapter, so the earlier verdict stands: the
 NUC route stays roughly level with today unless the link becomes PCIe (RoCE) or Thunderbolt.
@@ -235,6 +240,15 @@ Restored and checked:
   this has no effect).
 - No module loaded or unloaded, no DKMS state changed, no reboot. EEE, pause and MTU settings were not touched.
 
+Leftover check (after Copilot round 2): no `rrlat`, `udppp`, `udpgso` or `bpftrace` process is running on nuc2 or the
+Spark. `measure.sh` now traps EXIT, INT, TERM and HUP. On exit it stops the nuc2 servers (by pid file, then
+`pkill -x`) and any client still spinning on the Spark, so an interrupted run cannot leave a `-S -L 0` process
+burning a core with C-states held off. A killed process's `/dev/cpu_dma_latency` fd is closed by the kernel, which
+drops the PM QoS request. One standing holder exists on the Spark, and it is not from this audit: a container
+started Thursday 2026-11-19 holds `/host-dev/cpu_dma_latency` at 0 permanently (`sh -c 'exec 3>/host-dev/cpu_dma_latency ...'`,
+PIDs 16480 and 3769774). So the Spark side ran with deep C-states off for every measurement, before and during this
+audit.
+
 Added: `~/kf/rtt-audit/` (fixed udppp, rrlat, xhci_imod.py, bpftrace scripts) on nuc2 and the Spark, and
 `~/kf/r8152-audit-build/` (patched source and `r8152.ko`, not installed) on nuc2. Stray files in `/tmp`:
 `audit.*` pid files and bpftrace output.
@@ -242,9 +256,9 @@ Added: `~/kf/rtt-audit/` (fixed udppp, rrlat, xhci_imod.py, bpftrace scripts) on
 ## Files
 
 - `tools/r8152-audit/measure.sh`: one measurement set (TCP 16 KiB, UDP 16 KiB, UDP 64 B, iperf3, counters).
-- `tools/r8152-audit/bpf/hops.bt` (v2: samples keyed by tasklet, URB and device, not by CPU), `txbh.bt`: driver hop
-  timing. v2 also gives the TX URB time from submission to completion, matched per URB: 8-32 us for 83% of URBs, no
-  failed submissions.
-- `tools/r8152-audit/patches/`: 0001-0003 and the README (compile, DKMS side-by-side, bond-safe swap, nuc1 notes).
+- `tools/r8152-audit/bpf/hops.bt` (v3: samples keyed by tasklet, URB and RX-aggregate page, not by CPU), `txbh.bt`,
+  `rxalloc.bt`: driver hop timing. v3 also gives the TX URB time from submission to completion, matched per URB:
+  8-32 us for 77% of URBs, no failed submissions.
+- `tools/r8152-audit/patches/`: 0001-0004 and the README (compile, DKMS side-by-side, bond-safe swap, nuc1 notes).
 - `docs/evidence/glm-windows-2026-10-30/tp/rtt/audit/`: `trackA-knobs.log`, `trackA-bpf-hops.log`,
-  `trackA-bpf-txbh.log`, `trackB-2g5.log`, `trackC-readonly.log`, `trackC-bond-hash.log`, `trackC-qdisc.log`.
+  `trackA-bpf-txbh.log`, `trackA-bpf-rxalloc.log`, `trackB-2g5.log`, `trackC-readonly.log`, `trackC-bond-hash.log`, `trackC-qdisc.log`.

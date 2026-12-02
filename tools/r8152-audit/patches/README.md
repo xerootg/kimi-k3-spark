@@ -8,6 +8,7 @@ on the NUCs, copied read-only to `../src/`). Findings and measurements: `docs/NU
 | `0001-bql-serialize-completions-and-workaround-producer.patch` | correctness | All BQL completions go through one spinlock (URB completion and tx-tasklet error paths can run at the same time; `dql_completed()` allows one completer). The checksum-workaround path calls `netdev_sent_queue()` from the tasklet; it now holds the tx queue lock like `ndo_start_xmit` does. |
 | `0002-tx-dropped-double-count.patch` | correctness (stats) | `tx_bottom()` added `agg->skb_num` to `tx_dropped` after the fill functions had already counted the same drops. |
 | `0003-rx_coalesce_ns-module-param.patch` | convenience | `rx_coalesce_ns` module parameter: the default RX aggregation timeout applied at chip init. `rx_coalesce_ns=5000` gives the measured best `rx-usecs 5` without an ethtool hook. No latency change beyond the ethtool knob itself. |
+| `0004-rx_agg_keep-module-param.patch` | latency candidate | `rx_agg_keep` module parameter (bool, runtime-writable via `/sys/module/r8152/parameters/rx_agg_keep`, default 0 = stock). It stops `rtl_get_free_rx` from freeing surplus RX aggregates that it then has to reallocate (order 4, `GFP_ATOMIC`, inside the NAPI poll; about one per round trip measured on nuc2, audit row A14). Unmeasured; once loaded it can be A/B tested live by writing 0 or 1. |
 
 None of these were loaded. On nuc2 the USB 10G NIC is the primary slave of `bond0`, which carries the node IP and
 flannel, so the module was not reloaded (the rule for this audit). They were compile-tested on nuc2 against
@@ -51,6 +52,7 @@ echo enp86s0 | sudo tee /sys/class/net/bond0/bonding/active_slave
 sudo dkms uninstall realtek-r8152/2.22.1 -k $(uname -r)
 sudo dkms install  realtek-r8152/2.22.1-haley1 -k $(uname -r)
 sudo modprobe -r r8152 && sudo modprobe r8152 rx_coalesce_ns=5000
+echo 1 | sudo tee /sys/module/r8152/parameters/rx_agg_keep   # A/B: 0 = stock, 1 = keep surplus aggregates
 cat /proc/net/bonding/bond0                            # enx... must be listed as a slave again
 echo enx34c8d6b3077e | sudo tee /sys/class/net/bond0/bonding/active_slave
 ```

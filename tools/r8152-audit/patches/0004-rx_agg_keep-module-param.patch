@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Haley Grandle <haley.grandle@gmail.com>
+Date: Tue, 1 Dec 2026 17:51:17 -0800
+Subject: [PATCH 4/4] r8152: rx_agg_keep module parameter to stop RX aggregate
+ alloc/free churn
+
+---
+ src/r8152.c | 16 +++++++++++++++-
+ 1 file changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/src/r8152.c b/src/r8152.c
+index 8f6fa8f..d7e4aef 100644
+--- a/src/r8152.c
++++ b/src/r8152.c
+@@ -1174,6 +1174,19 @@ module_param(rx_coalesce_ns, int, 0644);
+ MODULE_PARM_DESC(rx_coalesce_ns,
+ 		 "default rx aggregation timeout in ns (-1 = chip default, max 524280)");
+ 
++/* rtl_get_free_rx() frees a surplus RX aggregate once rx_agg_free_ref runs out
++ * and allocates a new one (order 4 = 64 KiB for the 48 KiB RTL8159 buffer,
++ * GFP_ATOMIC, inside the NAPI poll) as soon as no free one is left. Under a
++ * request/response load on nuc2 that is about one order-4 allocation per round
++ * trip, on the RX path before the first frame of the aggregate reaches the
++ * stack. rx_agg_keep=1 keeps surplus aggregates instead (the pool is still
++ * capped at rx_pending). Writable at runtime for A/B tests; 0 = stock.
++ */
++static bool rx_agg_keep;
++module_param(rx_agg_keep, bool, 0644);
++MODULE_PARM_DESC(rx_agg_keep,
++		 "keep surplus rx aggregates instead of freeing them (0 = stock)");
++
+ static u32 rtl_default_coalesce(u32 chip_default)
+ {
+ 	int v = READ_ONCE(rx_coalesce_ns);
+@@ -3634,7 +3647,8 @@ static struct rx_agg *rtl_get_free_rx(struct r8152 *tp, gfp_t mflags)
+ 			}
+ 			if (tp->rx_agg_free_ref) {
+ 				tp->rx_agg_free_ref--;
+-			} else if (rx_count_exceed(tp)) {
++			} else if (!READ_ONCE(rx_agg_keep) &&
++				   rx_count_exceed(tp)) {
+ 				list_del_init(&agg->list);
+ 				free_rx_agg(tp, agg);
+ 			}
+-- 
+2.56.1
+
