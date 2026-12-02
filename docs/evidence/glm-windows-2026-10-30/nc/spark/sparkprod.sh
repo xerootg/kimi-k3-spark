@@ -1,6 +1,9 @@
 #!/bin/bash
 # sparkprod.sh down|up : glm53-spark to 0 (wait until the pod is gone), or back to 1 (wait Ready) and verify the gold through
 # the kimi-k3 Service from the Spark (key via stdin, never printed).
+# required host addresses, checked before anything changes state
+: "${SPARK_IP:?set SPARK_IP}"
+: "${K8S_API_IP:?set K8S_API_IP}"
 K="kubectl --server=https://${K8S_API_IP:?set K8S_API_IP}:6443 --tls-server-name=kubernetes"
 D=$(dirname "$0")
 case $1 in

@@ -5,6 +5,9 @@
 # server by the pids in /srv/glm-5.3-flash/legs-nc3/, removes the keys and the per-leg snapshots, puts glm53-spark back
 # to 1 replica (sparkprod.sh up: waits Ready, verifies the gold through the Service) and writes a note to the
 # coordination file.
+# required host addresses, checked before anything changes state
+: "${SPARK_IP:?set SPARK_IP}"
+: "${K8S_API_IP:?set K8S_API_IP}"
 DL=$1; MARK=$2
 SP=/claude/claude-1000/-home-xero-repos-argo-things/fd7931bb-f519-4321-a3de-81d4f945b7bf/scratchpad
 PROD=$SP/nc/k3s/docs/evidence/glm-windows-2026-10-30/nc/spark/sparkprod.sh
