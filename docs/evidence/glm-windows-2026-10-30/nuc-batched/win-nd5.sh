@@ -8,7 +8,7 @@ BIN=$HOME/llama-k3-nd/build-nd/bin/llama-server; export LD_LIBRARY_PATH="$HOME/l
 export CTX=262144
 source $HOME/nd/ndlib.sh
 EXM="GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1"
-REM="LLAMA_EXPERT_STORE_REMOTE=192.168.4.249:19700,192.168.4.250:19700 LLAMA_EXPERT_STORE_REMOTE_SET=$HOME/nd/nuc2.set,$HOME/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_SPIN_US=5000"
+REM="LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=$HOME/nd/nuc2.set,$HOME/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_SPIN_US=5000"
 stats() { grep -a "BATCHED\|remote box [01] (192.*posts\|valve: host\|hit rate" $OUT/server-$1.log | tail -8 | cut -c1-600; }
 legs() { mb solo --tag $1 --n 1; mb multi --tag $1 --n 2 --rounds 3; mb multi --tag $1 --n 4 --rounds 3; }
 if start R0 4 $EXM; then legs R0; stop; stats R0; fi

@@ -4,7 +4,7 @@ You work alone, unattended, with a hard deadline: **write RESULT.md in this dire
 even if some legs did not run. Numbers over prose. Do not ask questions; decide and note the decision.
 
 ## Machine
-- `ssh ubuntu@192.222.50.246` (gh200-dev): aarch64 Grace + 1 H100-class GPU (96 GB HBM3, sm_90), 525 GB host RAM,
+- `ssh ubuntu@<gh200-ip>` (gh200-dev): aarch64 Grace + 1 H100-class GPU (96 GB HBM3, sm_90), 525 GB host RAM,
   64 KiB pages. Passwordless sudo, but you should not need it.
 - The production server (Kubernetes deployment glm53-gh200) is scaled to 0 by the supervisor. The GPU is free.
   **Never touch Kubernetes (no kubectl).** The supervisor restores production afterwards.

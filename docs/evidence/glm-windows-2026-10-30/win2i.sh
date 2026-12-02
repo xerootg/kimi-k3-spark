@@ -88,7 +88,7 @@ end=time.monotonic()+120
 # one 6144-float NaN sentinel row: protocol health only, not exactness proof.
 while time.monotonic()<end:
     try:
-        with socket.create_connection(('192.168.4.249',19600),timeout=min(2,end-time.monotonic())) as s:
+        with socket.create_connection(('<nuc2-ip>',19600),timeout=min(2,end-time.monotonic())) as s:
             s.settimeout(min(2,max(.001,end-time.monotonic())))
             s.sendall(struct.pack('<17i',1,-1,*([0]*15))+bytes(6144*4))
             data=bytearray()
@@ -98,7 +98,7 @@ while time.monotonic()<end:
                 if not b: raise OSError('short reply')
                 data.extend(b)
             assert all(math.isnan(v[0]) for v in struct.iter_unpack('<f',data))
-            print('PRECONDITION nuc2:19600 (192.168.4.249) k3x NaN sentinel health OK')
+            print('PRECONDITION nuc2:19600 (<nuc2-ip>) k3x NaN sentinel health OK')
             break
     except (OSError,AssertionError):
         time.sleep(min(1,max(0,end-time.monotonic())))
@@ -140,7 +140,7 @@ leg() { local name=$1 deadline=$2 i left ready=0
   local -a remote=()
   if ((deadline)); then
     # Engine parser requires literal IPv4, not a DNS hostname.
-    remote=(LLAMA_EXPERT_STORE_REMOTE=192.168.4.249:19600
+    remote=(LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19600
       LLAMA_EXPERT_STORE_REMOTE_SET=/srv/glm-5.3/legs/I-remote.set
       LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US="$deadline" LLAMA_EXPERT_STORE_REMOTE_ROWS=1)
   fi

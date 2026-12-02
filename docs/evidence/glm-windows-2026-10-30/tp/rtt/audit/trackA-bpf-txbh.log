@@ -1,6 +1,6 @@
 IR0_IMOD was 0x000000a0: interval 160 x 250ns = 40.00 us
 IR0_IMOD now 0x00000000: interval 0 x 250ns = 0.00 us
-tcp16k under bpftrace: 192.168.4.249 req=16384 resp=16384 n=3000 gap=0: p50 84  p90 145  p99 178  min 72  max 3139 us | req spread at server p50 3.5 p90 4.0 us
+tcp16k under bpftrace: <nuc2-ip> req=16384 resp=16384 n=3000 gap=0: p50 84  p90 145  p99 178  min 72  max 3139 us | req spread at server p50 3.5 p90 4.0 us
 Attaching 10 probes...
 
 

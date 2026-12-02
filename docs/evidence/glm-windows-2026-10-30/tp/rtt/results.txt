@@ -80,17 +80,17 @@ udppp    nuc2>spark     spinL0   16384 sport=40002 sparkTX=r8127 sparkRX=r8127 |
 udppp    nuc2>nuc1      spinL0   16384 sport=40000 sparkTX=mlx5 sparkRX=r8127 | size=16384 chunks=12 n=1800 lost=0  min=188.4 p50=243.9 p90=326.0 p99=502.6 max=1980.5 mean=261.0 us
 
 ## TCP baseline (rrlat) + coalescing variants
-rrlat    spark>nuc1     spin        64 sport=40000 sparkTX=mlx5 sparkRX=mlx5 | 192.168.4.248 req=64 resp=64 n=2000 gap=0: p50 81  p90 113  p99 223  min 41  max 646 us | req spread at server p50 0.3 p90 0.6 us
-rrlat    spark>nuc2     spin        64 sport=40000 sparkTX=r8127 sparkRX=mlx5 | 192.168.4.249 req=64 resp=64 n=2000 gap=0: p50 80  p90 103  p99 205  min 44  max 553 us | req spread at server p50 0.3 p90 0.4 us
-rrlat    nuc1>spark     spin        64 sport=40000 sparkTX=mlx5 sparkRX=mlx5 | 192.168.4.209 req=64 resp=64 n=2000 gap=0: p50 80  p90 103  p99 221  min 41  max 784 us | req spread at server p50 0.2 p90 0.2 us
-rrlat    nuc2>spark     spin        64 sport=40000 sparkTX=r8127 sparkRX=mlx5 | 192.168.4.209 req=64 resp=64 n=2000 gap=0: p50 81  p90 92  p99 179  min 45  max 495 us | req spread at server p50 0.2 p90 0.2 us
-rrlat    nuc2>nuc1      spin        64 sport=40000 sparkTX=r8127 sparkRX=mlx5 | 192.168.4.248 req=64 resp=64 n=2000 gap=0: p50 85  p90 164  p99 237  min 70  max 783 us | req spread at server p50 0.3 p90 0.5 us
-rrlat    spark>nuc2     spinL0      64 sport=40000 sparkTX=r8127 sparkRX=mlx5 | 192.168.4.249 req=64 resp=64 n=2000 gap=0: p50 80  p90 93  p99 175  min 42  max 460 us | req spread at server p50 0.3 p90 0.4 us
-rrlat    spark>nuc2     blk         64 sport=40000 sparkTX=mlx5 sparkRX=r8127 | 192.168.4.249 req=64 resp=64 n=2000 gap=0: p50 89  p90 158  p99 223  min 48  max 1720 us | req spread at server p50 0.4 p90 0.5 us
-rrlat    spark>nuc1     spin     16384 sport=40000 sparkTX=r8127 sparkRX=mlx5 | 192.168.4.248 req=16384 resp=16384 n=2000 gap=0: p50 131  p90 188  p99 307  min 94  max 967 us | req spread at server p50 2.7 p90 3.3 us
-rrlat    spark>nuc2     spin     16384 sport=40000 sparkTX=mlx5 sparkRX=mlx5 | 192.168.4.249 req=16384 resp=16384 n=2000 gap=0: p50 120  p90 150  p99 228  min 90  max 279 us | req spread at server p50 3.0 p90 3.6 us
-rrlat    nuc1>spark     spin     16384 sport=40000 sparkTX=r8127 sparkRX=mlx5 | 192.168.4.209 req=16384 resp=16384 n=2000 gap=0: p50 143  p90 186  p99 285  min 99  max 811 us | req spread at server p50 7.8 p90 23.2 us
-rrlat    nuc2>spark     spin     16384 sport=40000 sparkTX=mlx5 sparkRX=r8127 | 192.168.4.209 req=16384 resp=16384 n=2000 gap=0: p50 121  p90 145  p99 227  min 89  max 398 us | req spread at server p50 0.8 p90 0.9 us
-rrlat    nuc2>nuc1      spin     16384 sport=40000 sparkTX=mlx5 sparkRX=r8127 | 192.168.4.248 req=16384 resp=16384 n=2000 gap=0: p50 185  p90 276  p99 384  min 143  max 1149 us | req spread at server p50 3.0 p90 14.9 us
-rrlat    spark>nuc2     spinL0   16384 sport=40000 sparkTX=r8127 sparkRX=r8127 | 192.168.4.249 req=16384 resp=16384 n=2000 gap=0: p50 121  p90 143  p99 192  min 90  max 747 us | req spread at server p50 3.4 p90 8.2 us
-rrlat    spark>nuc2     blk      16384 sport=40000 sparkTX=r8127 sparkRX=r8127 | 192.168.4.249 req=16384 resp=16384 n=2000 gap=0: p50 156  p90 219  p99 261  min 138  max 1596 us | req spread at server p50 6.5 p90 10.4 us
+rrlat    spark>nuc1     spin        64 sport=40000 sparkTX=mlx5 sparkRX=mlx5 | <nuc1-ip> req=64 resp=64 n=2000 gap=0: p50 81  p90 113  p99 223  min 41  max 646 us | req spread at server p50 0.3 p90 0.6 us
+rrlat    spark>nuc2     spin        64 sport=40000 sparkTX=r8127 sparkRX=mlx5 | <nuc2-ip> req=64 resp=64 n=2000 gap=0: p50 80  p90 103  p99 205  min 44  max 553 us | req spread at server p50 0.3 p90 0.4 us
+rrlat    nuc1>spark     spin        64 sport=40000 sparkTX=mlx5 sparkRX=mlx5 | <spark-ip> req=64 resp=64 n=2000 gap=0: p50 80  p90 103  p99 221  min 41  max 784 us | req spread at server p50 0.2 p90 0.2 us
+rrlat    nuc2>spark     spin        64 sport=40000 sparkTX=r8127 sparkRX=mlx5 | <spark-ip> req=64 resp=64 n=2000 gap=0: p50 81  p90 92  p99 179  min 45  max 495 us | req spread at server p50 0.2 p90 0.2 us
+rrlat    nuc2>nuc1      spin        64 sport=40000 sparkTX=r8127 sparkRX=mlx5 | <nuc1-ip> req=64 resp=64 n=2000 gap=0: p50 85  p90 164  p99 237  min 70  max 783 us | req spread at server p50 0.3 p90 0.5 us
+rrlat    spark>nuc2     spinL0      64 sport=40000 sparkTX=r8127 sparkRX=mlx5 | <nuc2-ip> req=64 resp=64 n=2000 gap=0: p50 80  p90 93  p99 175  min 42  max 460 us | req spread at server p50 0.3 p90 0.4 us
+rrlat    spark>nuc2     blk         64 sport=40000 sparkTX=mlx5 sparkRX=r8127 | <nuc2-ip> req=64 resp=64 n=2000 gap=0: p50 89  p90 158  p99 223  min 48  max 1720 us | req spread at server p50 0.4 p90 0.5 us
+rrlat    spark>nuc1     spin     16384 sport=40000 sparkTX=r8127 sparkRX=mlx5 | <nuc1-ip> req=16384 resp=16384 n=2000 gap=0: p50 131  p90 188  p99 307  min 94  max 967 us | req spread at server p50 2.7 p90 3.3 us
+rrlat    spark>nuc2     spin     16384 sport=40000 sparkTX=mlx5 sparkRX=mlx5 | <nuc2-ip> req=16384 resp=16384 n=2000 gap=0: p50 120  p90 150  p99 228  min 90  max 279 us | req spread at server p50 3.0 p90 3.6 us
+rrlat    nuc1>spark     spin     16384 sport=40000 sparkTX=r8127 sparkRX=mlx5 | <spark-ip> req=16384 resp=16384 n=2000 gap=0: p50 143  p90 186  p99 285  min 99  max 811 us | req spread at server p50 7.8 p90 23.2 us
+rrlat    nuc2>spark     spin     16384 sport=40000 sparkTX=mlx5 sparkRX=r8127 | <spark-ip> req=16384 resp=16384 n=2000 gap=0: p50 121  p90 145  p99 227  min 89  max 398 us | req spread at server p50 0.8 p90 0.9 us
+rrlat    nuc2>nuc1      spin     16384 sport=40000 sparkTX=mlx5 sparkRX=r8127 | <nuc1-ip> req=16384 resp=16384 n=2000 gap=0: p50 185  p90 276  p99 384  min 143  max 1149 us | req spread at server p50 3.0 p90 14.9 us
+rrlat    spark>nuc2     spinL0   16384 sport=40000 sparkTX=r8127 sparkRX=r8127 | <nuc2-ip> req=16384 resp=16384 n=2000 gap=0: p50 121  p90 143  p99 192  min 90  max 747 us | req spread at server p50 3.4 p90 8.2 us
+rrlat    spark>nuc2     blk      16384 sport=40000 sparkTX=r8127 sparkRX=r8127 | <nuc2-ip> req=16384 resp=16384 n=2000 gap=0: p50 156  p90 219  p99 261  min 138  max 1596 us | req spread at server p50 6.5 p90 10.4 us

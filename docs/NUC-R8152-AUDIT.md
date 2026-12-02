@@ -1,6 +1,6 @@
 # NUC USB 10GbE audit: r8152 2.22.1, the onboard 2.5GbE, and the switch path
 
-Date: Tuesday 2026-12-01 (evening, Pacific). Boxes: the Spark (192.168.4.209, client) and nuc2 (192.168.4.249,
+Date: Tuesday 2026-12-01 (evening, Pacific). Boxes: the Spark (<spark-ip>, client) and nuc2 (<nuc2-ip>,
 server). nuc1 was not touched. Raw logs: `docs/evidence/glm-windows-2026-10-30/tp/rtt/audit/`. Patches and the
 build/install notes: `tools/r8152-audit/patches/`. Driver source copy (GPL-2.0-only, read-only reference):
 `tools/r8152-audit/src/`; mainline `r8152.c` (v6.8 and current master) for comparison: `tools/r8152-audit/mainline/`.
@@ -35,7 +35,7 @@ build/install notes: `tools/r8152-audit/patches/`. Driver source copy (GPL-2.0-o
 ## Blocker for track A step 4
 
 nuc2's USB 10G (`enx34c8d6b3077e`, RTL8159, r8152 2.22.1) is the **primary slave of `bond0`** (active-backup,
-`primary usb10g`, `primary_reselect always`). `bond0` carries the node IP 192.168.4.249, the default route and
+`primary usb10g`, `primary_reselect always`). `bond0` carries the node IP <nuc2-ip>, the default route and
 flannel. The audit rule says not to unload the module live when the 10G is the cluster interface, so no patched
 module was loaded. A reload would drop the slave from the bond, fail over to `enp86s0`, and depend on netplan putting
 the re-created interface back into the bond. The patches were compile-tested on nuc2 instead (clean build against
@@ -146,7 +146,7 @@ The 2.5G is the steadier link: p90 and p99 sit within 25 us of its p50. But its 
 | EEE | nuc2 USB 10G: `enabled - inactive`, Tx LPI off (partner does not advertise). nuc2 I226: disabled. Spark r8127: disabled. Spark mlx5: not applicable (DAC). The r8152 driver advertises 100M/1G/10G EEE for the 8159 (`r8152.c:33384`) but negotiates nothing here. | not run: there is no active LPI to remove. `ethtool --set-eee` on the r8152 restarts autonegotiation, which would flap the bond primary for nothing | **no gain available**. EEE needs both ends; with every host end off or inactive, LPI cannot be in use on these links |
 | Flow control | nuc2 USB 10G off/off. nuc2 I226 RX on / TX off. Spark r8127 on/on but negotiated off. Spark mlx5 forced on/on. **All pause counters are 0** on nuc2 (both NICs) and on the Spark (mlx5, r8127). | not run: no pause frames were sent or received in 7 days of uptime, including the iperf3 runs | not a factor for ping-pong. Leave it |
 | Jumbo frames | Driver maxima: r8152/8159 16362, I226 9216, r8127 9194, mlx5 9978. nuc2 `bond0` 1500; **Spark `bond0` and `bond0.3` 1500**; flannel MTU 1370. | **blocked**: a jumbo path needs the Spark bond MTU raised, which this audit may not touch. `ping -M do -s 8972` cannot leave nuc2 at MTU 1500 | estimate below |
-| Switch forwarding | 10G path: Lenovo/IBM RackSwitch G8124-E (NOS 7.7.5, mgmt 192.168.49.50, LLDP from the Spark): **cut-through, about 570 ns** ([Lenovo Press TIPS1271](https://lenovopress.lenovo.com/tips1271-lenovo-rackswitch-g8124e)). 2.5G path: Omada root switch (model not visible from the hosts: nuc2 has no lldpd) then the uplink to the G8124-E. Omada access switches are store-and-forward. | - | per-hop cost in the arithmetic below |
+| Switch forwarding | 10G path: Lenovo/IBM RackSwitch G8124-E (NOS 7.7.5, mgmt <switch-ip>, LLDP from the Spark): **cut-through, about 570 ns** ([Lenovo Press TIPS1271](https://lenovopress.lenovo.com/tips1271-lenovo-rackswitch-g8124e)). 2.5G path: Omada root switch (model not visible from the hosts: nuc2 has no lldpd) then the uplink to the G8124-E. Omada access switches are store-and-forward. | - | per-hop cost in the arithmetic below |
 | Spark bond slave (layer3+4 hash) | Spark `bond0` = 802.3ad of r8127 (10GBASE-T) and mlx5 (DAC), both to the G8124-E. The source port chooses the Spark's TX slave; the G8124-E's LAG hash chooses the Spark's RX slave. | 4 source ports, IMOD 0 + rx5 (`trackC-bond-hash.log`) | **mlx5 both ways: TCP 82-87 p50, UDP 125-137. r8127 both ways: TCP 98, UDP 169. Mixed: TCP 88, UDP 152.** The r8127 side costs about 16 us TCP and 40 us UDP per round trip. That is one 10GBASE-T PHY pair (about 2-3 us per PHY each way) plus its moderation (`rx-usecs 2, rx-frames 32, tx-usecs 8, tx-frames 32`) |
 | Other Omada port features | Only matter on the 2.5G path, which loses anyway. | - | listed for Haley below |
 

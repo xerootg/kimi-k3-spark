@@ -7,11 +7,11 @@ tx-frames:	32
 netlink error: Operation not supported
 IR0_IMOD was 0x000000a0: interval 160 x 250ns = 40.00 us
 IR0_IMOD now 0x00000000: interval 0 x 250ns = 0.00 us
-qdisc fq (stock)   192.168.4.249 req=16384 resp=16384 n=3000 gap=0: p50 81  p90 148  p99 182  min 69  max 571 us | req spread at server p50 3.1 p90 3.9 us
-qdisc fq (stock)   192.168.4.249 req=16384 resp=16384 n=3000 gap=0: p50 81  p90 154  p99 182  min 73  max 639 us | req spread at server p50 3.2 p90 3.9 us
+qdisc fq (stock)   <nuc2-ip> req=16384 resp=16384 n=3000 gap=0: p50 81  p90 148  p99 182  min 69  max 571 us | req spread at server p50 3.1 p90 3.9 us
+qdisc fq (stock)   <nuc2-ip> req=16384 resp=16384 n=3000 gap=0: p50 81  p90 154  p99 182  min 73  max 639 us | req spread at server p50 3.2 p90 3.9 us
 qdisc pfifo_fast 8001: root refcnt 2 bands 3 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1
-qdisc pfifo_fast    192.168.4.249 req=16384 resp=16384 n=3000 gap=0: p50 81  p90 151  p99 179  min 73  max 362 us | req spread at server p50 3.2 p90 3.9 us
-qdisc pfifo_fast    192.168.4.249 req=16384 resp=16384 n=3000 gap=0: p50 85  p90 147  p99 180  min 73  max 616 us | req spread at server p50 3.2 p90 4.0 us
+qdisc pfifo_fast    <nuc2-ip> req=16384 resp=16384 n=3000 gap=0: p50 81  p90 151  p99 179  min 73  max 362 us | req spread at server p50 3.2 p90 3.9 us
+qdisc pfifo_fast    <nuc2-ip> req=16384 resp=16384 n=3000 gap=0: p50 85  p90 147  p99 180  min 73  max 616 us | req spread at server p50 3.2 p90 4.0 us
 qdisc fq 8002: root refcnt 2 limit 10000p flow_limit 100p buckets 1024 orphan_mask 1023 quantum 3028b initial_quantum 15140b low_rate_threshold 550Kbit refill_delay 40ms timer_slack 10us horizon 10s horizon_drop 
 IR0_IMOD was 0x00000000: interval 0 x 250ns = 0.00 us
 IR0_IMOD now 0x000000a0: interval 160 x 250ns = 40.00 us

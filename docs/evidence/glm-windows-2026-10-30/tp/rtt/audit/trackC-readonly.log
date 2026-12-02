@@ -79,8 +79,8 @@ TX:		on
 mtu 1500
 mtu 68
 maxmtu 9978
-bond0            UP             192.168.1.111/24 fd9c:2725:851d:418b:3594:f0a7:c8e5:602/64 fd9c:2725:851d:418b:643f:8cec:cf10:2921/64 fd9c:2725:851d:418b:64fc:ec98:867f:b307/64 fe80::8d3d:54df:6831:b432/64 
-bond0.3@bond0    UP             192.168.4.209/22 
+bond0            UP             <lan-host-ip>/24 fd9c:2725:851d:418b:3594:f0a7:c8e5:602/64 fd9c:2725:851d:418b:643f:8cec:cf10:2921/64 fd9c:2725:851d:418b:64fc:ec98:867f:b307/64 fe80::8d3d:54df:6831:b432/64 
+bond0.3@bond0    UP             <spark-ip>/22 
 mtu 1500
 mtu 1500
 /usr/sbin/lldpctl
@@ -92,7 +92,7 @@ Interface:    enP7s7, via: LLDP, RID: 5, Time: 6 days, 23:59:07
     ChassisID:    mac 08:17:f4:a0:c1:00
     SysName:       
     SysDescr:     IBM Networking Operating System RackSwitch G8124-E, IBM Networking OS: version 7.7.5, Boot image: version 7.7.5
-    MgmtIP:       192.168.49.50
+    MgmtIP:       <switch-ip>
     MgmtIface:    1
     Capability:   Bridge, on
     Capability:   Router, on

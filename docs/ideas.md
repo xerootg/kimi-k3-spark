@@ -335,7 +335,7 @@ enclosure for latency).
 Haley: "There should be a nuc to nuc link, test that out." It exists: nuc2 and nuc3 are cabled over Thunderbolt
 (`thunderbolt-net`, nuc3 thunderbolt1 10.77.23.2/30 to nuc2 thunderbolt0 10.77.23.1, link 10 Gb/s x 2 lanes, MTU 65000),
 and nuc3 is also cabled to nas-large (10.77.38.0/30). An OpenR mesh routes the nodes' LAN addresses over these links
-(`ip route`: 192.168.4.249 via 10.77.23.1 dev thunderbolt1 proto openr), so NUC-to-NUC traffic already uses it. nuc2 has a
+(`ip route`: <nuc2-ip> via 10.77.23.1 dev thunderbolt1 proto openr), so NUC-to-NUC traffic already uses it. nuc2 has a
 third link (thunderbolt1 10.77.28.1/30). The Spark is not on the mesh.
 
 Measured with `linktest.py` (Python TCP, TCP_NODELAY; 20000 round trips after 2000 warm-up; 4 streams for 5 s), both

@@ -1,7 +1,7 @@
 # hops.bt v3 (tasklet/URB/page keyed; RX = aggregate enqueue -> first frag; per Copilot rounds 1-2 on PR #14), 2026-12-01T17:50:36-08:00
 IR0_IMOD was 0x000000a0: interval 160 x 250ns = 40.00 us
 IR0_IMOD now 0x00000000: interval 0 x 250ns = 0.00 us
-tcp16k under bpftrace: 192.168.4.249 req=16384 resp=16384 n=3000 gap=0: p50 87  p90 144  p99 182  min 77  max 463 us | req spread at server p50 3.4 p90 4.0 us
+tcp16k under bpftrace: <nuc2-ip> req=16384 resp=16384 n=3000 gap=0: p50 87  p90 144  p99 182  min 77  max 463 us | req spread at server p50 3.4 p90 4.0 us
 Attaching 13 probes...
 
 

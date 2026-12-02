@@ -15,7 +15,7 @@ import time
 import threading
 
 ROOT=Path(__file__).resolve().parents[1]
-HOSTS={'spark':'192.168.4.209','nuc2':'192.168.4.249','nuc3':'192.168.4.250'}
+HOSTS={'spark':'<spark-ip>','nuc2':'<nuc2-ip>','nuc3':'<nuc3-ip>'}
 SSH=['ssh','-oBatchMode=yes','-oConnectTimeout=5','-oServerAliveInterval=5','-oServerAliveCountMax=2']
 CHILDREN=set()
 def ssh(host,args,**kw):

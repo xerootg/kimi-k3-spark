@@ -4,8 +4,8 @@
 # Prepared on the Spark 2026-11-08 (kimi-k3-spark docs/experiments.md, "KV in host memory, patch 0051").
 #
 # Bundle: copy this directory to the GH200 first, e.g. from a kimi-k3-spark checkout:
-#   ssh ubuntu@192.222.50.246 mkdir -p /srv/glm-5.3-flash/kh
-#   scp -r patches docs/evidence/glm-windows-2026-10-30/kv-placement/{gh200-kvhost.sh,kvprobe.cu,bench.py,needle.py,opprof.py} ubuntu@192.222.50.246:/srv/glm-5.3-flash/kh/
+#   ssh ubuntu@<gh200-ip> mkdir -p /srv/glm-5.3-flash/kh
+#   scp -r patches docs/evidence/glm-windows-2026-10-30/kv-placement/{gh200-kvhost.sh,kvprobe.cu,bench.py,needle.py,opprof.py} ubuntu@<gh200-ip>:/srv/glm-5.3-flash/kh/
 #
 # 1) BEFORE the downtime (production keeps running, ~10-15 min, niced):   ./gh200-kvhost.sh build
 #    upstream llama.cpp at LLAMA_SHA + every patch in ./patches (0001..0051), sm_90, into ~/llama-kh/build;

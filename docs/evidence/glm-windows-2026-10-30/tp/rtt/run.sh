@@ -3,8 +3,8 @@
 # One line per run: direction, variant, size, client source port, Spark bond slave that carried the flow, stats.
 # Nothing persistent is changed; servers are started with nohup and killed by PID.
 set -u
-SPARK=192.168.1.111; SPARK_IP=192.168.4.209
-NUC1=192.168.4.248; NUC2=192.168.4.249
+SPARK=<lan-host-ip>; SPARK_IP=<spark-ip>
+NUC1=<nuc1-ip>; NUC2=<nuc2-ip>
 S() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$@"; }
 N=${N:-2000}; D=${D:-200}
 

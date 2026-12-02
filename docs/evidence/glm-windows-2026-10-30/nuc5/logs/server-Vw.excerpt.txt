@@ -17,12 +17,12 @@
 0.17.149.785 I expert store: THP bank huge backing=2579496960/2579496960 bytes (100.00%), HUGEPAGE=0 errno=0 populate=0 errno=0 COLLAPSE=0 errno=0; AnonHugePages delta=2579496960 bytes (before cudaHostRegister)
 0.17.735.998 I expert store: THP bank huge backing=4424990720/4424990720 bytes (100.00%), HUGEPAGE=0 errno=0 populate=0 errno=0 COLLAPSE=0 errno=0; AnonHugePages delta=4424990720 bytes (before cudaHostRegister)
 0.18.143.011 I impl: split columns enabled, N <= 8, union reads, one-column MMVQ launches
-0.18.144.301 I impl: expert store: remote box 0: 4056 experts at 192.168.4.249:19700, deadline 3000 us, network thread spins 5000 us then blocks, early post
-0.18.144.752 I expert store: remote box 0: connected to 192.168.4.249:19700
-0.18.145.268 I impl: expert store: remote box 1: 1794 experts at 192.168.4.250:19700, deadline 3000 us, network thread spins 5000 us then blocks, early post
+0.18.144.301 I impl: expert store: remote box 0: 4056 experts at <nuc2-ip>:19700, deadline 3000 us, network thread spins 5000 us then blocks, early post
+0.18.144.752 I expert store: remote box 0: connected to <nuc2-ip>:19700
+0.18.145.268 I impl: expert store: remote box 1: 1794 experts at <nuc3-ip>:19700, deadline 3000 us, network thread spins 5000 us then blocks, early post
 0.18.145.280 W impl: expert store: remote experts: cannot hold /dev/cpu_dma_latency (Permission denied): the round trips pay the CPUs' idle exit latency (needs root or a udev rule giving the server's user write access; in a container, the device mapped in)
 0.18.145.283 I impl: expert store: remote experts: rows in the one-warp MoE kernel order (GGML_CUDA_BATCH_INVARIANT=1)
-0.18.145.542 I expert store: remote box 1: connected to 192.168.4.250:19700
+0.18.145.542 I expert store: remote box 1: connected to <nuc3-ip>:19700
 0.18.192.624 I impl: expert store: remote experts BATCHED (window nd): one request per box per MoE layer of an N-token decode step, 8,6 pairs per box per layer, resident experts offloaded too; N=1 stays local
 0.18.192.628 I impl: expert store: remote experts: 2 boxes, up to 14 rows per layer
 0.18.194.276 I impl: expert store: self-prefetch on (a layer's misses are read while its shared expert computes)
@@ -33,8 +33,8 @@
 0.22.691.441 I impl: expert store: host cache below is filled from the store, expert matmuls run on the GPU from the registered cache, batches up to 32 tokens from the cache (larger ones through a 2988.00 MiB staging, allocated when one comes)
 0.23.256.329 I sched_reserve:      CUDA0 compute buffer size =  3281.89 MiB
 0.23.935.233 I lock_memory_once: expert store: locked 97375 MiB of process memory (175 mappings, 575 ms), the model file mappings (180017 MiB) stay pageable
-0.23.970.512 W expert store: remote box 0 (192.168.4.249:19700): 8 deadline misses in a row, skipped for 2000 ms
-0.28.519.246 W expert store: remote box 0 (192.168.4.249:19700): 8 deadline misses in a row, skipped for 2000 ms
+0.23.970.512 W expert store: remote box 0 (<nuc2-ip>:19700): 8 deadline misses in a row, skipped for 2000 ms
+0.28.519.246 W expert store: remote box 0 (<nuc2-ip>:19700): 8 deadline misses in a row, skipped for 2000 ms
 0.44.695.642 I fill_late: expert store: 133101 lookups, hit rate 95.0%, 56.0 GB read for decode, 0.0 GB for prefill
 0.44.695.651 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.29 ms (1.6 records, 47.19 GB/s), between fills 6.04 ms
 0.44.695.657 I fill_late: expert store: memory valve: host MemAvailable 23.76 GB (lowest 23.71, reserve 6.44), 0 host slots released (0.00 GB); 0 releases, 0 re-arms, 0 PSI wake-ups
@@ -45,8 +45,8 @@
 0.44.695.671 I fill_late: expert store: remote BATCHED box 0: 6244 rows placed = 4.03% of the routed pairs, pairs per layer now (N=2,4,8) 1,1,1
 0.44.695.673 I fill_late: expert store: remote BATCHED box 1: 8612 rows placed = 5.56% of the routed pairs, pairs per layer now (N=2,4,8) 1,2,1
 0.44.695.674 I fill_late: expert store: remote experts: 3641 layers with candidates, 498 of them read some locally; wait at the real lookup 0.043 ms per layer with candidates
-0.44.695.769 I fill_late: expert store: remote box 0 (192.168.4.249:19700, up): 3131 posts, 2.18 rows per post, 6244 rows placed, 274 requests short (596 rows read locally, 97 partial replies, 0 NaN rows), 0 unsent, 2 breaker trips; RTT p50 1.23 p90 1.71 p99 1.92 ms (2857 replies); 1 connects, 0 drops (0 stale)
-0.44.695.883 I fill_late: expert store: remote box 1 (192.168.4.250:19700, up): 3625 posts, 2.60 rows per post, 8612 rows placed, 254 requests short (796 rows read locally, 24 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 1.47 p90 1.71 p99 2.06 ms (3371 replies); 1 connects, 0 drops (0 stale)
+0.44.695.769 I fill_late: expert store: remote box 0 (<nuc2-ip>:19700, up): 3131 posts, 2.18 rows per post, 6244 rows placed, 274 requests short (596 rows read locally, 97 partial replies, 0 NaN rows), 0 unsent, 2 breaker trips; RTT p50 1.23 p90 1.71 p99 1.92 ms (2857 replies); 1 connects, 0 drops (0 stale)
+0.44.695.883 I fill_late: expert store: remote box 1 (<nuc3-ip>:19700, up): 3625 posts, 2.60 rows per post, 8612 rows placed, 254 requests short (796 rows read locally, 24 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 1.47 p90 1.71 p99 2.06 ms (3371 replies); 1 connects, 0 drops (0 stale)
 1.03.555.600 I fill_late: expert store: 267744 lookups, hit rate 94.9%, 113.8 GB read for decode, 0.0 GB for prefill
 1.03.555.606 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.14 ms (1.7 records, 95.91 GB/s), between fills 6.04 ms
 1.03.555.611 I fill_late: expert store: memory valve: host MemAvailable 23.77 GB (lowest 23.71, reserve 6.44), 0 host slots released (0.00 GB); 0 releases, 0 re-arms, 0 PSI wake-ups
@@ -57,9 +57,9 @@
 1.03.555.622 I fill_late: expert store: remote BATCHED box 0: 14128 rows placed = 4.43% of the routed pairs, pairs per layer now (N=2,4,8) 1,1,1
 1.03.555.624 I fill_late: expert store: remote BATCHED box 1: 18085 rows placed = 5.68% of the routed pairs, pairs per layer now (N=2,4,8) 1,2,1
 1.03.555.625 I fill_late: expert store: remote experts: 7445 layers with candidates, 947 of them read some locally; wait at the real lookup 0.044 ms per layer with candidates
-1.03.555.835 I fill_late: expert store: remote box 0 (192.168.4.249:19700, up): 6935 posts, 2.21 rows per post, 14128 rows placed, 537 requests short (1206 rows read locally, 174 partial replies, 0 NaN rows), 0 unsent, 2 breaker trips; RTT p50 1.24 p90 1.73 p99 1.97 ms (6398 replies); 1 connects, 0 drops (0 stale)
-1.03.556.079 I fill_late: expert store: remote box 1 (192.168.4.250:19700, up): 7425 posts, 2.63 rows per post, 18085 rows placed, 469 requests short (1479 rows read locally, 47 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 1.49 p90 1.73 p99 2.09 ms (6956 replies); 1 connects, 0 drops (0 stale)
-1.10.497.786 W expert store: remote box 1 (192.168.4.250:19700): 8 deadline misses in a row, skipped for 2000 ms
+1.03.555.835 I fill_late: expert store: remote box 0 (<nuc2-ip>:19700, up): 6935 posts, 2.21 rows per post, 14128 rows placed, 537 requests short (1206 rows read locally, 174 partial replies, 0 NaN rows), 0 unsent, 2 breaker trips; RTT p50 1.24 p90 1.73 p99 1.97 ms (6398 replies); 1 connects, 0 drops (0 stale)
+1.03.556.079 I fill_late: expert store: remote box 1 (<nuc3-ip>:19700, up): 7425 posts, 2.63 rows per post, 18085 rows placed, 469 requests short (1479 rows read locally, 47 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 1.49 p90 1.73 p99 2.09 ms (6956 replies); 1 connects, 0 drops (0 stale)
+1.10.497.786 W expert store: remote box 1 (<nuc3-ip>:19700): 8 deadline misses in a row, skipped for 2000 ms
 1.22.941.056 I fill_late: expert store: 403827 lookups, hit rate 94.9%, 171.3 GB read for decode, 0.0 GB for prefill
 1.22.941.062 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.14 ms (1.7 records, 97.36 GB/s), between fills 5.74 ms
 1.22.941.067 I fill_late: expert store: memory valve: host MemAvailable 23.78 GB (lowest 23.71, reserve 6.44), 0 host slots released (0.00 GB); 0 releases, 0 re-arms, 0 PSI wake-ups
@@ -70,8 +70,8 @@
 1.22.941.081 I fill_late: expert store: remote BATCHED box 0: 21752 rows placed = 4.59% of the routed pairs, pairs per layer now (N=2,4,8) 1,2,1
 1.22.941.082 I fill_late: expert store: remote BATCHED box 1: 25861 rows placed = 5.45% of the routed pairs, pairs per layer now (N=2,4,8) 1,2,1
 1.22.941.083 I fill_late: expert store: remote experts: 11092 layers with candidates, 1405 of them read some locally; wait at the real lookup 0.044 ms per layer with candidates
-1.22.941.408 I fill_late: expert store: remote box 0 (192.168.4.249:19700, up): 10582 posts, 2.23 rows per post, 21752 rows placed, 817 requests short (1885 rows read locally, 262 partial replies, 0 NaN rows), 0 unsent, 2 breaker trips; RTT p50 1.24 p90 1.74 p99 2.00 ms (9765 replies); 1 connects, 0 drops (0 stale)
-1.22.941.753 I fill_late: expert store: remote box 1 (192.168.4.250:19700, up): 10674 posts, 2.62 rows per post, 25861 rows placed, 676 requests short (2100 rows read locally, 73 partial replies, 0 NaN rows), 0 unsent, 1 breaker trips; RTT p50 1.49 p90 1.74 p99 2.10 ms (9998 replies); 1 connects, 0 drops (0 stale)
+1.22.941.408 I fill_late: expert store: remote box 0 (<nuc2-ip>:19700, up): 10582 posts, 2.23 rows per post, 21752 rows placed, 817 requests short (1885 rows read locally, 262 partial replies, 0 NaN rows), 0 unsent, 2 breaker trips; RTT p50 1.24 p90 1.74 p99 2.00 ms (9765 replies); 1 connects, 0 drops (0 stale)
+1.22.941.753 I fill_late: expert store: remote box 1 (<nuc3-ip>:19700, up): 10674 posts, 2.62 rows per post, 25861 rows placed, 676 requests short (2100 rows read locally, 73 partial replies, 0 NaN rows), 0 unsent, 1 breaker trips; RTT p50 1.49 p90 1.74 p99 2.10 ms (9998 replies); 1 connects, 0 drops (0 stale)
 1.40.965.308 I fill_late: expert store: 535840 lookups, hit rate 95.4%, 208.0 GB read for decode, 0.0 GB for prefill
 1.40.965.312 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.11 ms (1.5 records, 118.20 GB/s), between fills 5.74 ms
 1.40.965.316 I fill_late: expert store: memory valve: host MemAvailable 23.78 GB (lowest 23.71, reserve 6.44), 0 host slots released (0.00 GB); 0 releases, 0 re-arms, 0 PSI wake-ups
@@ -82,8 +82,8 @@
 1.40.965.329 I fill_late: expert store: remote BATCHED box 0: 29648 rows placed = 4.65% of the routed pairs, pairs per layer now (N=2,4,8) 1,2,1
 1.40.965.330 I fill_late: expert store: remote BATCHED box 1: 34992 rows placed = 5.48% of the routed pairs, pairs per layer now (N=2,4,8) 1,2,1
 1.40.965.331 I fill_late: expert store: remote experts: 14896 layers with candidates, 1913 of them read some locally; wait at the real lookup 0.043 ms per layer with candidates
-1.40.965.626 I fill_late: expert store: remote box 0 (192.168.4.249:19700, up): 14386 posts, 2.24 rows per post, 29648 rows placed, 1111 requests short (2567 rows read locally, 363 partial replies, 0 NaN rows), 0 unsent, 2 breaker trips; RTT p50 1.24 p90 1.74 p99 1.99 ms (13275 replies); 1 connects, 0 drops (0 stale)
-1.40.965.955 I fill_late: expert store: remote box 1 (192.168.4.250:19700, up): 14470 posts, 2.62 rows per post, 34992 rows placed, 927 requests short (2891 rows read locally, 98 partial replies, 0 NaN rows), 0 unsent, 1 breaker trips; RTT p50 1.48 p90 1.73 p99 2.09 ms (13543 replies); 1 connects, 0 drops (0 stale)
+1.40.965.626 I fill_late: expert store: remote box 0 (<nuc2-ip>:19700, up): 14386 posts, 2.24 rows per post, 29648 rows placed, 1111 requests short (2567 rows read locally, 363 partial replies, 0 NaN rows), 0 unsent, 2 breaker trips; RTT p50 1.24 p90 1.74 p99 1.99 ms (13275 replies); 1 connects, 0 drops (0 stale)
+1.40.965.955 I fill_late: expert store: remote box 1 (<nuc3-ip>:19700, up): 14470 posts, 2.62 rows per post, 34992 rows placed, 927 requests short (2891 rows read locally, 98 partial replies, 0 NaN rows), 0 unsent, 1 breaker trips; RTT p50 1.48 p90 1.73 p99 2.09 ms (13543 replies); 1 connects, 0 drops (0 stale)
 1.59.303.700 I fill_late: expert store: 669835 lookups, hit rate 95.5%, 252.2 GB read for decode, 0.0 GB for prefill
 1.59.303.708 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.09 ms (1.5 records, 143.33 GB/s), between fills 5.74 ms
 1.59.303.713 I fill_late: expert store: memory valve: host MemAvailable 23.79 GB (lowest 23.71, reserve 6.44), 0 host slots released (0.00 GB); 0 releases, 0 re-arms, 0 PSI wake-ups
@@ -94,8 +94,8 @@
 1.59.303.727 I fill_late: expert store: remote BATCHED box 0: 37647 rows placed = 4.69% of the routed pairs, pairs per layer now (N=2,4,8) 1,2,1
 1.59.303.728 I fill_late: expert store: remote BATCHED box 1: 44405 rows placed = 5.54% of the routed pairs, pairs per layer now (N=2,4,8) 1,2,1
 1.59.303.729 I fill_late: expert store: remote experts: 18699 layers with candidates, 2371 of them read some locally; wait at the real lookup 0.043 ms per layer with candidates
-1.59.304.269 I fill_late: expert store: remote box 0 (192.168.4.249:19700, up): 18189 posts, 2.24 rows per post, 37647 rows placed, 1380 requests short (3153 rows read locally, 467 partial replies, 0 NaN rows), 0 unsent, 2 breaker trips; RTT p50 1.24 p90 1.74 p99 1.99 ms (16384 replies); 1 connects, 0 drops (0 stale)
-1.59.304.837 I fill_late: expert store: remote box 1 (192.168.4.250:19700, up): 18269 posts, 2.63 rows per post, 44405 rows placed, 1144 requests short (3577 rows read locally, 129 partial replies, 0 NaN rows), 0 unsent, 1 breaker trips; RTT p50 1.49 p90 1.73 p99 2.10 ms (16384 replies); 1 connects, 0 drops (0 stale)
+1.59.304.269 I fill_late: expert store: remote box 0 (<nuc2-ip>:19700, up): 18189 posts, 2.24 rows per post, 37647 rows placed, 1380 requests short (3153 rows read locally, 467 partial replies, 0 NaN rows), 0 unsent, 2 breaker trips; RTT p50 1.24 p90 1.74 p99 1.99 ms (16384 replies); 1 connects, 0 drops (0 stale)
+1.59.304.837 I fill_late: expert store: remote box 1 (<nuc3-ip>:19700, up): 18269 posts, 2.63 rows per post, 44405 rows placed, 1144 requests short (3577 rows read locally, 129 partial replies, 0 NaN rows), 0 unsent, 1 breaker trips; RTT p50 1.49 p90 1.73 p99 2.10 ms (16384 replies); 1 connects, 0 drops (0 stale)
 2.07.596.333 I common_memory_breakdown_print: |   - CUDA0 (GB10)       | 124607 = 22840 + (29413 =  6153 +   19977 +    3281) +       72353 |
 2.07.824.761 I llama_moe_cache: expert store: 275.18 GB read for decode, 0.00 GB read for prefill
 2.07.824.763 I llama_moe_cache: expert store: per layer fill: plan 0.00 ms, reads 0.08 ms (1.5 records, 156.39 GB/s), between fills 5.74 ms
@@ -107,7 +107,7 @@
 2.07.824.775 I llama_moe_cache: expert store: remote BATCHED box 0: 41196 rows placed = 4.71% of the routed pairs, pairs per layer now (N=2,4,8) 1,2,1
 2.07.824.776 I llama_moe_cache: expert store: remote BATCHED box 1: 48719 rows placed = 5.57% of the routed pairs, pairs per layer now (N=2,4,8) 1,2,1
 2.07.824.776 I llama_moe_cache: expert store: remote experts: 20391 layers with candidates, 2578 of them read some locally; wait at the real lookup 0.043 ms per layer with candidates
-2.07.825.539 I llama_moe_cache: expert store: remote box 0 (192.168.4.249:19700, up): 19881 posts, 2.25 rows per post, 41196 rows placed, 1513 requests short (3455 rows read locally, 516 partial replies, 0 NaN rows), 0 unsent, 2 breaker trips; RTT p50 1.25 p90 1.74 p99 2.00 ms (16384 replies); 1 connects, 0 drops (0 stale)
-2.07.825.917 I llama_moe_cache: expert store: remote box 1 (192.168.4.250:19700, up): 19961 posts, 2.63 rows per post, 48719 rows placed, 1226 requests short (3840 rows read locally, 140 partial replies, 0 NaN rows), 0 unsent, 1 breaker trips; RTT p50 1.49 p90 1.74 p99 2.11 ms (16384 replies); 1 connects, 0 drops (0 stale)
+2.07.825.539 I llama_moe_cache: expert store: remote box 0 (<nuc2-ip>:19700, up): 19881 posts, 2.25 rows per post, 41196 rows placed, 1513 requests short (3455 rows read locally, 516 partial replies, 0 NaN rows), 0 unsent, 2 breaker trips; RTT p50 1.25 p90 1.74 p99 2.00 ms (16384 replies); 1 connects, 0 drops (0 stale)
+2.07.825.917 I llama_moe_cache: expert store: remote box 1 (<nuc3-ip>:19700, up): 19961 posts, 2.63 rows per post, 48719 rows placed, 1226 requests short (3840 rows read locally, 140 partial replies, 0 NaN rows), 0 unsent, 1 breaker trips; RTT p50 1.49 p90 1.74 p99 2.11 ms (16384 replies); 1 connects, 0 drops (0 stale)
 2.07.911.297 I expert store: remote BATCHED: 8192 placed rows with their inputs written to /srv/glm-5.3-flash/legs-nuc5/dump.bin
 2.08.020.399 I snapshot_save: expert store: cache snapshot (exit): 9537 resident experts, 57.3 KB to /srv/glm-5.3-flash/snapshot/nuc5-Vw.k3sn

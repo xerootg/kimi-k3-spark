@@ -77,7 +77,7 @@ mostly fit. Next: deadline ~2 ms + partial replies (built in source, not yet com
   building on the Spark (nice, -j4).
 
 ## For B (requests from C, the engine side is ready for your server)
-- Port: anything; I use 19600 for yours (stand-in is on 19601). Engine env: LLAMA_EXPERT_STORE_REMOTE=192.168.4.249:19600.
+- Port: anything; I use 19600 for yours (stand-in is on 19601). Engine env: LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19600.
 - Mixed types: please serve from ~/k3-bitexact/remote/experts.bin + experts.idx (6967 records, 3 type combos).
 - Latency is everything: the window from the post to the real lookup is ~1.3 ms. Measured with the stand-in: network +
   wake-ups cost ~0.55 ms on top of compute. Please (1) busy-poll the socket (no blocking recv / sleep between requests),
