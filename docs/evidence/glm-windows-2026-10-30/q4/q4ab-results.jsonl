@@ -1,0 +1,9 @@
+{"kind": "conc", "tag": "Q4A", "n": 1, "round": "warm", "agg_tps": 5.78, "wall_s": 44.32, "gen": 256, "per_stream_tps": [6.09], "md5": ["b2e717fc3e"], "t0": 1796285219.4298265, "t1": 1796285263.7456555}
+{"kind": "conc", "tag": "Q4A", "n": 1, "round": 1, "agg_tps": 6.82, "wall_s": 37.54, "gen": 256, "per_stream_tps": [6.98], "md5": ["b2e717fc3e"], "t0": 1796285263.7459612, "t1": 1796285301.282033}
+{"kind": "conc", "tag": "Q4A", "n": 1, "round": 2, "agg_tps": 6.91, "wall_s": 37.07, "gen": 256, "per_stream_tps": [7.08], "md5": ["b2e717fc3e"], "t0": 1796285301.2823334, "t1": 1796285338.3568993}
+{"kind": "conc", "tag": "Q4A", "n": 1, "round": 3, "agg_tps": 6.92, "wall_s": 37.0, "gen": 256, "per_stream_tps": [7.09], "md5": ["b2e717fc3e"], "t0": 1796285338.3571665, "t1": 1796285375.3590903}
+{"kind": "conc", "tag": "Q4B", "n": 1, "round": "warm", "agg_tps": 5.82, "wall_s": 43.98, "gen": 256, "per_stream_tps": [6.14], "md5": ["b2e717fc3e"], "t0": 1796285541.1997812, "t1": 1796285585.1787446}
+{"kind": "conc", "tag": "Q4B", "n": 1, "round": 1, "agg_tps": 6.81, "wall_s": 37.61, "gen": 256, "per_stream_tps": [6.97], "md5": ["b2e717fc3e"], "t0": 1796285585.1790526, "t1": 1796285622.7896452}
+{"kind": "conc", "tag": "Q4B", "n": 1, "round": 2, "agg_tps": 6.93, "wall_s": 36.96, "gen": 256, "per_stream_tps": [7.1], "md5": ["b2e717fc3e"], "t0": 1796285622.789956, "t1": 1796285659.7488167}
+{"kind": "conc", "tag": "Q4B", "n": 1, "round": 3, "agg_tps": 6.98, "wall_s": 36.66, "gen": 256, "per_stream_tps": [7.16], "md5": ["b2e717fc3e"], "t0": 1796285659.7491155, "t1": 1796285696.4110966}
+{"kind": "depth", "tag": "Q4B-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 190.49, "prefill_s": 86.17, "decode_n": 128, "decode_tps": 4.87, "md5": "145c14aa8b", "t0": 1796285696.442726, "t1": 1796285808.7492166}

@@ -3197,7 +3197,14 @@ md5 `b2e717fc3e` for the 256-token quicksort fixture. Bank hit rate **80.1 %** (
 read from NVMe over the leg, the poller spending 43.8 s in early and 27.0 s in real lookups over 43,176 lookups
 (~1.6 ms per lookup, all of it misses). That is the number the warm tier has to beat: the token is ~141 ms, of which
 roughly 70 ms is waiting for NVMe; with those misses answered by the NUCs at 0.3-0.5 ms per layer the token lands
-near 90 ms (~11 tok/s), and the Q4 dense-plus-resident floor is about 75 ms (13 tok/s). 16k-depth numbers: window Q4B.
+near 90 ms (~11 tok/s), and the Q4 dense-plus-resident floor is about 75 ms (13 tok/s).
+**Window Q4B (08:10-08:17 UTC, `q4/q4ab-results.jsonl`, `q4b-server-lines.txt`):** decode 6.97 / 7.10 / 7.16 tok/s
+(gold `b2e717fc3e` again); the 16,414-token prompt reads at **190-196 tok/s (84 s)** against 330-350 on Q2, with the
+prefill bank hitting only 39 % (1,213 hits, 1,860 misses, 27 GB uploaded for the prompt) and the poller spending 56 s
+in early and 73 s in real lookups over the leg; **decode after 16k 4.87 tok/s** against 14.2 on Q2 (md5 `145c14aa8b`,
+the same bytes as Q2 for that constrained fixture). On Q4 the Spark alone is prefill- and miss-bound at long context:
+the warm tier has to serve prefill batches too (the batched remote path over tokens), not only decode misses, and the
+prefill profile is the next measurement.
 **nuc2 latency versus pairs per request (2026-12-03, `evidence/glm-windows-2026-10-30/nuc-q4/latency-vs-k.md`):**
 f53q on the deployed core list answers 1 / 2 / 4 / 8 Q4 pairs in 190 / 382 / 896 / 1924 us (80 -> 63 GB/s of record
 reads against the box's 89.6 GB/s DDR5-5600 peak and 67-72 GB/s streaming): the server is at the memory bus, so a
