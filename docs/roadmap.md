@@ -501,5 +501,7 @@ on the bench; remaining ideas need either a new quant or a partner box.
 
 **Q4 program (2026-12-03, Thu):** Flash UD-Q4_K_XL for coding use; NUCs as an exact warm compute tier. First number:
 the Spark alone 7.0 tok/s at 80 % hit rate (gold `b2e717fc3e`), ~70 ms per token waiting on NVMe misses. Order of work:
-f53q pair-level parallelism (PR f53q-groups), Q4 placement from the routing trace (Friday), dynamic warm set with
+Q4 placement from the routing trace (Friday), dynamic warm set with
 local-M.2 hydration, batched remote path for prefill, then the prefill profile. Vision is live on the Spark.
+**Dropped (2026-12-03): pair-group scheduling in f53q.** nuc2 serves pairs at the DDR5 bus limit (63-80 GB/s of 89.6);
+4 pairs take ~0.9 ms by physics and fit the Q4 window; grouping would buy 5-20 %. Not worth a change.
