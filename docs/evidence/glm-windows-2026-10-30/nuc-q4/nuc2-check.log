@@ -1,0 +1,18 @@
+Thu Dec  3 07:44:52 AM UTC 2026
+check fr-l5-4w-t4.bin (types 12/12/13, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 7816.8 us per case, 0 row tasks redone with cleans
+check fr-l5-4w-t4.bin (types 12/12/13, four-warp order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 116233.7 us per case, 0 row tasks redone with cleans
+check fr-l11-4w-t4.bin (types 13/13/14, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 9471.0 us per case, 0 row tasks redone with cleans
+check fr-l11-4w-t4.bin (types 13/13/14, four-warp order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 110530.0 us per case, 0 row tasks redone with cleans
+check fr-l12-4w-t4.bin (types 12/12/14, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 8174.9 us per case, 0 row tasks redone with cleans
+check fr-l12-4w-t4.bin (types 12/12/14, four-warp order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 111723.6 us per case, 0 row tasks redone with cleans
+check fr-l5-moe-t4.bin (types 12/12/13, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 7565.2 us per case, 0 row tasks redone with cleans
+check fr-l5-moe-t4.bin (types 12/12/13, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 102956.2 us per case, 0 row tasks redone with cleans
+check fr-l11-moe-t4.bin (types 13/13/14, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 8927.2 us per case, 0 row tasks redone with cleans
+check fr-l11-moe-t4.bin (types 13/13/14, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 100368.6 us per case, 0 row tasks redone with cleans
+check fr-l12-moe-t4.bin (types 12/12/14, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 8086.8 us per case, 0 row tasks redone with cleans
+check fr-l12-moe-t4.bin (types 12/12/14, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 95030.6 us per case, 0 row tasks redone with cleans
+# control: rows in the other order (expected to differ; layer 5 differs only where gate/up survive quantisation)
+check fr-l5-4w-t4.bin (types 12/12/13, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 4 rows differ (16383 values), 7778.5 us per case, 0 row tasks redone with cleans
+check fr-l11-4w-t4.bin (types 13/13/14, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 320 rows differ (816366 values), 8995.5 us per case, 0 row tasks redone with cleans
+check fr-l12-4w-t4.bin (types 12/12/14, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 320 rows differ (818415 values), 8067.3 us per case, 0 row tasks redone with cleans
+Thu Dec  3 07:45:42 AM UTC 2026
