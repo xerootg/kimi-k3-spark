@@ -3194,14 +3194,19 @@ rows for every type mix, 239-285 us per 16 MB pair on nuc2 = 64 GB/s).
 **Window Q4A (2026-12-03 08:00-08:10 UTC): the Spark alone on Q4.** Production env and args, the Q4 store, cold cache,
 one stream (`evidence/glm-windows-2026-10-30/q4/`): warm round 6.09, then **6.98 / 7.08 / 7.09 tok/s**, new gold
 md5 `b2e717fc3e` for the 256-token quicksort fixture. Bank hit rate **80.1 %** (78 GB of ~150 GB of experts), 1.0 TB
-read from NVMe over the leg, the poller spending 43.8 s in early and 27.0 s in real lookups over 43,176 lookups
-(~1.6 ms per lookup, all of it misses). That is the number the warm tier has to beat: the token is ~141 ms, of which
-roughly 70 ms is waiting for NVMe; with those misses answered by the NUCs at 0.3-0.5 ms per layer the token lands
-near 90 ms (~11 tok/s), and the Q4 dense-plus-resident floor is about 75 ms (13 tok/s).
+read from NVMe over the leg, and the poller's aggregate hook service time (`call_hook`, which times whole calls,
+hits and host work included) 43.8 s in early and 27.0 s in real lookups over 43,176 lookups, ~1.6 ms per lookup
+against ~0.13 ms on Q2 with 97.5 % hits (`q4a-server-lines.txt`, end-of-leg lines). Read as an upper bound on the
+removable wait: if the extra service time were all NVMe wait on the critical path, the token (~141 ms) would carry
+roughly 70 ms of it, and answering those misses from the NUCs at 0.3-0.5 ms per layer would put the token near 90 ms
+(~11 tok/s), with the Q4 dense-plus-resident floor about 75 ms (13 tok/s). Both projections are conditional until the
+critical-path wait is measured (the mailbox-wait sum from a trace, or a leg with the NVMe misses removed).
 **Window Q4B (08:10-08:17 UTC, `q4/q4ab-results.jsonl`, `q4b-server-lines.txt`):** decode 6.97 / 7.10 / 7.16 tok/s
 (gold `b2e717fc3e` again); the 16,414-token prompt reads at **190-196 tok/s (84 s)** against 330-350 on Q2, with the
-prefill bank hitting only 39 % (1,213 hits, 1,860 misses, 27 GB uploaded for the prompt) and the poller spending 56 s
-in early and 73 s in real lookups over the leg; **decode after 16k 4.87 tok/s** against 14.2 on Q2 (md5 `145c14aa8b`,
+prefill bank hitting only 39 % (1,213 hits, 1,860 misses, 27 GB uploaded for the prompt) and the aggregate hook
+service time 56 s early / 73 s real over the whole leg (the same caveat as above); the runner is `q4/q4-leg.sh` as
+archived, whose bench mode runs the 256-token rounds and then the 16k depth leg (Q4A ran the earlier copy without
+the depth line); **decode after 16k 4.87 tok/s** against 14.2 on Q2 (md5 `145c14aa8b`,
 the same bytes as Q2 for that constrained fixture). On Q4 the Spark alone is prefill- and miss-bound at long context:
 the warm tier has to serve prefill batches too (the batched remote path over tokens), not only decode misses, and the
 prefill profile is the next measurement.
