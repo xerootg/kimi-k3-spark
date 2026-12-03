@@ -1,0 +1,8 @@
+2.01.462.783 I fill_late: expert store: 201600 lookups, hit rate 78.9%, 654.4 GB read for decode, 0.0 GB for prefill
+2.14.781.239 I fill_late: expert store: 234368 lookups, hit rate 79.5%, 738.4 GB read for decode, 0.0 GB for prefill
+2.31.063.025 I fill_late: expert store: 268705 lookups, hit rate 79.3%, 855.0 GB read for decode, 0.0 GB for prefill
+2.43.316.112 I fill_late: expert store: 301473 lookups, hit rate 80.1%, 922.0 GB read for decode, 0.0 GB for prefill
+2.57.622.419 I fill_late: expert store: 334241 lookups, hit rate 80.2%, 1018.9 GB read for decode, 0.0 GB for prefill
+3.06.133.040 I llama_moe_cache: ubatch <= 8: hits = 282215, misses = 70090, hit rate = 80.11%, uploaded = 1027307.38 MiB
+3.06.133.047 I llama_moe_cache: expert store: 1077.21 GB read for decode, 0.00 GB read for prefill
+3.06.530.652 I host bank hooks: early=43176/43841.488ms real=43218/27017.375ms post=42/14.159ms idle_sleeps=305019 lean=1

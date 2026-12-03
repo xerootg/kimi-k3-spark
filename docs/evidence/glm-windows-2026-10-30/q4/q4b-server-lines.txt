@@ -1,0 +1,6 @@
+4.14.862.326 I slot print_timing: id  1 | task 1032 | prompt processing, n_tokens =  14366, progress = 0.88, t =  75.20 s / 191.03 tokens per second
+4.23.507.500 I slot print_timing: id  1 | task 1032 | prompt processing, n_tokens =  16410, progress = 1.00, t =  83.85 s / 195.71 tokens per second
+4.35.767.698 I fill_late: expert store: 370318 lookups, hit rate 78.8%, 1204.4 GB read for decode, 545.1 GB for prefill
+4.52.147.325 I llama_moe_cache: ubatch <= 8: hits = 310875, misses = 85002, hit rate = 78.53%, uploaded = 1244585.38 MiB
+4.52.147.332 I llama_moe_cache: ubatch  > 8: hits = 1213, misses = 1860, hit rate = 39.47%, uploaded = 27040.12 MiB
+4.52.429.402 I host bank hooks: early=48552/56089.966ms real=48971/72598.765ms post=42/74.026ms idle_sleeps=876455 lean=1

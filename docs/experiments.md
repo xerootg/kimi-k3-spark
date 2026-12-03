@@ -3181,3 +3181,41 @@ times) truncated it, and the three days of traffic since 2026-11-29 are gone. Fo
 file to append mode. The trace stays on in production; readout rescheduled for 2026-12-05 after three uninterrupted
 days. Lesson for the ledger: a production-side multi-day collection and a day of windows on the same box do not mix;
 check the collector's open mode before the first restart.
+
+**Program change: GLM-5.3-Flash UD-Q4_K_XL on the Spark with the NUCs as an exact warm tier (2026-12-03).** Haley wants
+the Spark tier for coding (long prompts, agent loops, vision) and chose quality: Q4 across the fleet, the three
+boxes' RAM (128 + 96 + 64 GB) holding every expert between them, hot = the Spark's LFU bank, warm = NUC RAM computed
+remotely and bit-exactly, cold = each box's own M.2. Steps landed today: Q4 shards on the Spark (186 GB, six files,
+`q4/UD-Q4_K_XL/`), the Q4 expert store `store/glm53flash-q4.k3xs` (190 GB, repack verified), the projector
+`mmproj-BF16.gguf` (sha256 82b7adb4) in production on the Spark (argo #229, canary `legs-canary-vision`: `/props`
+vision true, a 160x160 red PNG encoded in 832 ms, text md5 unchanged, decode 17.4-17.5 with the projector against
+17.3-17.4 without, 1.7 GB less headroom), exact Q4 NUC kernels (PR #22, `f53q`: 0 of 320 rows differ against GB10
+rows for every type mix, 239-285 us per 16 MB pair on nuc2 = 64 GB/s).
+**Window Q4A (2026-12-03 08:00-08:10 UTC): the Spark alone on Q4.** Production env and args, the Q4 store, cold cache,
+one stream (`evidence/glm-windows-2026-10-30/q4/`): warm round 6.09, then **6.98 / 7.08 / 7.09 tok/s**, new gold
+md5 `b2e717fc3e` for the 256-token quicksort fixture. Bank hit rate **80.1 %** (78 GB of ~150 GB of experts), 1.0 TB
+read from NVMe over the leg, and the poller's aggregate hook service time (`call_hook`, which times whole calls,
+hits and host work included) 43.8 s in early and 27.0 s in real lookups over 43,176 lookups, ~1.6 ms per lookup
+against ~0.13 ms on Q2 with 97.5 % hits (`q4a-server-lines.txt`, end-of-leg lines). Read as an upper bound on the
+removable wait: if the extra service time were all NVMe wait on the critical path, the token (~141 ms) would carry
+roughly 70 ms of it, and answering those misses from the NUCs at 0.3-0.5 ms per layer would put the token near 90 ms
+(~11 tok/s), with the Q4 dense-plus-resident floor about 75 ms (13 tok/s). Both projections are conditional until the
+critical-path wait is measured (the mailbox-wait sum from a trace, or a leg with the NVMe misses removed).
+Cache-state caveat for every Q2-versus-Q4 comparison in these two windows: the Q2 legs (`kw/kw-leg.sh`,
+`kw/results.jsonl`) restore the warm snapshot `el-seed.k3sn` at start, while the Q4 legs delete their snapshot and
+start cold, warming the bank over the warm-up round and the first measured rounds; the Q4 figures therefore mix the
+quant change with a colder cache, and a matched-cache Q4 measurement (a Q4 seed snapshot) is still owed.
+**Window Q4B (08:10-08:17 UTC, `q4/q4ab-results.jsonl`, `q4b-server-lines.txt`):** decode 6.97 / 7.10 / 7.16 tok/s
+(gold `b2e717fc3e` again); the 16,414-token prompt reads at **190-196 tok/s (84 s)** against 330-350 on Q2, with the
+prefill bank hitting only 39 % (1,213 hits, 1,860 misses, 27 GB uploaded for the prompt) and the aggregate hook
+service time 56 s early / 73 s real over the whole leg (the same caveat as above); the runner is `q4/q4-leg.sh` as
+archived, whose bench mode runs the 256-token rounds and then the 16k depth leg (Q4A ran the earlier copy without
+the depth line); **decode after 16k 4.87 tok/s** against 14.2 on Q2 (md5 `145c14aa8b`,
+the same bytes as Q2 for that constrained fixture). On Q4 the Spark alone is prefill- and miss-bound at long context:
+the warm tier has to serve prefill batches too (the batched remote path over tokens), not only decode misses, and the
+prefill profile is the next measurement.
+**nuc2 latency versus pairs per request (2026-12-03, `evidence/glm-windows-2026-10-30/nuc-q4/latency-vs-k.md`):**
+f53q on the deployed core list answers 1 / 2 / 4 / 8 Q4 pairs in 190 / 382 / 896 / 1924 us (80 -> 63 GB/s of record
+reads against the box's 89.6 GB/s DDR5-5600 peak and 67-72 GB/s streaming): the server is at the memory bus, so a
+4-pair request cannot go below ~0.85 ms whatever the scheduling. Four pairs plus the 82 us trip fit the Q4 per-layer
+window (~1.7-2 ms); one pair is 190 us. Pair-group scheduling (5-20 % at best) was not built.
