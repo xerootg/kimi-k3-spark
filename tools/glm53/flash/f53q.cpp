@@ -558,7 +558,9 @@ static int cmd_check(Pool * pool, const char * recs, const Layout & L, const cha
     uint8_t * B = read_file(frb, nf);
     if (nr != 8 * L.rec) { fprintf(stderr, "recs8 size %zu != %zu\n", nr, 8 * L.rec); return 1; }
     const int * hdr = (const int *) B;
+    if (nf < 12) { fprintf(stderr, "%s: shorter than its 12-byte header\n", frb); return 1; }
     const int nc = hdr[0], T = hdr[1], NE = hdr[2];
+    if (nc < 1 || T < 1 || T > TMAX || NE != 8) { fprintf(stderr, "%s: bad header (cases %d, T %d, experts %d; need cases >= 1, T 1..%d, 8 experts)\n", frb, nc, T, NE, TMAX); return 1; }
     if (nf != 12 + size_t(nc) * T * (D * 4 + NE * 4 + size_t(NE) * D * 4)) { fprintf(stderr, "%s: size %zu does not match its header\n", frb, nf); return 1; }
     const uint8_t * c = B + 12;
     std::vector<float> out((size_t) T * NE * D);
@@ -594,6 +596,10 @@ static int cmd_check(Pool * pool, const char * recs, const Layout & L, const cha
 }
 
 static int cmd_bench(Pool * pool, const char * recs, const Layout & L, int k, int ntok, int reps) {
+    if (k < 1 || k > KMAX || ntok < 1 || ntok > TMAX || reps < 1) {
+        fprintf(stderr, "usage: f53q bench recs8 gtype dtype k ntok reps   (k 1..%d, ntok 1..%d, reps >= 1)\n", KMAX, TMAX);
+        return 1;
+    }
     size_t nr;
     uint8_t * R = read_file(recs, nr);
     if (nr < 8 * L.rec) { fprintf(stderr, "recs8 size %zu < %zu\n", nr, 8 * L.rec); return 1; }
