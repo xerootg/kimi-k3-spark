@@ -218,21 +218,23 @@ static __m256 clean(__m256 x) {
 static inline __m256i dpb(__m256i acc, __m256i a, __m256i b) { return _mm256_dpbusd_avx_epi32(acc, a, b); }
 // acc[g][h]: block group g = b % ng, h = lo/hi slot vector. ng = 8: four warps (thread 16g + t, warp w holds groups
 // 2w, 2w+1); ng = 2: one warp (lane 16g + t). Lanes 0-7, 8-15 = group 2w lo, hi; 16-23, 24-31 = group 2w+1.
-template <int ng> static inline float reduce_k(const __m256 (*acc)[2]) {
+// cl<true> is clean; cl<false> leaves the value alone (the "unchecked" rows, see row_task)
+template <bool C> static inline __m256 cl(__m256 x) { if constexpr (C) return clean(x); else return x; }
+template <int ng, bool C> static inline float reduce_k(const __m256 (*acc)[2]) {
     __m256 L[4];
     if constexpr (ng == 8) {
         for (int h = 0; h < 2; ++h)
             for (int o = 0; o < 2; ++o)   // o: even / odd group
-                L[2 * o + h] = clean(_mm256_add_ps(clean(_mm256_add_ps(clean(_mm256_add_ps(acc[o][h], acc[2 + o][h])), acc[4 + o][h])), acc[6 + o][h]));
+                L[2 * o + h] = cl<C>(_mm256_add_ps(cl<C>(_mm256_add_ps(cl<C>(_mm256_add_ps(acc[o][h], acc[2 + o][h])), acc[4 + o][h])), acc[6 + o][h]));
     } else {
         L[0] = acc[0][0]; L[1] = acc[0][1]; L[2] = acc[1][0]; L[3] = acc[1][1];
     }
-    auto a = clean(_mm256_add_ps(L[0], L[2]));   // xor 16
-    auto c = clean(_mm256_add_ps(L[1], L[3]));
-    auto v = clean(_mm256_add_ps(a, c));          // xor 8
-    v = clean(_mm256_add_ps(v, _mm256_permute2f128_ps(v, v, 1)));   // xor 4
-    v = clean(_mm256_add_ps(v, _mm256_permute_ps(v, 0x4e)));        // xor 2
-    v = clean(_mm256_add_ps(v, _mm256_permute_ps(v, 0xb1)));        // xor 1
+    auto a = cl<C>(_mm256_add_ps(L[0], L[2]));   // xor 16
+    auto c = cl<C>(_mm256_add_ps(L[1], L[3]));
+    auto v = cl<C>(_mm256_add_ps(a, c));          // xor 8
+    v = cl<C>(_mm256_add_ps(v, _mm256_permute2f128_ps(v, v, 1)));   // xor 4
+    v = cl<C>(_mm256_add_ps(v, _mm256_permute_ps(v, 0x4e)));        // xor 2
+    v = cl<C>(_mm256_add_ps(v, _mm256_permute_ps(v, 0xb1)));        // xor 1
     return _mm_cvtss_f32(_mm256_castps256_ps128(v));
 }
 // 8 six-bit scales then 8 six-bit mins of a Q4_K/Q5_K block, as bytes 0..15 (get_scale_min_k4 for all eight)
@@ -246,7 +248,7 @@ static inline __m128i k4_unpack(const uint8_t * s) {
     u[0] &= 0x3f3f3f3f;
     return _mm_loadu_si128((const __m128i *) u);
 }
-template <int ty, int nb, int ng> static float fast_k45(const uint8_t * r, const RowInput * y) {
+template <int ty, int nb, int ng, bool C> static float fast_k45(const uint8_t * r, const RowInput * y) {
     __m256 acc[ng][2];
     for (auto & a : acc) a[0] = a[1] = _mm256_setzero_ps();
     const __m256i m4 = _mm256_set1_epi8(0x0f), zero = _mm256_setzero_si256();
@@ -284,22 +286,22 @@ template <int ty, int nb, int ng> static float fast_k45(const uint8_t * r, const
                 const __m256 xd = _mm256_cvtepi32_ps(_mm256_madd_epi16(dot1, scv)), xm = _mm256_cvtepi32_ps(_mm256_madd_epi16(y->sk[b][v], mnv));
                 const __m256 d8 = y->dk[b][v];
                 if (i == 0) {
-                    sd = clean(_mm256_fmadd_ps(d8, xd, _mm256_setzero_ps()));
-                    sm = clean(_mm256_fmadd_ps(d8, xm, _mm256_setzero_ps()));
+                    sd = cl<C>(_mm256_fmadd_ps(d8, xd, _mm256_setzero_ps()));
+                    sm = cl<C>(_mm256_fmadd_ps(d8, xm, _mm256_setzero_ps()));
                 } else {
-                    sd = clean(_mm256_fmadd_ps(d8, xd, sd));
-                    sm = clean(_mm256_fmadd_ps(d8, xm, sm));
+                    sd = cl<C>(_mm256_fmadd_ps(d8, xd, sd));
+                    sm = cl<C>(_mm256_fmadd_ps(d8, xm, sm));
                 }
             }
-            const __m256 tM = clean(_mm256_mul_ps(_mm256_set1_ps(half(ld16(w + 2))), sm));
-            res[h] = clean(_mm256_fmsub_ps(_mm256_set1_ps(half(ld16(w))), sd, tM));
+            const __m256 tM = cl<C>(_mm256_mul_ps(_mm256_set1_ps(half(ld16(w + 2))), sm));
+            res[h] = cl<C>(_mm256_fmsub_ps(_mm256_set1_ps(half(ld16(w))), sd, tM));
         }
-        acc[b % ng][0] = clean(_mm256_add_ps(res[0], acc[b % ng][0]));
-        acc[b % ng][1] = clean(_mm256_add_ps(res[1], acc[b % ng][1]));
+        acc[b % ng][0] = cl<C>(_mm256_add_ps(res[0], acc[b % ng][0]));
+        acc[b % ng][1] = cl<C>(_mm256_add_ps(res[1], acc[b % ng][1]));
     }
-    return reduce_k<ng>(acc);
+    return reduce_k<ng, C>(acc);
 }
-template <int nb, int ng> static float fast_q6(const uint8_t * r, const RowInput * y) {
+template <int nb, int ng, bool C> static float fast_q6(const uint8_t * r, const RowInput * y) {
     __m256 acc[ng][2];
     for (auto & a : acc) a[0] = a[1] = _mm256_setzero_ps();
     const __m256i m4 = _mm256_set1_epi8(0x0f), m30 = _mm256_set1_epi8(0x30), zero = _mm256_setzero_si256();
@@ -328,25 +330,53 @@ template <int nb, int ng> static float fast_q6(const uint8_t * r, const RowInput
                 const int v = 2 * h + i;   // sub-blocks (2v, 2v+1)
                 const __m256i dot = _mm256_permute4x64_epi64(_mm256_hadd_epi32(ds[2 * v], ds[2 * v + 1]), 0xd8);
                 const __m256i x = _mm256_mullo_epi32(_mm256_sub_epi32(dot, y->s6[b][v]), scv[v]);
-                s = clean(_mm256_fmadd_ps(y->d6[b][v], _mm256_cvtepi32_ps(x), s));
+                s = cl<C>(_mm256_fmadd_ps(y->d6[b][v], _mm256_cvtepi32_ps(x), s));
             }
-            acc[b % ng][h] = clean(_mm256_fmadd_ps(dW, s, acc[b % ng][h]));
+            acc[b % ng][h] = cl<C>(_mm256_fmadd_ps(dW, s, acc[b % ng][h]));
         }
     }
-    return reduce_k<ng>(acc);
+    return reduce_k<ng, C>(acc);
 }
+static std::atomic<long> unchecked_redo{ 0 };   // row tasks the check sent back to the cleaned rows
 static const bool use_ref = getenv("F53_ROW") && strcmp(getenv("F53_ROW"), "ref") == 0;
 static const bool env_moe = getenv("F53_ORDER") != nullptr && strcmp(getenv("F53_ORDER"), "moe") == 0;
-// gate/up rows (K = 4096) and down rows (K = 2048)
-static inline float row_gu(int ty, const uint8_t * r, const RowInput * y, const Q8 * q, bool moe) {
-    if (use_ref) return ref_row(ty, r, NBG, q, moe ? 1 : 4);
-    if (ty == Q4K) return moe ? fast_k45<Q4K, NBG, 2>(r, y) : fast_k45<Q4K, NBG, 8>(r, y);
-    return moe ? fast_k45<Q5K, NBG, 2>(r, y) : fast_k45<Q5K, NBG, 8>(r, y);
+static const bool always_clean = getenv("F53_ROW") && strcmp(getenv("F53_ROW"), "clean") == 0;
+// gate/up rows (K = 4096) and down rows (K = 2048); C: clean after every op
+template <bool C> static inline float row_gu(int ty, const uint8_t * r, const RowInput * y, bool moe) {
+    if (ty == Q4K) return moe ? fast_k45<Q4K, NBG, 2, C>(r, y) : fast_k45<Q4K, NBG, 8, C>(r, y);
+    return moe ? fast_k45<Q5K, NBG, 2, C>(r, y) : fast_k45<Q5K, NBG, 8, C>(r, y);
 }
-static inline float row_dn(int ty, const uint8_t * r, const RowInput * y, const Q8 * q, bool moe) {
-    if (use_ref) return ref_row(ty, r, NBD, q, moe ? 1 : 4);
-    if (ty == Q5K) return moe ? fast_k45<Q5K, NBD, 2>(r, y) : fast_k45<Q5K, NBD, 8>(r, y);
-    return moe ? fast_q6<NBD, 2>(r, y) : fast_q6<NBD, 8>(r, y);
+template <bool C> static inline float row_dn(int ty, const uint8_t * r, const RowInput * y, bool moe) {
+    if (ty == Q5K) return moe ? fast_k45<Q5K, NBD, 2, C>(r, y) : fast_k45<Q5K, NBD, 8, C>(r, y);
+    return moe ? fast_q6<NBD, 2, C>(r, y) : fast_q6<NBD, 8, C>(r, y);
+}
+// n rows of one matrix (row bytes rb, K = 4096 if gu else 2048) into out[0..n). Default: the rows without the clean()
+// after every op, then the check that every one of those cleans would have been the identity: clean(x) != x only
+// for a denormal x or a NaN. With the MXCSR flags cleared first, a denormal result that is inexact raises UE, one that
+// is exact raises DE when the next op reads it (every intermediate is read again, down to the row's value), and a NaN
+// made from non-NaN operands raises IE; a NaN that came in with the operands (a NaN scale) reaches the row's value,
+// because every intermediate does. So: no UE/DE/IE and no NaN or denormal row value = every clean was the identity =
+// the same bits as the cleaned rows. Otherwise the n rows are computed again with the cleans (never seen with real
+// weights; the check is what makes the shortcut exact, not the data). The asm statements order the flag accesses
+// against the row stores. F53_ROW=clean always takes the cleaned rows, F53_ROW=ref the scalar reference.
+static inline void row_task(bool gu, int ty, const uint8_t * r, size_t rb, int n, const RowInput * y, const Q8 * q, bool moe, float * out) {
+    if (use_ref) { for (int i = 0; i < n; ++i) out[i] = ref_row(ty, r + i * rb, gu ? NBG : NBD, q, moe ? 1 : 4); return; }
+    if (!always_clean) {
+        unsigned csr;
+        asm volatile("stmxcsr %0" : "=m"(csr) :: "memory");
+        csr &= ~0x3fu;
+        asm volatile("ldmxcsr %0" :: "m"(csr) : "memory");
+        for (int i = 0; i < n; ++i) out[i] = gu ? row_gu<false>(ty, r + i * rb, y, moe) : row_dn<false>(ty, r + i * rb, y, moe);
+        asm volatile("stmxcsr %0" : "=m"(csr) :: "memory");
+        bool ok = (csr & 0x13u) == 0;   // IE, DE, UE
+        for (int i = 0; i < n; ++i) { const uint32_t a = bits(out[i]) & 0x7fffffffu; ok &= a == 0 || (a >= 0x800000u && a <= 0x7f800000u); }
+#ifdef F53_FORCE_REDO   // test build: every task takes the redo path
+        ok = false;
+#endif
+        if (ok) return;
+        unchecked_redo.fetch_add(1, std::memory_order_relaxed);
+    }
+    for (int i = 0; i < n; ++i) out[i] = gu ? row_gu<true>(ty, r + i * rb, y, moe) : row_dn<true>(ty, r + i * rb, y, moe);
 }
 // fused GLU of the GB10 path: x_bias/gate_bias placeholders (+0), then ggml_cuda_op_swiglu_clamp_single
 static inline float swiglu_clamp(float g, float u, const mufu_tables & t) {
@@ -408,18 +438,15 @@ static void work(Pool * p) {
         const Layout & L = *v.lay;
         const bool moe = p->moe;
         if (!p->phase) {
-            const RowInput * x = &p->ix[v.tok];
             const size_t rb = NBG * kbytes(L.gt);
-            for (int i = start; i < start + 32; i++) {
-                const float g = row_gu(L.gt, v.rec + size_t(i) * rb, x, p->qx[v.tok], moe);
-                const float u = row_gu(L.gt, v.rec + L.gsz + size_t(i) * rb, x, p->qx[v.tok], moe);
-                p->h[e][i] = swiglu_clamp(g, u, p->mt);
-            }
+            float g[32], u[32];
+            row_task(true, L.gt, v.rec + size_t(start) * rb, rb, 32, &p->ix[v.tok], p->qx[v.tok], moe, g);
+            row_task(true, L.gt, v.rec + L.gsz + size_t(start) * rb, rb, 32, &p->ix[v.tok], p->qx[v.tok], moe, u);
+            for (int i = 0; i < 32; i++) p->h[e][start + i] = swiglu_clamp(g[i], u[i], p->mt);
             quant(p->h[e] + start, p->qh[e][start / 32], p->mt);
         } else {
-            const RowInput * hh = &p->ih[e];
             const size_t rb = NBD * kbytes(L.dt);
-            for (int i = start; i < start + 32; i++) v.out[i] = row_dn(L.dt, v.rec + 2 * L.gsz + size_t(i) * rb, hh, p->qh[e], moe);
+            row_task(false, L.dt, v.rec + 2 * L.gsz + size_t(start) * rb, rb, 32, &p->ih[e], p->qh[e], moe, v.out + start);
         }
     }
 }
@@ -440,10 +467,10 @@ static Pool * pool_create(const mufu_tables & mt, const std::vector<int> & cpus,
             prefault_stack();
             {   // touch every row kernel once (code pages, before the first request)
                 static RowInput in{}; uint8_t raw[16 * 210]{};
-                volatile float r = fast_k45<Q4K, NBG, 8>(raw, &in); r = fast_k45<Q4K, NBG, 2>(raw, &in);
-                r = fast_k45<Q5K, NBG, 8>(raw, &in); r = fast_k45<Q5K, NBG, 2>(raw, &in);
-                r = fast_k45<Q5K, NBD, 8>(raw, &in); r = fast_k45<Q5K, NBD, 2>(raw, &in);
-                r = fast_q6<NBD, 8>(raw, &in); r = fast_q6<NBD, 2>(raw, &in); (void) r;
+                volatile float r = 0;
+                for (int ty : { Q4K, Q5K }) for (bool m : { false, true }) { r = row_gu<false>(ty, raw, &in, m); r = row_gu<true>(ty, raw, &in, m); }
+                for (int ty : { Q5K, Q6K }) for (bool m : { false, true }) { r = row_dn<false>(ty, raw, &in, m); r = row_dn<true>(ty, raw, &in, m); }
+                (void) r;
             }
             errno = 0;
             int last = 0;
@@ -561,8 +588,8 @@ static int cmd_check(Pool * pool, const char * recs, const Layout & L, const cha
             }
         }
     }
-    printf("check %s (types %d/%d/%d, %s order, %s rows): %d cases T=%d, %ld rows, %ld rows differ (%ld values), %.1f us per case\n", frb, L.gt, L.gt, L.dt,
-           pool->moe ? "one-warp MoE" : "four-warp", use_ref ? "scalar reference" : "AVX2/VNNI", nc, T, rows, bad, badv, tsum / nc);
+    printf("check %s (types %d/%d/%d, %s order, %s rows): %d cases T=%d, %ld rows, %ld rows differ (%ld values), %.1f us per case, %ld row tasks redone with cleans\n", frb, L.gt, L.gt, L.dt,
+           pool->moe ? "one-warp MoE" : "four-warp", use_ref ? "scalar reference" : "AVX2/VNNI", nc, T, rows, bad, badv, tsum / nc, unchecked_redo.load());
     return bad ? 2 : 0;
 }
 
@@ -577,8 +604,8 @@ static int cmd_bench(Pool * pool, const char * recs, const Layout & L, int k, in
     std::vector<double> t;
     for (int r = 0; r < reps; r++) { double t0 = now_us(); pool_run(pool, x.data(), ntok, pr, k); t.push_back(now_us() - t0); }
     std::sort(t.begin(), t.end());
-    printf("bench %d/%d/%d %s k=%d ntok=%d: p50 %.0f us p90 %.0f us min %.0f us (%.0f us per pair, %.2f GB/s of records)\n", L.gt, L.gt, L.dt, pool->moe ? "moe" : "4w", k, ntok,
-           t[t.size() / 2], t[t.size() * 9 / 10], t[0], t[t.size() / 2] / k, k * (double) L.rec / t[t.size() / 2] / 1e3);
+    printf("bench %d/%d/%d %s k=%d ntok=%d: p50 %.0f us p90 %.0f us min %.0f us (%.0f us per pair, %.2f GB/s of records, %ld row tasks redone with cleans)\n", L.gt, L.gt, L.dt, pool->moe ? "moe" : "4w", k, ntok,
+           t[t.size() / 2], t[t.size() * 9 / 10], t[0], t[t.size() / 2] / k, k * (double) L.rec / t[t.size() / 2] / 1e3, unchecked_redo.load());
     return 0;
 }
 
