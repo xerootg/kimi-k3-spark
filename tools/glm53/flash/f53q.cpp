@@ -571,6 +571,8 @@ static int cmd_check(Pool * pool, const char * recs, const Layout & L, const cha
         const int * ids = (const int *) c; c += size_t(T) * NE * 4;
         const float * ref = (const float *) c; c += size_t(T) * NE * D * 4;
         std::vector<Pair> pr;
+        for (int i = 0; i < T * NE; i++)
+            if (ids[i] < 0 || ids[i] >= NE) { fprintf(stderr, "%s: case %d: record id %d outside 0..%d\n", frb, ci, ids[i], NE - 1); return 1; }
         for (int t = 0; t < T; t++) for (int j = 0; j < NE; j++) pr.push_back({ R + size_t(ids[t * NE + j]) * L.rec, &L, t, out.data() + pr.size() * D });
         const int k = (int) pr.size();
         double t0 = now_us();
