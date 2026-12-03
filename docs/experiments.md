@@ -3201,6 +3201,10 @@ removable wait: if the extra service time were all NVMe wait on the critical pat
 roughly 70 ms of it, and answering those misses from the NUCs at 0.3-0.5 ms per layer would put the token near 90 ms
 (~11 tok/s), with the Q4 dense-plus-resident floor about 75 ms (13 tok/s). Both projections are conditional until the
 critical-path wait is measured (the mailbox-wait sum from a trace, or a leg with the NVMe misses removed).
+Cache-state caveat for every Q2-versus-Q4 comparison in these two windows: the Q2 legs (`kw/kw-leg.sh`,
+`kw/results.jsonl`) restore the warm snapshot `el-seed.k3sn` at start, while the Q4 legs delete their snapshot and
+start cold, warming the bank over the warm-up round and the first measured rounds; the Q4 figures therefore mix the
+quant change with a colder cache, and a matched-cache Q4 measurement (a Q4 seed snapshot) is still owed.
 **Window Q4B (08:10-08:17 UTC, `q4/q4ab-results.jsonl`, `q4b-server-lines.txt`):** decode 6.97 / 7.10 / 7.16 tok/s
 (gold `b2e717fc3e` again); the 16,414-token prompt reads at **190-196 tok/s (84 s)** against 330-350 on Q2, with the
 prefill bank hitting only 39 % (1,213 hits, 1,860 misses, 27 GB uploaded for the prompt) and the aggregate hook
