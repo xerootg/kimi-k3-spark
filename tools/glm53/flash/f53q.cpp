@@ -1,0 +1,776 @@
+// f53q: CUDA-exact CPU server for GLM-5.3-Flash UD-Q4_K_XL routed experts, the K-quant sibling of f53s.cpp (which
+// serves the UD-Q2_K_XL types IQ2_XS / IQ3_XXS). Same wire protocol, same pool, same SwiGLU; the row kernels and the
+// record layout are new.
+//
+// Expert layers of UD-Q4_K_XL (read from the GGUF tensor table): gate/up 4096 -> 2048, down 2048 -> 4096, 288 experts,
+//   layers 3-10, 13-43, 45: gate Q4_K, up Q4_K, down Q5_K   (record 15,204,352 bytes)
+//   layer 11:               gate Q5_K, up Q5_K, down Q6_K   (record 18,415,616 bytes)
+//   layers 12, 44:          gate Q4_K, up Q4_K, down Q6_K   (record 16,318,464 bytes)
+// Layers 0-2 are dense; the GGUF has no MTP layer. Every expert layer is covered.
+//
+// Arithmetic: the production GB10 path. quantize_q8_1(x); mmvq rows with vec_dot_q4_K_q8_1 / vec_dot_q5_K_q8_1 /
+// vec_dot_q6_K_q8_1 (vdr 2, qi 32: 16 virtual threads per 256-value block, slot t = thread % 16 covers sub-blocks
+// 2(t/4) and 2(t/4)+1 at bytes 4(t%4) and 16 + 4(t%4) for Q4_K/Q5_K, sub-blocks 4(t/8) + (t%8)/4 and that + 2 at
+// bytes 8(t%4) for Q6_K); fused GLU swiglu_clamp(limit 10) with MUFU ex2/rcp; quantize_q8_1(h); mmvq down rows.
+// Per slot, the float sequence (tools/exacttp/SPEC-q5k.md, read from the SASS of the dense kernel; this file's check
+// against GPU rows of the expert kernels is what pins it here):
+//   Q4_K / Q5_K: sd = fma(d8_0, xd_0, +0); sm = fma(d8_0, xm_0, +0); sd = fma(d8_1, xd_1, sd); sm = fma(d8_1, xm_1, sm);
+//                res = fma(d, sd, -(dmin * sm)); tmp = res + tmp
+//   Q6_K:        s = fma(d8_0, x_0, +0); s = fma(d8_1, x_1, s); tmp = fma(d, s, tmp)
+// with every op FTZ and NaN canonical. Row orders: the four-warp ncols_dst=1 kernel (mul_mat_vec_q, 4 warps, 8 blocks
+// per iteration: thread 16(b%8)+t, then the warps summed 0,1,2,3 and the warp butterfly) and the one-warp MoE kernel
+// (mul_mat_vec_q_moe, GGML_CUDA_BATCH_INVARIANT=1: 2 blocks per iteration, lane 16(b%2)+t, butterfly). The integer
+// dot of a slot is exact, so it is computed any way that is fast; the float sequence per slot and the reduction are
+// fixed and kept statement for statement.
+//
+// Wire (little endian, as f53s): request = int32 hdr[4 + 2*KMAX] { magic|k, ntok, seq, 0, (gid, tok) x k } followed by
+// ntok * 4096 f32 inputs; reply = k rows of 4096 f32 in request order. gid = layer * 288 + expert. A pair the box does
+// not hold gets a NaN row. Magic 0x4E440000 = four-warp order, 0x4E450000 = one-warp MoE order.
+//
+// usage: f53q serve <records.bin> <records.idx> <port>   (idx lines: "gid offset gate_type down_type", ggml type numbers
+//                                                          12 Q4_K, 13 Q5_K, 14 Q6_K; record = gate|up|down)
+//        f53q check <recs8.bin> <gate_type> <down_type> <flashrow.bin>   (8 records, the flashrow_q4 cases)
+//        f53q bench <recs8.bin> <gate_type> <down_type> <k> <ntok> <reps>
+//        f53q dump <recs8.bin> <gate_type> <down_type> <out.bin> <T> <ncases>   (this build's rows for random inputs, in
+//                                                          flashrow format: F53_ROW=ref dump, then check, compares the
+//                                                          fast rows with the scalar reference)
+// env: F53_MUFU=<dir with rcp/ex2p/ex2n.bin> (required), F53_CPUS, F53_SPIN_US, F53_ORDER=moe (check/bench only),
+//      F53_ROW=ref (check/bench with the scalar reference rows instead of the AVX2/VNNI ones)
+#include "../g53exact.h"
+#include <algorithm>
+#include <arpa/inet.h>
+#include <atomic>
+#include <cerrno>
+#include <chrono>
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fcntl.h>
+#include <immintrin.h>
+#include <linux/futex.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <poll.h>
+#include <pthread.h>
+#include <string>
+#include <sys/mman.h>
+#include <sys/resource.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <thread>
+#include <unistd.h>
+#include <vector>
+using namespace g53exact;
+
+static constexpr int D = 4096, F = 2048, NBG = D / 256, NBD = F / 256;
+static constexpr int KMAX = 32, TMAX = 8, NEXP = 288, NLAYER = 48;
+static constexpr uint32_t MAGIC = 0x4E440000u, MAGIC_MOE = 0x4E450000u;
+static constexpr float LIMIT = 10.0f;
+enum { Q4K = 12, Q5K = 13, Q6K = 14 };
+static constexpr size_t kbytes(int ty) { return ty == Q4K ? 144 : ty == Q5K ? 176 : ty == Q6K ? 210 : 0; }
+struct Layout {
+    int gt = 0, dt = 0;   // gate/up type, down type
+    size_t gsz = 0, dsz = 0, rec = 0;
+};
+static bool make_layout(int gt, int dt, Layout & l) {
+    if ((gt != Q4K && gt != Q5K) || (dt != Q5K && dt != Q6K)) return false;
+    l.gt = gt; l.dt = dt;
+    l.gsz = size_t(F) * NBG * kbytes(gt);
+    l.dsz = size_t(D) * NBD * kbytes(dt);
+    l.rec = 2 * l.gsz + l.dsz;
+    return true;
+}
+
+// ---- scalar reference: one CUDA vec_dot call per (block, slot), the kernels' thread loop and reduction, written out
+static inline uint16_t ld16(const uint8_t * p) { uint16_t v; memcpy(&v, p, 2); return v; }
+static inline uint32_t ld32(const uint8_t * p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static inline int dp4a(uint32_t a, uint32_t b) {
+    int s = 0;
+    for (int i = 0; i < 4; i++) s += int(int8_t(a >> (8 * i))) * int(int8_t(b >> (8 * i)));
+    return s;
+}
+static inline void k4_scales(const uint8_t * scales, int q, int sc[2], int mn[2]) {   // vec_dot_q4_K/q5_K's aux words
+    const int j = q, jm = j & 1;
+    const uint32_t s0 = ld16(scales + 2 * jm), s2 = ld16(scales + 2 * (jm + 2)), s4 = ld16(scales + 2 * (jm + 4));
+    uint16_t a0, a1;
+    if (j >= 2) { a0 = uint16_t((s4 & 0x0f0f) | ((s0 & 0xc0c0) >> 2)); a1 = uint16_t(((s4 >> 4) & 0x0f0f) | ((s2 & 0xc0c0) >> 2)); }
+    else        { a0 = uint16_t(s0 & 0x3f3f); a1 = uint16_t(s2 & 0x3f3f); }
+    sc[0] = a0 & 0xff; sc[1] = a0 >> 8; mn[0] = a1 & 0xff; mn[1] = a1 >> 8;
+}
+// Q4_K (144 B: d, dmin, scales[12], qs[128]) and Q5_K (176 B: d, dmin, scales[12], qh[32], qs[128]); y = the block's
+// 8 q8_1 blocks, t = slot 0..15. Returns the value added to the thread's accumulator.
+static float ref_dot_k45(int ty, const uint8_t * blk, const Q8 * y, int t) {
+    const int q = t / 4, sub = 4 * (t % 4);
+    const uint8_t * qs = blk + (ty == Q4K ? 16 : 48) + 32 * q + sub;
+    const uint32_t vl0 = ld32(qs), vl1 = ld32(qs + 16);
+    uint32_t vh0 = 0, vh1 = 0;
+    if (ty == Q5K) { vh0 = ld32(blk + 16 + sub) >> (2 * q); vh1 = ld32(blk + 16 + sub + 16) >> (2 * q); }
+    int sc[2], mn[2];
+    k4_scales(blk + 4, q, sc, mn);
+    float sd = 0.0f, sm = 0.0f;
+    for (int i = 0; i < 2; i++) {
+        const Q8 & yb = y[2 * q + i];
+        const float d8 = half(yb.d);
+        const uint32_t u0 = ld32((const uint8_t *) yb.q + sub), u1 = ld32((const uint8_t *) yb.q + sub + 16);
+        uint32_t v0 = (vl0 >> (4 * i)) & 0x0f0f0f0fu, v1 = (vl1 >> (4 * i)) & 0x0f0f0f0fu;
+        if (ty == Q5K) { v0 |= ((vh0 >> i) << 4) & 0x10101010u; v1 |= ((vh1 >> i) << 4) & 0x10101010u; }
+        const int dot1 = dp4a(v0, u0) + dp4a(v1, u1);
+        const int dot2 = dp4a(0x01010101u, u0) + dp4a(0x01010101u, u1);
+        sd = fma(d8, float(dot1 * sc[i]), sd);
+        sm = fma(d8, float(dot2 * mn[i]), sm);
+    }
+    const float d = half(ld16(blk)), dmin = half(ld16(blk + 2));
+    return fma(d, sd, -mul(dmin, sm));
+}
+// Q6_K (210 B: ql[128], qh[64], int8 scales[16], d): returns (d, sumf); the thread does tmp = fma(d, sumf, tmp)
+static void ref_dot_q6(const uint8_t * blk, const Q8 * y, int t, float & d, float & sumf) {
+    const int iqs = 2 * t;
+    const int bq8 = 4 * (iqs / 16) + (iqs % 16) / 8, so = 8 * (iqs / 16) + (iqs % 16) / 4, vs = 2 * ((iqs % 16) / 8);
+    uint32_t vl[2], vh[2];
+    for (int j = 0; j < 2; j++) { vl[j] = ld32(blk + 4 * (iqs + j)); vh[j] = ld32(blk + 128 + 4 * (8 * (iqs / 16) + iqs % 8 + j)) >> vs; }
+    sumf = 0.0f;
+    for (int i = 0; i < 2; i++) {
+        const Q8 & yb = y[bq8 + 2 * i];
+        const int sc = int8_t(blk[192 + so + 4 * i]);
+        int sumi = 0;
+        for (int j = 0; j < 2; j++) {
+            const uint32_t u = ld32((const uint8_t *) yb.q + 4 * (iqs % 8 + j));
+            const uint32_t v = ((vl[j] >> (4 * i)) & 0x0f0f0f0fu) | (((vh[j] >> (4 * i)) << 4) & 0x30303030u);
+            sumi += dp4a(v, u) + dp4a(0xe0e0e0e0u, u);
+        }
+        sumf = fma(half(yb.d), float(sumi * sc), sumf);
+    }
+    d = half(ld16(blk + 208));
+}
+// one output row: nwarps 4 (four-warp kernel) or 1 (one-warp MoE kernel); blocks per iteration = 2 * nwarps
+static float ref_row(int ty, const uint8_t * row, int nb, const Q8 * y, int nwarps) {
+    const int bpi = 2 * nwarps;
+    float lane[32];
+    for (int l = 0; l < 32; l++) {
+        float acc = 0.0f;
+        for (int w = 0; w < nwarps; w++) {
+            const int tid = 32 * w + l;
+            float tmp = 0.0f;
+            for (int kbx = tid / 16; kbx < nb; kbx += bpi) {
+                const uint8_t * blk = row + kbytes(ty) * kbx;
+                if (ty == Q6K) { float d, s; ref_dot_q6(blk, y + 8 * kbx, tid % 16, d, s); tmp = fma(d, s, tmp); }
+                else tmp = add(ref_dot_k45(ty, blk, y + 8 * kbx, tid % 16), tmp);
+            }
+            acc = w == 0 ? tmp : add(acc, tmp);
+        }
+        lane[l] = acc;
+    }
+    for (int off = 16; off; off >>= 1)
+        for (int l = 0; l < off; l++) lane[l] = add(lane[l], lane[l + off]);
+    return lane[0];
+}
+
+// ---- AVX2 / AVX-VNNI rows. A block's 16 slots are two vectors of 8 (lo: t 0..7, hi: t 8..15); each slot needs two
+// sub-blocks (i = 0, 1), so a block is four "slot vectors" v = 2*half + i. Q4_K/Q5_K: v covers sub-blocks (sa, sb) =
+// (0,2) (1,3) (4,6) (5,7), lanes 0-3 sa at byte groups g = 0..3, lanes 4-7 sb. Q6_K: (0,1) (2,3) (4,5) (6,7), lanes 0-3
+// sa at 8-byte groups p = 0..3, lanes 4-7 sb. RowInput holds the activations in those orders.
+struct alignas(64) RowInput {
+    __m256i ya[NBG][4][2];   // Q4/Q5: [y_sa bytes 0..15 | y_sb bytes 0..15], [.. 16..31 | .. 16..31]
+    __m256 dk[NBG][4];       // Q4/Q5: d8 per lane
+    __m256i sk[NBG][4];      // Q4/Q5: sum of the lane's 8 y (dot2)
+    __m256i y6[NBG][8];      // Q6: the q8 block of sub-block s as it is
+    __m256 d6[NBG][4];       // Q6: d8 per lane
+    __m256i s6[NBG][4];      // Q6: 32 * sum of the lane's 8 y (the -32 of every weight)
+};
+static void prepare(RowInput & dst, const Q8 * src, int nb) {
+    static const int pk[4][2] = { { 0, 2 }, { 1, 3 }, { 4, 6 }, { 5, 7 } }, p6[4][2] = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 7 } };
+    for (int b = 0; b < nb; ++b) {
+        const Q8 * y = src + 8 * b;
+        for (int v = 0; v < 4; ++v) {
+            alignas(32) uint8_t a0[32], a1[32];
+            alignas(32) float dd[8], d6[8];
+            alignas(32) int ss[8], s6[8];
+            for (int h = 0; h < 2; ++h) {
+                const Q8 & ya = y[pk[v][h]], & y6 = y[p6[v][h]];
+                memcpy(a0 + 16 * h, ya.q, 16);
+                memcpy(a1 + 16 * h, ya.q + 16, 16);
+                for (int g = 0; g < 4; ++g) {
+                    int s = 0, t = 0;
+                    for (int k = 0; k < 4; ++k) s += ya.q[4 * g + k] + ya.q[16 + 4 * g + k];
+                    for (int k = 0; k < 8; ++k) t += y6.q[8 * g + k];
+                    dd[4 * h + g] = half(ya.d); ss[4 * h + g] = s;
+                    d6[4 * h + g] = half(y6.d); s6[4 * h + g] = 32 * t;
+                }
+            }
+            dst.ya[b][v][0] = _mm256_load_si256((const __m256i *) a0);
+            dst.ya[b][v][1] = _mm256_load_si256((const __m256i *) a1);
+            dst.dk[b][v] = _mm256_load_ps(dd);
+            dst.sk[b][v] = _mm256_load_si256((const __m256i *) ss);
+            dst.d6[b][v] = _mm256_load_ps(d6);
+            dst.s6[b][v] = _mm256_load_si256((const __m256i *) s6);
+        }
+        for (int s = 0; s < 8; ++s) dst.y6[b][s] = _mm256_loadu_si256((const __m256i *) y[s].q);
+    }
+}
+static __m256 clean(__m256 x) {
+    auto u = _mm256_castps_si256(x), a = _mm256_and_si256(u, _mm256_set1_epi32(0x7fffffff));
+    auto sub = _mm256_cmpgt_epi32(_mm256_set1_epi32(0x800000), a);
+    u = _mm256_blendv_epi8(u, _mm256_and_si256(u, _mm256_set1_epi32(int(0x80000000))), sub);
+    return _mm256_castsi256_ps(_mm256_blendv_epi8(u, _mm256_set1_epi32(0x7fffffff), _mm256_cmpgt_epi32(a, _mm256_set1_epi32(0x7f800000))));
+}
+static inline __m256i dpb(__m256i acc, __m256i a, __m256i b) { return _mm256_dpbusd_avx_epi32(acc, a, b); }
+// acc[g][h]: block group g = b % ng, h = lo/hi slot vector. ng = 8: four warps (thread 16g + t, warp w holds groups
+// 2w, 2w+1); ng = 2: one warp (lane 16g + t). Lanes 0-7, 8-15 = group 2w lo, hi; 16-23, 24-31 = group 2w+1.
+// cl<true> is clean; cl<false> leaves the value alone (the "unchecked" rows, see row_task)
+template <bool C> static inline __m256 cl(__m256 x) { if constexpr (C) return clean(x); else return x; }
+template <int ng, bool C> static inline float reduce_k(const __m256 (*acc)[2]) {
+    __m256 L[4];
+    if constexpr (ng == 8) {
+        for (int h = 0; h < 2; ++h)
+            for (int o = 0; o < 2; ++o)   // o: even / odd group
+                L[2 * o + h] = cl<C>(_mm256_add_ps(cl<C>(_mm256_add_ps(cl<C>(_mm256_add_ps(acc[o][h], acc[2 + o][h])), acc[4 + o][h])), acc[6 + o][h]));
+    } else {
+        L[0] = acc[0][0]; L[1] = acc[0][1]; L[2] = acc[1][0]; L[3] = acc[1][1];
+    }
+    auto a = cl<C>(_mm256_add_ps(L[0], L[2]));   // xor 16
+    auto c = cl<C>(_mm256_add_ps(L[1], L[3]));
+    auto v = cl<C>(_mm256_add_ps(a, c));          // xor 8
+    v = cl<C>(_mm256_add_ps(v, _mm256_permute2f128_ps(v, v, 1)));   // xor 4
+    v = cl<C>(_mm256_add_ps(v, _mm256_permute_ps(v, 0x4e)));        // xor 2
+    v = cl<C>(_mm256_add_ps(v, _mm256_permute_ps(v, 0xb1)));        // xor 1
+    return _mm_cvtss_f32(_mm256_castps256_ps128(v));
+}
+// 8 six-bit scales then 8 six-bit mins of a Q4_K/Q5_K block, as bytes 0..15 (get_scale_min_k4 for all eight)
+static inline __m128i k4_unpack(const uint8_t * s) {
+    uint32_t u[4];
+    memcpy(u, s, 12);
+    u[3] = ((u[2] >> 4) & 0x0f0f0f0f) | (((u[1] >> 6) & 0x03030303) << 4);
+    const uint32_t m = u[1] & 0x3f3f3f3f;
+    u[1] = (u[2] & 0x0f0f0f0f) | (((u[0] >> 6) & 0x03030303) << 4);
+    u[2] = m;
+    u[0] &= 0x3f3f3f3f;
+    return _mm_loadu_si128((const __m128i *) u);
+}
+template <int ty, int nb, int ng, bool C> static float fast_k45(const uint8_t * r, const RowInput * y) {
+    __m256 acc[ng][2];
+    for (auto & a : acc) a[0] = a[1] = _mm256_setzero_ps();
+    const __m256i m4 = _mm256_set1_epi8(0x0f), zero = _mm256_setzero_si256();
+    // scale (bytes 0..7) / min (8..15) of the slot vector's sub-blocks, 4 lanes each: v0 (0,2) v1 (1,3) v2 (4,6) v3 (5,7)
+    const __m128i shs[4] = { _mm_setr_epi8(0, 0, 0, 0, 2, 2, 2, 2, 8, 8, 8, 8, 10, 10, 10, 10), _mm_setr_epi8(1, 1, 1, 1, 3, 3, 3, 3, 9, 9, 9, 9, 11, 11, 11, 11),
+                             _mm_setr_epi8(4, 4, 4, 4, 6, 6, 6, 6, 12, 12, 12, 12, 14, 14, 14, 14), _mm_setr_epi8(5, 5, 5, 5, 7, 7, 7, 7, 13, 13, 13, 13, 15, 15, 15, 15) };
+    for (int b = 0; b < nb; b++) {
+        const uint8_t * w = r + b * kbytes(ty);
+        const uint8_t * qs = w + (ty == Q4K ? 16 : 48);
+        const __m128i S = k4_unpack(w + 4);
+        __m256i hA = zero, hB = zero;
+        if constexpr (ty == Q5K) {
+            hA = _mm256_broadcastsi128_si256(_mm_loadu_si128((const __m128i *) (w + 16)));
+            hB = _mm256_broadcastsi128_si256(_mm_loadu_si128((const __m128i *) (w + 32)));
+        }
+        __m256 res[2];
+        for (int h = 0; h < 2; ++h) {   // slot half: sub-blocks 4h .. 4h+3, qs bytes 64h .. 64h+63
+            const __m256i Wa = _mm256_loadu2_m128i((const __m128i *) (qs + 64 * h + 32), (const __m128i *) (qs + 64 * h));
+            const __m256i Wb = _mm256_loadu2_m128i((const __m128i *) (qs + 64 * h + 48), (const __m128i *) (qs + 64 * h + 16));
+            __m256 sd, sm;
+            for (int i = 0; i < 2; ++i) {
+                const int v = 2 * h + i;
+                __m256i wa = _mm256_and_si256(i ? _mm256_srli_epi16(Wa, 4) : Wa, m4), wb = _mm256_and_si256(i ? _mm256_srli_epi16(Wb, 4) : Wb, m4);
+                if constexpr (ty == Q5K) {   // bit (sub-block) of qh[p] is bit 4 of value p
+                    const int sa = 4 * h + i, sb = sa + 2;
+                    const __m256i M = _mm256_setr_m128i(_mm_set1_epi8(char(1 << sa)), _mm_set1_epi8(char(1 << sb)));
+                    const __m256i bit = _mm256_set1_epi8(0x10);
+                    wa = _mm256_or_si256(wa, _mm256_and_si256(_mm256_cmpeq_epi8(_mm256_and_si256(hA, M), M), bit));
+                    wb = _mm256_or_si256(wb, _mm256_and_si256(_mm256_cmpeq_epi8(_mm256_and_si256(hB, M), M), bit));
+                }
+                const __m256i dot1 = dpb(dpb(zero, wa, y->ya[b][v][0]), wb, y->ya[b][v][1]);
+                const __m128i sm8 = _mm_shuffle_epi8(S, shs[v]);
+                const __m256i scv = _mm256_cvtepu8_epi32(sm8), mnv = _mm256_cvtepu8_epi32(_mm_srli_si128(sm8, 8));
+                // |dot1| < 2^15 and the scale's high half is zero: madd_epi16 is the exact 32-bit product
+                const __m256 xd = _mm256_cvtepi32_ps(_mm256_madd_epi16(dot1, scv)), xm = _mm256_cvtepi32_ps(_mm256_madd_epi16(y->sk[b][v], mnv));
+                const __m256 d8 = y->dk[b][v];
+                if (i == 0) {
+                    sd = cl<C>(_mm256_fmadd_ps(d8, xd, _mm256_setzero_ps()));
+                    sm = cl<C>(_mm256_fmadd_ps(d8, xm, _mm256_setzero_ps()));
+                } else {
+                    sd = cl<C>(_mm256_fmadd_ps(d8, xd, sd));
+                    sm = cl<C>(_mm256_fmadd_ps(d8, xm, sm));
+                }
+            }
+            const __m256 tM = cl<C>(_mm256_mul_ps(_mm256_set1_ps(half(ld16(w + 2))), sm));
+            res[h] = cl<C>(_mm256_fmsub_ps(_mm256_set1_ps(half(ld16(w))), sd, tM));
+        }
+        acc[b % ng][0] = cl<C>(_mm256_add_ps(res[0], acc[b % ng][0]));
+        acc[b % ng][1] = cl<C>(_mm256_add_ps(res[1], acc[b % ng][1]));
+    }
+    return reduce_k<ng, C>(acc);
+}
+template <int nb, int ng, bool C> static float fast_q6(const uint8_t * r, const RowInput * y) {
+    __m256 acc[ng][2];
+    for (auto & a : acc) a[0] = a[1] = _mm256_setzero_ps();
+    const __m256i m4 = _mm256_set1_epi8(0x0f), m30 = _mm256_set1_epi8(0x30), zero = _mm256_setzero_si256();
+    for (int b = 0; b < nb; b++) {
+        const uint8_t * w = r + b * 210;
+        __m256i ds[8];
+        for (int n = 0; n < 2; ++n) {   // sub-blocks 4n .. 4n+3 in value order
+            const __m256i L0 = _mm256_loadu_si256((const __m256i *) (w + 64 * n)), L1 = _mm256_loadu_si256((const __m256i *) (w + 64 * n + 32));
+            const __m256i H = _mm256_loadu_si256((const __m256i *) (w + 128 + 32 * n));
+            const __m256i N0 = _mm256_or_si256(_mm256_and_si256(L0, m4), _mm256_and_si256(_mm256_slli_epi16(H, 4), m30));
+            const __m256i N1 = _mm256_or_si256(_mm256_and_si256(L1, m4), _mm256_and_si256(_mm256_slli_epi16(H, 2), m30));
+            const __m256i N2 = _mm256_or_si256(_mm256_and_si256(_mm256_srli_epi16(L0, 4), m4), _mm256_and_si256(H, m30));
+            const __m256i N3 = _mm256_or_si256(_mm256_and_si256(_mm256_srli_epi16(L1, 4), m4), _mm256_and_si256(_mm256_srli_epi16(H, 2), m30));
+            ds[4 * n + 0] = dpb(zero, N0, y->y6[b][4 * n + 0]);
+            ds[4 * n + 1] = dpb(zero, N1, y->y6[b][4 * n + 1]);
+            ds[4 * n + 2] = dpb(zero, N2, y->y6[b][4 * n + 2]);
+            ds[4 * n + 3] = dpb(zero, N3, y->y6[b][4 * n + 3]);
+        }
+        const __m128i S = _mm_loadu_si128((const __m128i *) (w + 192));
+        const __m128i Ul = _mm_unpacklo_epi8(S, S), Uh = _mm_unpackhi_epi8(S, S);
+        const __m256i scv[4] = { _mm256_cvtepi8_epi32(Ul), _mm256_cvtepi8_epi32(_mm_srli_si128(Ul, 8)), _mm256_cvtepi8_epi32(Uh), _mm256_cvtepi8_epi32(_mm_srli_si128(Uh, 8)) };
+        const __m256 dW = _mm256_set1_ps(half(ld16(w + 208)));
+        for (int h = 0; h < 2; ++h) {
+            __m256 s = _mm256_setzero_ps();
+            for (int i = 0; i < 2; ++i) {
+                const int v = 2 * h + i;   // sub-blocks (2v, 2v+1)
+                const __m256i dot = _mm256_permute4x64_epi64(_mm256_hadd_epi32(ds[2 * v], ds[2 * v + 1]), 0xd8);
+                const __m256i x = _mm256_mullo_epi32(_mm256_sub_epi32(dot, y->s6[b][v]), scv[v]);
+                s = cl<C>(_mm256_fmadd_ps(y->d6[b][v], _mm256_cvtepi32_ps(x), s));
+            }
+            acc[b % ng][h] = cl<C>(_mm256_fmadd_ps(dW, s, acc[b % ng][h]));
+        }
+    }
+    return reduce_k<ng, C>(acc);
+}
+static std::atomic<long> unchecked_redo{ 0 };   // row tasks the check sent back to the cleaned rows
+static const bool use_ref = getenv("F53_ROW") && strcmp(getenv("F53_ROW"), "ref") == 0;
+static const bool env_moe = getenv("F53_ORDER") != nullptr && strcmp(getenv("F53_ORDER"), "moe") == 0;
+static const bool always_clean = getenv("F53_ROW") && strcmp(getenv("F53_ROW"), "clean") == 0;
+// gate/up rows (K = 4096) and down rows (K = 2048); C: clean after every op
+template <bool C> static inline float row_gu(int ty, const uint8_t * r, const RowInput * y, bool moe) {
+    if (ty == Q4K) return moe ? fast_k45<Q4K, NBG, 2, C>(r, y) : fast_k45<Q4K, NBG, 8, C>(r, y);
+    return moe ? fast_k45<Q5K, NBG, 2, C>(r, y) : fast_k45<Q5K, NBG, 8, C>(r, y);
+}
+template <bool C> static inline float row_dn(int ty, const uint8_t * r, const RowInput * y, bool moe) {
+    if (ty == Q5K) return moe ? fast_k45<Q5K, NBD, 2, C>(r, y) : fast_k45<Q5K, NBD, 8, C>(r, y);
+    return moe ? fast_q6<NBD, 2, C>(r, y) : fast_q6<NBD, 8, C>(r, y);
+}
+// n rows of one matrix (row bytes rb, K = 4096 if gu else 2048) into out[0..n). Default: the rows without the clean()
+// after every op, then the check that every one of those cleans would have been the identity: clean(x) != x only
+// for a denormal x or a NaN. With the MXCSR flags cleared first, a denormal result that is inexact raises UE, one that
+// is exact raises DE when the next op reads it (every intermediate is read again, down to the row's value), and a NaN
+// made from non-NaN operands raises IE; a NaN that came in with the operands (a NaN scale) reaches the row's value,
+// because every intermediate does. So: no UE/DE/IE and no NaN or denormal row value = every clean was the identity =
+// the same bits as the cleaned rows. Otherwise the n rows are computed again with the cleans (never seen with real
+// weights; the check is what makes the shortcut exact, not the data). The asm statements order the flag accesses
+// against the row stores. F53_ROW=clean always takes the cleaned rows, F53_ROW=ref the scalar reference.
+static inline void row_task(bool gu, int ty, const uint8_t * r, size_t rb, int n, const RowInput * y, const Q8 * q, bool moe, float * out) {
+    if (use_ref) { for (int i = 0; i < n; ++i) out[i] = ref_row(ty, r + i * rb, gu ? NBG : NBD, q, moe ? 1 : 4); return; }
+    if (!always_clean) {
+        unsigned csr;
+        asm volatile("stmxcsr %0" : "=m"(csr) :: "memory");
+        csr &= ~0x3fu;
+        asm volatile("ldmxcsr %0" :: "m"(csr) : "memory");
+        for (int i = 0; i < n; ++i) out[i] = gu ? row_gu<false>(ty, r + i * rb, y, moe) : row_dn<false>(ty, r + i * rb, y, moe);
+        asm volatile("stmxcsr %0" : "=m"(csr) :: "memory");
+        bool ok = (csr & 0x13u) == 0;   // IE, DE, UE
+        for (int i = 0; i < n; ++i) { const uint32_t a = bits(out[i]) & 0x7fffffffu; ok &= a == 0 || (a >= 0x800000u && a <= 0x7f800000u); }
+#ifdef F53_FORCE_REDO   // test build: every task takes the redo path
+        ok = false;
+#endif
+        if (ok) return;
+        unchecked_redo.fetch_add(1, std::memory_order_relaxed);
+    }
+    for (int i = 0; i < n; ++i) out[i] = gu ? row_gu<true>(ty, r + i * rb, y, moe) : row_dn<true>(ty, r + i * rb, y, moe);
+}
+// fused GLU of the GB10 path: x_bias/gate_bias placeholders (+0), then ggml_cuda_op_swiglu_clamp_single
+static inline float swiglu_clamp(float g, float u, const mufu_tables & t) {
+    g = add(g, 0.f);
+    u = add(u, 0.f);
+    g = fminf(g, LIMIT);
+    u = fmaxf(fminf(u, LIMIT), -LIMIT);
+    return silu(g, u, t);
+}
+
+static bool load_mufu(const char * dir, mufu_tables * out) {
+    *out = {};
+    const char * names[] = { "rcp.bin", "ex2p.bin", "ex2n.bin" };
+    size_t sizes[] = { size_t(1) << 25, size_t(31) << 25, size_t(33) << 25 };
+    const uint32_t ** dst[] = { &out->rcp, &out->ex2p, &out->ex2n };
+    for (int i = 0; i < 3; i++) {
+        char path[4096];
+        snprintf(path, sizeof path, "%s/%s", dir, names[i]);
+        int fd = open(path, O_RDONLY);
+        struct stat st {};
+        if (fd < 0) return false;
+        bool ok = !fstat(fd, &st) && size_t(st.st_size) == sizes[i];
+        // anonymous and locked: a file mapping is page cache, which a large read evicts (major faults on the hot path)
+        uint8_t * p = ok ? (uint8_t *) aligned_alloc(4096, sizes[i]) : nullptr;
+        size_t got = 0;
+        while (p && got < sizes[i]) { ssize_t r = read(fd, p + got, sizes[i] - got); if (r <= 0) { ok = false; break; } got += (size_t) r; }
+        posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
+        close(fd);
+        if (!ok || !p) return false;
+        if (mlock(p, sizes[i]) != 0) fprintf(stderr, "f53q: mlock of %s failed (%s)\n", names[i], strerror(errno));
+        *dst[i] = (const uint32_t *) p;
+    }
+    return true;
+}
+
+// ---- the compute pool (f53s's): one request at a time, two phases, 32-row tasks; no allocation after create ----
+struct Pair { const uint8_t * rec; const Layout * lay; int tok; float * out; };
+struct Pool {
+    mufu_tables mt;
+    Pair pr[KMAX];
+    int k = 0, ntok = 0, phase = 0;
+    bool moe = env_moe;
+    Q8 qx[TMAX][D / 32];
+    Q8 qh[KMAX][F / 32];
+    RowInput ix[TMAX], ih[KMAX];
+    float h[KMAX][F];
+    std::vector<std::thread> threads;
+    alignas(64) std::atomic<int> epoch{ 0 };
+    alignas(64) std::atomic<int> next{ 0 };
+    alignas(64) std::atomic<int> done{ 0 };
+    std::atomic<int> ready{ 0 };
+    bool stop = false;
+};
+static void work(Pool * p) {
+    const int chunks = p->phase ? D / 32 : F / 32;
+    for (int n; (n = p->next.fetch_add(1, std::memory_order_relaxed)) < p->k * chunks;) {
+        const int e = n / chunks, start = (n % chunks) * 32;
+        const Pair & v = p->pr[e];
+        const Layout & L = *v.lay;
+        const bool moe = p->moe;
+        if (!p->phase) {
+            const size_t rb = NBG * kbytes(L.gt);
+            float g[32], u[32];
+            row_task(true, L.gt, v.rec + size_t(start) * rb, rb, 32, &p->ix[v.tok], p->qx[v.tok], moe, g);
+            row_task(true, L.gt, v.rec + L.gsz + size_t(start) * rb, rb, 32, &p->ix[v.tok], p->qx[v.tok], moe, u);
+            for (int i = 0; i < 32; i++) p->h[e][start + i] = swiglu_clamp(g[i], u[i], p->mt);
+            quant(p->h[e] + start, p->qh[e][start / 32], p->mt);
+        } else {
+            const size_t rb = NBD * kbytes(L.dt);
+            row_task(false, L.dt, v.rec + 2 * L.gsz + size_t(start) * rb, rb, 32, &p->ih[e], p->qh[e], moe, v.out + start);
+        }
+    }
+}
+__attribute__((noinline)) static void prefault_stack() {
+    volatile uint8_t pages[64 * 1024];
+    for (size_t i = 0; i < sizeof pages; i += 4096) pages[i] = 0;
+}
+static Pool * pool_create(const mufu_tables & mt, const std::vector<int> & cpus, int spin_us) {
+    auto * p = new Pool;
+    memset(p->qx, 0, sizeof p->qx); memset(p->qh, 0, sizeof p->qh); memset(p->h, 0, sizeof p->h);
+    memset((void *) p->ix, 0, sizeof p->ix); memset((void *) p->ih, 0, sizeof p->ih);
+    p->mt = mt;
+    const int n = (int) cpus.size();
+    for (int i = 0; i < n; i++) {
+        const int cpu = cpus[i];
+        p->threads.emplace_back([p, cpu, spin_us] {
+            if (cpu >= 0) { cpu_set_t s; CPU_ZERO(&s); CPU_SET(cpu, &s); pthread_setaffinity_np(pthread_self(), sizeof s, &s); }
+            prefault_stack();
+            {   // touch every row kernel once (code pages, before the first request)
+                static RowInput in{}; uint8_t raw[16 * 210]{};
+                volatile float r = 0;
+                for (int ty : { Q4K, Q5K }) for (bool m : { false, true }) { r = row_gu<false>(ty, raw, &in, m); r = row_gu<true>(ty, raw, &in, m); }
+                for (int ty : { Q5K, Q6K }) for (bool m : { false, true }) { r = row_dn<false>(ty, raw, &in, m); r = row_dn<true>(ty, raw, &in, m); }
+                (void) r;
+            }
+            errno = 0;
+            int last = 0;
+            auto idle = std::chrono::steady_clock::now();
+            p->ready.fetch_add(1, std::memory_order_release);
+            for (;;) {
+                const int ep = p->epoch.load(std::memory_order_acquire);
+                if (ep == last) {
+                    if (spin_us < 0 || std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - idle).count() < spin_us) {
+                        _mm_pause();
+                        continue;
+                    }
+                    syscall(SYS_futex, reinterpret_cast<int *>(&p->epoch), FUTEX_WAIT_PRIVATE, last, nullptr, nullptr, 0);
+                    continue;
+                }
+                last = ep;
+                if (p->stop) return;
+                work(p);
+                p->done.fetch_add(1, std::memory_order_release);
+                idle = std::chrono::steady_clock::now();
+            }
+        });
+    }
+    while (p->ready.load(std::memory_order_acquire) != n) _mm_pause();
+    return p;
+}
+static void pool_run(Pool * p, const float * x, int ntok, const Pair * pairs, int k) {
+    p->k = k;
+    p->ntok = ntok;
+    for (int i = 0; i < k; i++) p->pr[i] = pairs[i];
+    for (int t = 0; t < ntok; t++) {
+        for (int b = 0; b < D / 32; b++) quant(x + size_t(t) * D + 32 * b, p->qx[t][b], p->mt);
+        prepare(p->ix[t], p->qx[t], NBG);
+    }
+    for (int phase = 0; phase < 2; phase++) {
+        if (phase) for (int i = 0; i < k; ++i) prepare(p->ih[i], p->qh[i], NBD);
+        p->phase = phase;
+        p->next.store(0, std::memory_order_relaxed);
+        p->done.store(0, std::memory_order_relaxed);
+        p->epoch.fetch_add(1, std::memory_order_release);
+        syscall(SYS_futex, reinterpret_cast<int *>(&p->epoch), FUTEX_WAKE_PRIVATE, INT_MAX, nullptr, nullptr, 0);
+        work(p);
+        while (p->done.load(std::memory_order_acquire) != (int) p->threads.size()) _mm_pause();
+    }
+}
+
+static std::vector<int> parse_cpus(const char * s) {
+    std::vector<int> v;
+    if (!s || !*s) { for (int i = 0; i < 4; i++) v.push_back(-1); return v; }
+    while (*s) {
+        char * e; long a = strtol(s, &e, 10), b = a;
+        if (*e == '-') b = strtol(e + 1, &e, 10);
+        for (long i = a; i <= b; i++) v.push_back((int) i);
+        s = *e == ',' ? e + 1 : e;
+    }
+    return v;
+}
+static double now_us() { return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+static uint8_t * read_file(const char * path, size_t & n) {
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) { perror(path); exit(1); }
+    struct stat st {};
+    fstat(fd, &st);
+    n = (size_t) st.st_size;
+    uint8_t * p = (uint8_t *) aligned_alloc(4096, (n + 4095) & ~size_t(4095));
+    size_t got = 0;
+    while (got < n) {
+        const size_t want = std::min(n - got, (size_t) 256 << 20);
+        ssize_t r = read(fd, p + got, want);
+        if (r <= 0) { perror("read"); exit(1); }
+        posix_fadvise(fd, (off_t) got, r, POSIX_FADV_DONTNEED);
+        got += (size_t) r;
+    }
+    close(fd);
+    return p;
+}
+static bool layout_arg(const char * g, const char * d, Layout & L) {
+    if (!make_layout(atoi(g), atoi(d), L)) { fprintf(stderr, "unsupported types %s/%s (gate/up 12|13, down 13|14)\n", g, d); return false; }
+    return true;
+}
+
+static int cmd_check(Pool * pool, const char * recs, const Layout & L, const char * frb) {
+    size_t nr, nf;
+    uint8_t * R = read_file(recs, nr);
+    uint8_t * B = read_file(frb, nf);
+    if (nr != 8 * L.rec) { fprintf(stderr, "recs8 size %zu != %zu\n", nr, 8 * L.rec); return 1; }
+    const int * hdr = (const int *) B;
+    if (nf < 12) { fprintf(stderr, "%s: shorter than its 12-byte header\n", frb); return 1; }
+    const int nc = hdr[0], T = hdr[1], NE = hdr[2];
+    if (nc < 1 || T < 1 || T > TMAX || NE != 8) { fprintf(stderr, "%s: bad header (cases %d, T %d, experts %d; need cases >= 1, T 1..%d, 8 experts)\n", frb, nc, T, NE, TMAX); return 1; }
+    if (nf != 12 + size_t(nc) * T * (D * 4 + NE * 4 + size_t(NE) * D * 4)) { fprintf(stderr, "%s: size %zu does not match its header\n", frb, nf); return 1; }
+    const uint8_t * c = B + 12;
+    std::vector<float> out((size_t) T * NE * D);
+    long rows = 0, bad = 0, badv = 0;
+    double tsum = 0;
+    for (int ci = 0; ci < nc; ci++) {
+        const float * x = (const float *) c; c += size_t(T) * D * 4;
+        const int * ids = (const int *) c; c += size_t(T) * NE * 4;
+        const float * ref = (const float *) c; c += size_t(T) * NE * D * 4;
+        std::vector<Pair> pr;
+        for (int i = 0; i < T * NE; i++)
+            if (ids[i] < 0 || ids[i] >= NE) { fprintf(stderr, "%s: case %d: record id %d outside 0..%d\n", frb, ci, ids[i], NE - 1); return 1; }
+        for (int t = 0; t < T; t++) for (int j = 0; j < NE; j++) pr.push_back({ R + size_t(ids[t * NE + j]) * L.rec, &L, t, out.data() + pr.size() * D });
+        const int k = (int) pr.size();
+        double t0 = now_us();
+        for (int o = 0; o < k; o += KMAX) pool_run(pool, x, T, pr.data() + o, std::min(KMAX, k - o));
+        tsum += now_us() - t0;
+        for (int i = 0; i < k; i++) {
+            const float * a = pr[i].out, * b = ref + size_t(i) * D;
+            int nb = 0;
+            for (int j = 0; j < D; j++) nb += bits(a[j]) != bits(b[j]);
+            rows++;
+            if (nb) {
+                if (bad < 5) {
+                    int j = 0; while (bits(a[j]) == bits(b[j])) j++;
+                    fprintf(stderr, "case %d pair %d (tok %d rec %d): %d values differ, first [%d] %.9g vs ref %.9g\n", ci, i, pr[i].tok, ids[i], nb, j, a[j], b[j]);
+                }
+                bad++; badv += nb;
+            }
+        }
+    }
+    printf("check %s (types %d/%d/%d, %s order, %s rows): %d cases T=%d, %ld rows, %ld rows differ (%ld values), %.1f us per case, %ld row tasks redone with cleans\n", frb, L.gt, L.gt, L.dt,
+           pool->moe ? "one-warp MoE" : "four-warp", use_ref ? "scalar reference" : "AVX2/VNNI", nc, T, rows, bad, badv, tsum / nc, unchecked_redo.load());
+    return bad ? 2 : 0;
+}
+
+static int cmd_bench(Pool * pool, const char * recs, const Layout & L, int k, int ntok, int reps) {
+    if (k < 1 || k > KMAX || ntok < 1 || ntok > TMAX || reps < 1) {
+        fprintf(stderr, "usage: f53q bench recs8 gtype dtype k ntok reps   (k 1..%d, ntok 1..%d, reps >= 1)\n", KMAX, TMAX);
+        return 1;
+    }
+    size_t nr;
+    uint8_t * R = read_file(recs, nr);
+    if (nr < 8 * L.rec) { fprintf(stderr, "recs8 size %zu < %zu\n", nr, 8 * L.rec); return 1; }
+    std::vector<float> x((size_t) TMAX * D), out((size_t) KMAX * D);
+    for (size_t i = 0; i < x.size(); i++) x[i] = float((i * 2654435761u) % 2001) / 1000.0f - 1.0f;
+    Pair pr[KMAX];
+    for (int i = 0; i < k; i++) pr[i] = { R + size_t(i % 8) * L.rec, &L, i % ntok, out.data() + size_t(i) * D };
+    std::vector<double> t;
+    for (int r = 0; r < reps; r++) { double t0 = now_us(); pool_run(pool, x.data(), ntok, pr, k); t.push_back(now_us() - t0); }
+    std::sort(t.begin(), t.end());
+    printf("bench %d/%d/%d %s k=%d ntok=%d: p50 %.0f us p90 %.0f us min %.0f us (%.0f us per pair, %.2f GB/s of records, %ld row tasks redone with cleans)\n", L.gt, L.gt, L.dt, pool->moe ? "moe" : "4w", k, ntok,
+           t[t.size() / 2], t[t.size() * 9 / 10], t[0], t[t.size() / 2] / k, k * (double) L.rec / t[t.size() / 2] / 1e3, unchecked_redo.load());
+    return 0;
+}
+
+static int cmd_dump(Pool * pool, const char * recs, const Layout & L, const char * outp, int T, int nc) {
+    size_t nr;
+    uint8_t * R = read_file(recs, nr);
+    if (nr != 8 * L.rec || T < 1 || T > TMAX) { fprintf(stderr, "recs8 size %zu != %zu or bad T\n", nr, 8 * L.rec); return 1; }
+    FILE * o = fopen(outp, "wb");
+    if (!o) { perror(outp); return 1; }
+    const int NE = 8, hdr[3] = { nc, T, NE };
+    fwrite(hdr, 4, 3, o);
+    uint64_t s = 0x9e3779b97f4a7c15ull;
+    auto rnd = [&] { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s; };
+    std::vector<float> x((size_t) T * D), out((size_t) T * NE * D);
+    std::vector<int> ids((size_t) T * NE);
+    const float scales[] = { 0.02f, 0.1f, 0.3f, 1.0f, 2.0f, 5.0f, 20.0f };
+    for (int c = 0; c < nc; c++) {
+        for (auto & v : x) {   // roughly normal: sum of four uniforms
+            float u = 0; for (int k = 0; k < 4; k++) u += float(rnd() >> 40) / float(1 << 24) - 0.5f;
+            v = u * 1.7320508f * scales[c % 7];
+        }
+        if (c % 11 == 5) for (int i = 0; i < T * D; i += 3) x[i] = 0.0f;
+        if (c % 13 == 7) x[rnd() % (T * D)] = 300.0f;
+        std::vector<Pair> pr;
+        for (int t = 0; t < T; t++) {
+            int p[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+            for (int k = 7; k > 0; k--) std::swap(p[k], p[rnd() % (k + 1)]);
+            for (int k = 0; k < NE; k++) { ids[t * NE + k] = p[k]; pr.push_back({ R + size_t(p[k]) * L.rec, &L, t, out.data() + pr.size() * D }); }
+        }
+        for (size_t o2 = 0; o2 < pr.size(); o2 += KMAX) pool_run(pool, x.data(), T, pr.data() + o2, std::min<int>(KMAX, (int) (pr.size() - o2)));
+        fwrite(x.data(), 4, x.size(), o);
+        fwrite(ids.data(), 4, ids.size(), o);
+        fwrite(out.data(), 4, out.size(), o);
+    }
+    fclose(o);
+    fprintf(stderr, "wrote %d cases, T=%d, %s order, %s rows\n", nc, T, pool->moe ? "one-warp MoE" : "four-warp", use_ref ? "scalar reference" : "AVX2/VNNI");
+    return 0;
+}
+
+static bool recv_all(int fd, void * buf, size_t n, int spin_us) {
+    uint8_t * p = (uint8_t *) buf;
+    size_t got = 0;
+    double t_idle = now_us();
+    while (got < n) {
+        ssize_t r = recv(fd, p + got, n - got, MSG_DONTWAIT);
+        if (r > 0) { got += (size_t) r; t_idle = now_us(); continue; }
+        if (r == 0) return false;
+        if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) return false;
+        if (now_us() - t_idle > spin_us) { pollfd pf = { fd, POLLIN, 0 }; poll(&pf, 1, 100); }
+        else _mm_pause();
+    }
+    return true;
+}
+static bool send_all(int fd, const void * buf, size_t n) {
+    const uint8_t * p = (const uint8_t *) buf;
+    while (n) { ssize_t r = send(fd, p, n, MSG_NOSIGNAL); if (r <= 0) { if (errno == EINTR) continue; return false; } p += r; n -= (size_t) r; }
+    return true;
+}
+
+static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port, int spin_us) {
+    size_t nr;
+    uint8_t * R = read_file(recs, nr);
+    {   // lock as much of the records as RLIMIT_MEMLOCK allows (after the tables); the rest stays anonymous memory
+        rlimit rl{}; getrlimit(RLIMIT_MEMLOCK, &rl);
+        size_t lim = rl.rlim_cur == RLIM_INFINITY ? nr : (size_t) rl.rlim_cur;
+        const size_t tables = (size_t(65) << 25) + (64u << 20);
+        size_t want = lim > tables ? std::min(nr, (lim - tables) & ~size_t(4095)) : 0;
+        const bool ok = want > 0 && mlock(R, want) == 0;
+        fprintf(stderr, "f53q: locked %.1f of %.1f GB of records (memlock limit %.1f GB)\n", ok ? want / 1e9 : 0.0, nr / 1e9, lim / 1e9);
+    }
+    static Layout lays[3];
+    make_layout(Q4K, Q5K, lays[0]); make_layout(Q5K, Q6K, lays[1]); make_layout(Q4K, Q6K, lays[2]);
+    std::vector<const uint8_t *> by_gid(size_t(NLAYER) * NEXP, nullptr);
+    std::vector<const Layout *> lay_gid(size_t(NLAYER) * NEXP, nullptr);
+    FILE * f = fopen(idx, "r");
+    if (!f) { perror(idx); return 1; }
+    long gid; long long off; int gt, dt; size_t n = 0;
+    while (fscanf(f, "%ld %lld %d %d", &gid, &off, &gt, &dt) == 4) {
+        const Layout * L = nullptr;
+        for (auto & l : lays) if (l.gt == gt && l.dt == dt) L = &l;
+        if (!L || gid < 0 || gid >= NLAYER * NEXP || off < 0 || size_t(off) + L->rec > nr) { fprintf(stderr, "bad idx line %ld %lld %d %d\n", gid, off, gt, dt); return 1; }
+        by_gid[(size_t) gid] = R + off; lay_gid[(size_t) gid] = L; n++;
+    }
+    fclose(f);
+    fprintf(stderr, "f53q: %zu records (%.1f GB), %zu workers + caller, port %d\n", n, nr / 1e9, pool->threads.size(), port);
+    int ls = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+    setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons((uint16_t) port); a.sin_addr.s_addr = INADDR_ANY;
+    if (bind(ls, (sockaddr *) &a, sizeof a) || listen(ls, 4)) { perror("bind/listen"); return 1; }
+    int32_t hdr[4 + 2 * KMAX];
+    std::vector<float> x((size_t) TMAX * D), out((size_t) KMAX * D);
+    const std::vector<float> nanrow(D, __builtin_nanf(""));
+    uint64_t nreq = 0, npairs = 0, nnan = 0, nmoe = 0; double tc = 0;
+    std::vector<float> tlat(1 << 16, 0.f);
+    rusage ru0{}; getrusage(RUSAGE_SELF, &ru0);
+    for (;;) {
+        int fd = accept(ls, nullptr, nullptr);
+        if (fd < 0) continue;
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+        fprintf(stderr, "f53q: client connected\n");
+        for (;;) {
+            if (!recv_all(fd, hdr, sizeof hdr, spin_us)) break;
+            const int k = hdr[0] & 0xffff, ntok = hdr[1];
+            const uint32_t magic = uint32_t(hdr[0]) & 0xffff0000u;
+            if ((magic != MAGIC && magic != MAGIC_MOE) || k < 1 || k > KMAX || ntok < 1 || ntok > TMAX) { fprintf(stderr, "f53q: bad header %08x %d\n", hdr[0], ntok); break; }
+            if (!recv_all(fd, x.data(), size_t(ntok) * D * 4, spin_us)) break;
+            const double t0 = now_us();
+            Pair pr[KMAX]; int kk = 0; int map[KMAX];
+            for (int i = 0; i < k; i++) {
+                const int g = hdr[4 + 2 * i], t = hdr[5 + 2 * i];
+                const bool ok = g >= 0 && g < NLAYER * NEXP && t >= 0 && t < ntok && by_gid[(size_t) g];
+                if (ok) { pr[kk] = { by_gid[(size_t) g], lay_gid[(size_t) g], t, out.data() + size_t(i) * D }; map[i] = kk++; } else { map[i] = -1; nnan++; }
+            }
+            pool->moe = magic == MAGIC_MOE;
+            nmoe += magic == MAGIC_MOE;
+            if (kk) pool_run(pool, x.data(), ntok, pr, kk);
+            const double dt_us = now_us() - t0;
+            tc += dt_us;
+            tlat[nreq % tlat.size()] = (float) (dt_us / std::max(kk, 1));
+            for (int i = 0; i < k; i++) if (map[i] < 0) memcpy(out.data() + size_t(i) * D, nanrow.data(), D * 4);
+            if (!send_all(fd, out.data(), size_t(k) * D * 4)) break;
+            nreq++; npairs += (uint64_t) k;
+            if (nreq % 20000 == 0) {
+                rusage ru{}; getrusage(RUSAGE_SELF, &ru);
+                fprintf(stderr, "f53q: %llu requests, %.2f pairs per request, compute %.0f us per request, %llu NaN rows, minor faults %ld major %ld since start\n",
+                        (unsigned long long) nreq, (double) npairs / nreq, tc / nreq, (unsigned long long) nnan, ru.ru_minflt - ru0.ru_minflt, ru.ru_majflt - ru0.ru_majflt);
+            }
+        }
+        close(fd);
+        {
+            std::vector<float> v(tlat.begin(), tlat.begin() + std::min<size_t>(nreq, tlat.size()));
+            std::sort(v.begin(), v.end());
+            if (!v.empty()) fprintf(stderr, "f53q: compute per pair p50 %.0f us p90 %.0f us p99 %.0f us (last %zu requests)\n", v[v.size() / 2], v[v.size() * 9 / 10], v[v.size() * 99 / 100], v.size());
+        }
+        rusage ru{}; getrusage(RUSAGE_SELF, &ru);
+        fprintf(stderr, "f53q: client gone after %llu requests, %llu in the one-warp MoE order (%.2f pairs per request, compute %.0f us per request, %llu NaN rows; minor faults %ld major %ld since start)\n",
+                (unsigned long long) nreq, (unsigned long long) nmoe, nreq ? (double) npairs / nreq : 0.0, nreq ? tc / nreq : 0.0, (unsigned long long) nnan, ru.ru_minflt - ru0.ru_minflt, ru.ru_majflt - ru0.ru_majflt);
+    }
+}
+
+int main(int argc, char ** argv) {
+    if (argc < 3) { fprintf(stderr, "usage: f53q serve recs idx port | check recs8 gtype dtype frb | bench recs8 gtype dtype k ntok reps\n"); return 1; }
+    const char * md = getenv("F53_MUFU");
+    mufu_tables mt;
+    if (!md || !load_mufu(md, &mt)) { fprintf(stderr, "F53_MUFU must name a directory with the verified GB10 rcp/ex2p/ex2n tables\n"); return 1; }
+    const int spin_us = getenv("F53_SPIN_US") ? atoi(getenv("F53_SPIN_US")) : 2000;
+    std::vector<int> cpus = parse_cpus(getenv("F53_CPUS"));
+    if (!cpus.empty() && cpus[0] >= 0) { cpu_set_t s; CPU_ZERO(&s); CPU_SET(cpus[0], &s); sched_setaffinity(0, sizeof s, &s); }
+    std::vector<int> wc(cpus.begin() + (cpus.size() > 1 ? 1 : 0), cpus.end());
+    if (cpus.size() <= 1) wc.clear();
+    Pool * pool = pool_create(mt, wc, spin_us);
+    const std::string cmd = argv[1];
+    Layout L;
+    if (cmd == "check" && argc >= 6) return layout_arg(argv[3], argv[4], L) ? cmd_check(pool, argv[2], L, argv[5]) : 1;
+    if (cmd == "bench" && argc >= 8) return layout_arg(argv[3], argv[4], L) ? cmd_bench(pool, argv[2], L, atoi(argv[5]), atoi(argv[6]), atoi(argv[7])) : 1;
+    if (cmd == "dump" && argc >= 8) return layout_arg(argv[3], argv[4], L) ? cmd_dump(pool, argv[2], L, argv[5], atoi(argv[6]), atoi(argv[7])) : 1;
+    if (cmd == "serve" && argc >= 5) return cmd_serve(pool, argv[2], argv[3], atoi(argv[4]), spin_us);
+    fprintf(stderr, "bad command\n");
+    return 1;
+}

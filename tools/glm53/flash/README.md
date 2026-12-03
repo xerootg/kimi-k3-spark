@@ -59,3 +59,28 @@ stays off in production; see docs/experiments.md "NUC expert tier on five batch-
 the tier is built on (`LLAMA_EXPERT_STORE_SPLIT_COLS=1`, from three columns) is in production without the boxes
 since 2026-11-10 (argo-things #176). The evidence
 directory `docs/evidence/glm-windows-2026-10-30/nuc5/` has the server start script (`nucserve5.sh`) and the legs.
+
+## f53q: the UD-Q4_K_XL expert types (2026-12-03)
+
+`f53q.cpp` is the same server for GLM-5.3-Flash UD-Q4_K_XL, whose expert layers mix three type combinations: gate/up
+Q4_K with down Q5_K (layers 3-10, 13-43, 45), gate/up Q5_K with down Q6_K (layer 11), gate/up Q4_K with down Q6_K
+(layers 12, 44). All 43 expert layers are covered (0-2 are dense, the GGUF has no MTP layer). Rows follow
+`vec_dot_q4_K_q8_1` / `vec_dot_q5_K_q8_1` / `vec_dot_q6_K_q8_1` (16 virtual threads per block) in the four-warp
+and the one-warp MoE order, with the float sequence of tools/exacttp/SPEC-q5k.md; `F53_ROW=ref` runs a scalar
+reference that writes every CUDA vec_dot call out. The fast rows skip the per-op `clean()` and check afterwards,
+from the MXCSR flags and the row values, that every clean would have been the identity, redoing the task with the
+cleans otherwise (`F53_ROW=clean` always cleans). Wire protocol, pool, SwiGLU and env are f53s's; records are
+gate|up|down with the layer's sizes (15,204,352 / 18,415,616 / 16,318,464 bytes), and the index lines carry the
+types: `gid offset gate_type down_type` (ggml numbers 12 Q4_K, 13 Q5_K, 14 Q6_K), written by `mkown_q4.py` from the
+K3XS store. Build as f53s (same flags), then:
+
+```sh
+f53q check <recs8.bin> <gate_type> <down_type> <flashrow_q4.bin>
+f53q bench <recs8.bin> <gate_type> <down_type> <k> <ntok> <reps>
+f53q serve <records.bin> <records.idx> <port>
+```
+
+Against the GB10 (`flashrow_q4.cpp`, 8 records each of layers 5, 11, 12, T = 4): 0 of 320 rows differ for every
+type combination in both orders, fast and scalar rows alike. On nuc2 with the deployed cores, eight pairs take
+239-285 us per pair (64-65 GB/s of records, near the box's streaming rate); one P-core 0.87-1.13 ms per pair.
+Evidence and the full table: `docs/evidence/glm-windows-2026-10-30/nuc-q4/`.

@@ -1,0 +1,17 @@
+Thu Dec  3 07:42:47 AM UTC 2026
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 124607 MiB):
+ggml_cuda_init: device 0: host bank enabled (integrated = 1, host pointer for registered memory = 1, pageable access = 1, host page tables = 1)
+  Device 0: NVIDIA GB10, compute capability 12.1, VMM: yes, VRAM: 124607 MiB
+wrote 10 cases, T=4, types q4_K/q5_K
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 124607 MiB):
+ggml_cuda_init: device 0: host bank enabled (integrated = 1, host pointer for registered memory = 1, pageable access = 1, host page tables = 1)
+  Device 0: NVIDIA GB10, compute capability 12.1, VMM: yes, VRAM: 124607 MiB
+wrote 10 cases, T=4, types q5_K/q6_K
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 124607 MiB):
+ggml_cuda_init: device 0: host bank enabled (integrated = 1, host pointer for registered memory = 1, pageable access = 1, host page tables = 1)
+  Device 0: NVIDIA GB10, compute capability 12.1, VMM: yes, VRAM: 124607 MiB
+wrote 10 cases, T=4, types q4_K/q6_K
+f475e30158dc5b66365a99fdae3e6739  fr-l11-4w-t4.bin
+876a52c34b41adbb0936b1bbb9ef25d0  fr-l12-4w-t4.bin
+a3b522c73abb8f48e4d78634ba56ff85  fr-l5-4w-t4.bin
+Thu Dec  3 07:42:50 AM UTC 2026
