@@ -1,0 +1,12 @@
+0.00.429.471 I print_info: file size   = 185.98 GiB (4.98 BPW) 
+0.00.563.843 I print_info: n_expert              = 288
+0.00.563.844 I print_info: n_expert_used         = 8
+0.00.563.844 I print_info: n_expert_groups       = 1
+0.00.563.855 I print_info: model type            = 320B.A18B
+0.04.217.947 I load_tensors:        CUDA0 model buffer size =  8550.87 MiB
+0.46.229.076 I fill_late: expert store: 34622 lookups, hit rate 76.1%, 127.2 GB read for decode, 0.0 GB for prefill
+0.46.229.082 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.17 ms (2.0 records, 178.15 GB/s), between fills 3.05 ms
+0.46.229.091 I fill_late: expert store: split GEMV: 4054 early lookups, 7.2 of 8 experts complete at the early lookup, 1.15 read under the early matmul (1 rows), 1721 lookups with more misses (0.74 records read at the ea
+0.46.229.092 I fill_late: expert store: self-prefetch: 42 posts, 0.3 records and 0.34 ms of reads per post
+1.03.308.878 I fill_late: expert store: 67390 lookups, hit rate 74.9%, 259.9 GB read for decode, 0.0 GB for prefill
+1.03.308.881 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.09 ms (2.1 records, 363.91 GB/s), between fills 3.05 ms

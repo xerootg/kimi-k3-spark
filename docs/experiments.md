@@ -3181,3 +3181,20 @@ times) truncated it, and the three days of traffic since 2026-11-29 are gone. Fo
 file to append mode. The trace stays on in production; readout rescheduled for 2026-12-05 after three uninterrupted
 days. Lesson for the ledger: a production-side multi-day collection and a day of windows on the same box do not mix;
 check the collector's open mode before the first restart.
+
+**Program change: GLM-5.3-Flash UD-Q4_K_XL on the Spark with the NUCs as an exact warm tier (2026-12-03).** Haley wants
+the Spark tier for coding (long prompts, agent loops, vision) and chose quality: Q4 across the fleet, the three
+boxes' RAM (128 + 96 + 64 GB) holding every expert between them, hot = the Spark's LFU bank, warm = NUC RAM computed
+remotely and bit-exactly, cold = each box's own M.2. Steps landed today: Q4 shards on the Spark (186 GB, six files,
+`q4/UD-Q4_K_XL/`), the Q4 expert store `store/glm53flash-q4.k3xs` (190 GB, repack verified), the projector
+`mmproj-BF16.gguf` (sha256 82b7adb4) in production on the Spark (argo #229, canary `legs-canary-vision`: `/props`
+vision true, a 160x160 red PNG encoded in 832 ms, text md5 unchanged, decode 17.4-17.5 with the projector against
+17.3-17.4 without, 1.7 GB less headroom), exact Q4 NUC kernels (PR #22, `f53q`: 0 of 320 rows differ against GB10
+rows for every type mix, 239-285 us per 16 MB pair on nuc2 = 64 GB/s).
+**Window Q4A (2026-12-03 08:00-08:10 UTC): the Spark alone on Q4.** Production env and args, the Q4 store, cold cache,
+one stream (`evidence/glm-windows-2026-10-30/q4/`): warm round 6.09, then **6.98 / 7.08 / 7.09 tok/s**, new gold
+md5 `b2e717fc3e` for the 256-token quicksort fixture. Bank hit rate **80.1 %** (78 GB of ~150 GB of experts), 1.0 TB
+read from NVMe over the leg, the poller spending 43.8 s in early and 27.0 s in real lookups over 43,176 lookups
+(~1.6 ms per lookup, all of it misses). That is the number the warm tier has to beat: the token is ~141 ms, of which
+roughly 70 ms is waiting for NVMe; with those misses answered by the NUCs at 0.3-0.5 ms per layer the token lands
+near 90 ms (~11 tok/s), and the Q4 dense-plus-resident floor is about 75 ms (13 tok/s). 16k-depth numbers: window Q4B.
