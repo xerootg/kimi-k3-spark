@@ -35,6 +35,7 @@ if [ $ok = 1 ]; then
     python3 -c "import json,hashlib;d=json.load(open(\"$OUT/$TAG.r1.json\"));print(\"traced\",round(d[\"timings\"][\"predicted_per_second\"],2),\"tok/s md5\",hashlib.md5(d[\"content\"].encode()).hexdigest()[:10])"
   else
     python3 -I bench.py conc --url http://127.0.0.1:18080 --tag $TAG --n 1 --rounds 3 --n-predict 256 | tee -a $OUT/results.jsonl
+    python3 -I bench.py depth --url http://127.0.0.1:18080 --tag $TAG-d16k --lens 16384 --n-predict 128 | tee -a $OUT/results.jsonl
     grep -a -E "remote experts|remote box|remote BATCHED|single-token offload|rows placed|deadline" $OUT/server-$TAG.log | tail -8 | cut -c1-220
   fi
 fi

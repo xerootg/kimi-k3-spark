@@ -1,12 +1,8 @@
-0.00.429.471 I print_info: file size   = 185.98 GiB (4.98 BPW) 
-0.00.563.843 I print_info: n_expert              = 288
-0.00.563.844 I print_info: n_expert_used         = 8
-0.00.563.844 I print_info: n_expert_groups       = 1
-0.00.563.855 I print_info: model type            = 320B.A18B
-0.04.217.947 I load_tensors:        CUDA0 model buffer size =  8550.87 MiB
-0.46.229.076 I fill_late: expert store: 34622 lookups, hit rate 76.1%, 127.2 GB read for decode, 0.0 GB for prefill
-0.46.229.082 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.17 ms (2.0 records, 178.15 GB/s), between fills 3.05 ms
-0.46.229.091 I fill_late: expert store: split GEMV: 4054 early lookups, 7.2 of 8 experts complete at the early lookup, 1.15 read under the early matmul (1 rows), 1721 lookups with more misses (0.74 records read at the ea
-0.46.229.092 I fill_late: expert store: self-prefetch: 42 posts, 0.3 records and 0.34 ms of reads per post
-1.03.308.878 I fill_late: expert store: 67390 lookups, hit rate 74.9%, 259.9 GB read for decode, 0.0 GB for prefill
-1.03.308.881 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.09 ms (2.1 records, 363.91 GB/s), between fills 3.05 ms
+2.01.462.783 I fill_late: expert store: 201600 lookups, hit rate 78.9%, 654.4 GB read for decode, 0.0 GB for prefill
+2.14.781.239 I fill_late: expert store: 234368 lookups, hit rate 79.5%, 738.4 GB read for decode, 0.0 GB for prefill
+2.31.063.025 I fill_late: expert store: 268705 lookups, hit rate 79.3%, 855.0 GB read for decode, 0.0 GB for prefill
+2.43.316.112 I fill_late: expert store: 301473 lookups, hit rate 80.1%, 922.0 GB read for decode, 0.0 GB for prefill
+2.57.622.419 I fill_late: expert store: 334241 lookups, hit rate 80.2%, 1018.9 GB read for decode, 0.0 GB for prefill
+3.06.133.040 I llama_moe_cache: ubatch <= 8: hits = 282215, misses = 70090, hit rate = 80.11%, uploaded = 1027307.38 MiB
+3.06.133.047 I llama_moe_cache: expert store: 1077.21 GB read for decode, 0.00 GB read for prefill
+3.06.530.652 I host bank hooks: early=43176/43841.488ms real=43218/27017.375ms post=42/14.159ms idle_sleeps=305019 lean=1
