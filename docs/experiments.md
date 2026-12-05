@@ -3251,3 +3251,23 @@ prefill, if the box keeps pace (23 records x 3.7 ms in the MMQ order against the
 f53q MMQ order is also 1.43x faster per record than the MoE order at T = 64. Still open: the fork build segfaults at
 shutdown (SIGINT after "cleaning up before exit") with and without remote prefill, so it predates this work; the 42 GB
 set window; Copilot loops on the three PRs.
+**Routing-trace readout (2026-12-05, `evidence/glm-windows-2026-10-30/routing-trace/`): nothing to delete, the bank
+holds the right 96.5 %.** The production trace (`LLAMA_EXPERT_STORE_TRACE`, append mode since fork `2fc9a7f`) grew to
+182.8 MB over three days of GLM-5.3-Flash Q2 serving on the Spark, less the day's windows (production was scaled to zero
+for about ten short legs). It carries five torn records of 4-64 bytes where a restart cut a write; `trace_hist.py` stops
+at the first, `trace_hist_resync.py` (here) skips them: 301,297 fill records (221,804 decode, 76,343 split-early, 3,150
+prompt-bank), 3,001,808 decode expert selections = ~8,940 decode steps per layer, 42 layers. **No expert of the 12,096
+was never selected** (decode and prompts together), so the "deletable experts" estimate is zero: the model uses its whole
+expert set even on this one workload. Per layer the hottest 64 experts cover 35-72 % of decode selections (early layers
+flat, layers 17-27 peaked), the hottest 128 60-90 %, 192 79-98 %, 256 95-99.9 %; over all layers the hottest 8,912
+experts (the Q2 bank's slot count) cover 96.50 % of decode selections and 9,600 cover 97.99 %, which matches the 97.5 %
+decode hit rate the LFU bank reports. Reading for the Q4 program: a 64-expert-per-layer NUC set should hold ranks
+~100-200 by this count (the warm band the 78 GB Q4 bank cannot keep), not experts 0-63 as the first set
+(`nd/q4/nuc2q4.*`) does; the per-layer counts are in `routing.csv` (decode and prompt selections per expert). Caveat:
+one workload (OpenClaw traffic and canaries), about nine thousand decode steps, no coding prompts yet. The trace knob
+leaves production with this readout (argo-things PR), the file stays on the Spark.
+Found while reading the logs: **production crashed on 2026-12-05 17:50 UTC** on the deployed image (`e0b61186f2f5`,
+Q2, no remote tier), right after a 22,021-token prompt finished prefill and a context checkpoint was created: `CUDA
+error: an illegal memory access was encountered` in `ggml_backend_cuda_synchronize` from `update_slots`; the pod
+restarted (exit 133) and served again. Long prompts are the coding use case; this is the next bug to chase (the server
+log before the restart is in the pod's previous-container log).
