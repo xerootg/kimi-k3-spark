@@ -84,3 +84,90 @@ Against the GB10 (`flashrow_q4.cpp`, 8 records each of layers 5, 11, 12, T = 4):
 type combination in both orders, fast and scalar rows alike. On nuc2 with the deployed cores, eight pairs take
 239-285 us per pair (64-65 GB/s of records, near the box's streaming rate); one P-core 0.87-1.13 ms per pair.
 Evidence and the full table: `docs/evidence/glm-windows-2026-10-30/nuc-q4/`.
+
+## f53q prompt batches: one record, many tokens (2026-12-03)
+
+For a prompt, one layer gives each NUC expert tens of tokens (a 2048-token batch, 8 of 288 experts: about 57 per
+expert on average). The single-token path re-reads and re-decodes the record for every token. The prompt-batch path
+decodes each weight block once per 16 tokens, for 4 rows at a time, and then runs every token's integer dot and float
+steps against it. Each token's row is bit-identical to the single-token row: the integer dot is exact, and the float
+sequence of each (token, row) is the same statements in the same order. Only independent statements of other tokens and
+rows are interleaved. Under batch-invariant decode the Spark computes prompt tokens with the same one-warp MoE kernel
+order as decode tokens, so "equal to the single-token row" is the exactness target.
+
+### Wire format: prompt batch (magic 0x4E460000)
+
+Little endian, on the same connection as the old requests (the server reads the first 16 bytes and dispatches on
+the magic word).
+
+Request:
+
+| offset | type | field |
+|---|---|---|
+| 0 | int32 | `0x4E460000` exactly (no count in the low half) |
+| 4 | int32 | `npairs`, 1..16384 |
+| 8 | int32 | `ntok`, 1..2048 |
+| 12 | int32 | `seq` (not interpreted) |
+| 16 | int32 | `layer` (informational; the gid carries the layer) |
+| 20 | int32 | 0 (reserved) |
+| 24 | int32 x 2 x npairs | pairs `(gid, tok)`: gid = layer * 288 + expert, tok = 0..ntok-1 indexes this request's inputs |
+| 24 + 8 npairs | f32 x 4096 x ntok | inputs, token-major |
+
+Reply: `npairs` rows of 4096 f32 in pair order, no header (npairs * 16384 bytes). Rows are sent progressively: each
+run of consecutive pairs with the same gid is written as soon as it is computed, so the receiver can count arrived
+rows. A pair whose gid the box does not hold, or whose tok is out of range, gets a NaN row (sent in its place).
+
+Semantics:
+
+- Row order: the one-warp MoE kernel's (as 0x4E450000). There is no four-warp prompt batch.
+- The engine sends pairs grouped by gid (all tokens of an expert consecutive), gids ascending. The server relies on
+  that for the decode-once path: each run of consecutive same-gid pairs is one group sequence (16 tokens per decode).
+  Pairs that are not grouped still give the right rows, in shorter runs (down to one pair each, which take the
+  single-token kernel): slower, not different.
+- A gid may appear in several runs and a (gid, tok) more than once; each pair gets its row.
+- Every token any pair uses is quantised once per request.
+- A header outside the limits, a low half that is not zero, or an unknown magic drops the connection (as for the old
+  requests). The old magics 0x4E440000 / 0x4E450000 keep their fixed `int32[4 + 2*32]` header.
+- Memory: the server grows its input, pair and reply buffers to the largest request seen (at the limits about 32 MB
+  of inputs, 128 KB of pairs, 256 MB of rows, plus 36 MB of per-token state) and keeps them.
+
+### Gates (nuc2, `docs/evidence/glm-windows-2026-10-30/nuc-q4/multitok/`)
+
+- `f53q check` against the GB10 rows: still 0 of 320 rows differ for all three type mixes, both orders, fast and
+  scalar rows (`nuc2-mt.log`).
+- `f53q checkmt`: random inputs for T tokens, each routed to a random subset of the 8 records, pairs grouped by
+  record (half the cases) or shuffled (the other half); the multi-token rows against the single-token rows, every
+  byte. T in {2, 7, 16, 57, 64, 150} (150 also crosses the group boundaries), both orders, all three type mixes:
+  0 differing bytes in 34,725 rows. Also 0 with the cleans after every op (`F53_ROW=clean`) and with the forced
+  redo path (`-DF53_FORCE_REDO`).
+- Wire (`nuc2-wire.sh`, `mtclient.py`): `f53q serve` with the 24 records of layers 5, 11 and 12; 200-token prompt
+  batches, grouped, shuffled and with a gid the box does not hold; every row equals the old single-pair request's row,
+  the NaN rows are NaN, and the first rows arrive well before the last.
+
+### Bench (`f53q benchmt`, deployed cores 0-2, 5-13, MoE order)
+
+8 records (122-147 MB, read from DRAM), each with the same T tokens, one request. Speed-up = T times the
+single-token path's time per pair over the multi-token time per record. From `nuc2-benchmt.log` (box idle for 60 s
+first; the run in `nuc2-mt.log`, right after the checks, is 0-12 % slower):
+
+| types | single-token, per pair | T = 1 | T = 8 | T = 32 | T = 57 | T = 64 |
+|---|---|---|---|---|---|---|
+| Q4_K/Q4_K/Q5_K (15.2 MB) | 241 us | 285 us, 0.85x | 875 us, 2.20x | 2.84 ms, 2.71x | 4.75 ms, 2.89x | 5.23 ms, 2.95x |
+| Q5_K/Q5_K/Q6_K (18.4 MB) | 278 us | 280 us, 0.99x | 947 us, 2.35x | 3.08 ms, 2.89x | 5.28 ms, 3.00x | 5.94 ms, 2.99x |
+| Q4_K/Q4_K/Q6_K (16.3 MB) | 248 us | 267 us, 0.93x | 920 us, 2.15x | 3.04 ms, 2.61x | 5.42 ms, 2.60x | 6.10 ms, 2.60x |
+
+That is about 12,000 tokens per second per Q4_K/Q5_K record at T = 57-64 (against about 4,100 one token at a time),
+with records read at only 3 GB/s: the path is now compute-bound, no longer memory-bound. At T = 1 the request
+overhead (quantisation and three pool phases per record) costs up to 15 %; the engine's decode traffic keeps the old
+magics.
+
+Where the time goes (one P-core, perf): about 30 cycles per (token, block, row). The weight decode is gone from the
+token loop, and what is left is the float sequence and the integer dot that must run per token: 2 `vpdpbusd`, the
+scale `vpmaddwd` and convert, two FMA chains, and the `d * sd - dmin * sm` and accumulator steps. That is about 34
+multiply-port operations per (token, block, row). Two exact reductions are in: `d8 * sum(y)` is precomputed per token
+(an 11-bit half times an integer of at most 1016 is exact in float, so `fma(d8, float(sum * min), acc)` equals
+`fma(d8 * sum, min, acc)` bit for bit), and SwiGLU's EX2/RCP table lookups are prefetched for the group before they are
+used (they were a fifth of a task as serial DRAM misses). The tables and records are now allocated with transparent
+huge pages (this also applies to the single-token path, which the GB10 check covers). Q6_K's down rows (3 of 43
+layers) keep the simpler token loop. Tile sizes are build options (`-DF53_MT_R=4 -DF53_MT_TQ=16`, the best of R in
+{1, 2, 4, 8} x TQ in {8, 16, 32}).

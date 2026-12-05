@@ -26,11 +26,18 @@
 // Wire (little endian, as f53s): request = int32 hdr[4 + 2*KMAX] { magic|k, ntok, seq, 0, (gid, tok) x k } followed by
 // ntok * 4096 f32 inputs; reply = k rows of 4096 f32 in request order. gid = layer * 288 + expert. A pair the box does
 // not hold gets a NaN row. Magic 0x4E440000 = four-warp order, 0x4E450000 = one-warp MoE order.
+// Prompt batch (one-warp MoE order): int32 hdr[6] { 0x4E460000, npairs, ntok, seq, layer, 0 }, int32 (gid, tok) x
+// npairs, ntok * 4096 f32 inputs; reply = npairs rows in pair order, sent as each run of same-gid pairs finishes.
+// npairs <= 16384, ntok <= 2048. Byte layout and semantics: README.md. Each run of consecutive pairs on one record is
+// computed with the record's weights decoded once per 16 tokens (fast_k45_mt / fast_q6_mt); every row equals the
+// single-token path's row for that pair (f53q checkmt).
 //
 // usage: f53q serve <records.bin> <records.idx> <port>   (idx lines: "gid offset gate_type down_type", ggml type numbers
 //                                                          12 Q4_K, 13 Q5_K, 14 Q6_K; record = gate|up|down)
 //        f53q check <recs8.bin> <gate_type> <down_type> <flashrow.bin>   (8 records, the flashrow_q4 cases)
 //        f53q bench <recs8.bin> <gate_type> <down_type> <k> <ntok> <reps>
+//        f53q checkmt <recs8.bin> <gate_type> <down_type> [cases]   (multi-token against single-token, both orders)
+//        f53q benchmt <recs8.bin> <gate_type> <down_type> [reps]    (tokens per second per record, T = 1..64)
 //        f53q dump <recs8.bin> <gate_type> <down_type> <out.bin> <T> <ncases>   (this build's rows for random inputs, in
 //                                                          flashrow format: F53_ROW=ref dump, then check, compares the
 //                                                          fast rows with the scalar reference)
@@ -67,6 +74,7 @@ using namespace g53exact;
 static constexpr int D = 4096, F = 2048, NBG = D / 256, NBD = F / 256;
 static constexpr int KMAX = 32, TMAX = 8, NEXP = 288, NLAYER = 48;
 static constexpr uint32_t MAGIC = 0x4E440000u, MAGIC_MOE = 0x4E450000u;
+static constexpr uint32_t MAGIC_PB = 0x4E460000u;   // prompt batch (one-warp MoE order), header int32[6], see README
 static constexpr float LIMIT = 10.0f;
 enum { Q4K = 12, Q5K = 13, Q6K = 14 };
 static constexpr size_t kbytes(int ty) { return ty == Q4K ? 144 : ty == Q5K ? 176 : ty == Q6K ? 210 : 0; }
@@ -175,6 +183,7 @@ struct alignas(64) RowInput {
     __m256i ya[NBG][4][2];   // Q4/Q5: [y_sa bytes 0..15 | y_sb bytes 0..15], [.. 16..31 | .. 16..31]
     __m256 dk[NBG][4];       // Q4/Q5: d8 per lane
     __m256i sk[NBG][4];      // Q4/Q5: sum of the lane's 8 y (dot2)
+    __m256 dsk[NBG][4];      // Q4/Q5: d8 * sk, exact in float (11-bit half times |sk| <= 1016), for the multi-token rows
     __m256i y6[NBG][8];      // Q6: the q8 block of sub-block s as it is
     __m256 d6[NBG][4];       // Q6: d8 per lane
     __m256i s6[NBG][4];      // Q6: 32 * sum of the lane's 8 y (the -32 of every weight)
@@ -203,6 +212,7 @@ static void prepare(RowInput & dst, const Q8 * src, int nb) {
             dst.ya[b][v][1] = _mm256_load_si256((const __m256i *) a1);
             dst.dk[b][v] = _mm256_load_ps(dd);
             dst.sk[b][v] = _mm256_load_si256((const __m256i *) ss);
+            dst.dsk[b][v] = _mm256_mul_ps(dst.dk[b][v], _mm256_cvtepi32_ps(dst.sk[b][v]));
             dst.d6[b][v] = _mm256_load_ps(d6);
             dst.s6[b][v] = _mm256_load_si256((const __m256i *) s6);
         }
@@ -337,6 +347,145 @@ template <int nb, int ng, bool C> static float fast_q6(const uint8_t * r, const 
     }
     return reduce_k<ng, C>(acc);
 }
+// ---- multi-token rows: R weight rows against nt tokens. Per block, the R rows' weights are decoded once (nibbles,
+// high bits, scales, mins, d, dmin); then for every token its block inputs are loaded once and, for each of the R
+// rows, the block's integer dot and the float steps run exactly as in fast_k45 / fast_q6, into that (token, row)'s
+// own accumulators. Each value is the single-token value bit for bit: the integer dot is exact, and the float
+// sequence per (token, row) is the same statements in the same order (only other tokens' and rows' independent
+// statements are interleaved). Tokens go in tiles of TQ (accumulators on the stack: TQ * R * ng * 2 vectors), so the
+// weights are decoded once per TQ tokens.
+#ifndef F53_MT_R
+#define F53_MT_R 4
+#endif
+#ifndef F53_MT_TQ
+#define F53_MT_TQ 16
+#endif
+static constexpr int TT = F53_MT_TQ;     // tokens per group (a record with more tokens takes more groups)
+static constexpr int MR = F53_MT_R;      // rows per pass (divides 32)
+static constexpr int TQ = F53_MT_TQ;     // tokens per decode
+static_assert(32 % MR == 0 && TT % TQ == 0, "tile sizes");
+template <int ty, int nb, int ng, bool C> static void fast_k45_mt(const uint8_t * r, size_t rb, const RowInput * const * ys, int nt, float * out) {
+    const __m256i m4 = _mm256_set1_epi8(0x0f), zero = _mm256_setzero_si256();
+    const __m128i shs[4] = { _mm_setr_epi8(0, 0, 0, 0, 2, 2, 2, 2, 8, 8, 8, 8, 10, 10, 10, 10), _mm_setr_epi8(1, 1, 1, 1, 3, 3, 3, 3, 9, 9, 9, 9, 11, 11, 11, 11),
+                             _mm_setr_epi8(4, 4, 4, 4, 6, 6, 6, 6, 12, 12, 12, 12, 14, 14, 14, 14), _mm_setr_epi8(5, 5, 5, 5, 7, 7, 7, 7, 13, 13, 13, 13, 15, 15, 15, 15) };
+    for (int t0 = 0; t0 < nt; t0 += TQ) {
+        const int tn = std::min(TQ, nt - t0);
+        __m256 acc[TQ][MR][ng][2];
+        for (int t = 0; t < tn; ++t) for (int k = 0; k < MR; ++k) for (int g = 0; g < ng; ++g) acc[t][k][g][0] = acc[t][k][g][1] = _mm256_setzero_ps();
+        for (int b = 0; b < nb; b++) {
+            __m256i W[MR][4][2], SC[MR][4];
+            __m256 MN[MR][4], Dw[MR], Dm[MR];
+            for (int k = 0; k < MR; ++k) {
+                const uint8_t * w = r + k * rb + b * kbytes(ty);
+                const uint8_t * qs = w + (ty == Q4K ? 16 : 48);
+                const __m128i S = k4_unpack(w + 4);
+                __m256i hA = zero, hB = zero;
+                if constexpr (ty == Q5K) {
+                    hA = _mm256_broadcastsi128_si256(_mm_loadu_si128((const __m128i *) (w + 16)));
+                    hB = _mm256_broadcastsi128_si256(_mm_loadu_si128((const __m128i *) (w + 32)));
+                }
+                for (int h = 0; h < 2; ++h) {
+                    const __m256i Wa = _mm256_loadu2_m128i((const __m128i *) (qs + 64 * h + 32), (const __m128i *) (qs + 64 * h));
+                    const __m256i Wb = _mm256_loadu2_m128i((const __m128i *) (qs + 64 * h + 48), (const __m128i *) (qs + 64 * h + 16));
+                    for (int i = 0; i < 2; ++i) {
+                        const int v = 2 * h + i;
+                        __m256i wa = _mm256_and_si256(i ? _mm256_srli_epi16(Wa, 4) : Wa, m4), wb = _mm256_and_si256(i ? _mm256_srli_epi16(Wb, 4) : Wb, m4);
+                        if constexpr (ty == Q5K) {
+                            const int sa = 4 * h + i, sb = sa + 2;
+                            const __m256i M = _mm256_setr_m128i(_mm_set1_epi8(char(1 << sa)), _mm_set1_epi8(char(1 << sb)));
+                            const __m256i bit = _mm256_set1_epi8(0x10);
+                            wa = _mm256_or_si256(wa, _mm256_and_si256(_mm256_cmpeq_epi8(_mm256_and_si256(hA, M), M), bit));
+                            wb = _mm256_or_si256(wb, _mm256_and_si256(_mm256_cmpeq_epi8(_mm256_and_si256(hB, M), M), bit));
+                        }
+                        W[k][v][0] = wa; W[k][v][1] = wb;
+                        const __m128i sm8 = _mm_shuffle_epi8(S, shs[v]);
+                        SC[k][v] = _mm256_cvtepu8_epi32(sm8); MN[k][v] = _mm256_cvtepi32_ps(_mm256_cvtepu8_epi32(_mm_srli_si128(sm8, 8)));
+                    }
+                }
+                Dw[k] = _mm256_set1_ps(half(ld16(w))); Dm[k] = _mm256_set1_ps(half(ld16(w + 2)));
+            }
+            for (int t = 0; t < tn; ++t) {
+                const RowInput * y = ys[t0 + t];
+                for (int h = 0; h < 2; ++h) {
+                    __m256 sd[MR], sm[MR];
+                    for (int i = 0; i < 2; ++i) {
+                        const int v = 2 * h + i;
+                        const __m256i y0 = y->ya[b][v][0], y1 = y->ya[b][v][1];
+                        const __m256 dsk = y->dsk[b][v];
+                        const __m256 d8 = y->dk[b][v];
+                        for (int k = 0; k < MR; ++k) {
+                            const __m256i dot1 = dpb(dpb(zero, W[k][v][0], y0), W[k][v][1], y1);
+                            // the min term: fast_k45 does fma(d8, float(sk * mn), sm). sk * mn (< 2^16) and d8 * sk (a
+                            // half's 11 bits times |sk| <= 1016) are both exact, so d8 * float(sk * mn) and
+                            // (d8 * sk) * mn are the same real number and the fma rounds it the same way; a zero product
+                            // can differ only in sign, which an fma with a +0 or nonzero addend does not show
+                            const __m256 xd = _mm256_cvtepi32_ps(_mm256_madd_epi16(dot1, SC[k][v]));
+                            if (i == 0) {
+                                sd[k] = cl<C>(_mm256_fmadd_ps(d8, xd, _mm256_setzero_ps()));
+                                sm[k] = cl<C>(_mm256_fmadd_ps(dsk, MN[k][v], _mm256_setzero_ps()));
+                            } else {
+                                sd[k] = cl<C>(_mm256_fmadd_ps(d8, xd, sd[k]));
+                                sm[k] = cl<C>(_mm256_fmadd_ps(dsk, MN[k][v], sm[k]));
+                            }
+                        }
+                    }
+                    for (int k = 0; k < MR; ++k) {
+                        const __m256 tM = cl<C>(_mm256_mul_ps(Dm[k], sm[k]));
+                        const __m256 res = cl<C>(_mm256_fmsub_ps(Dw[k], sd[k], tM));
+                        acc[t][k][b % ng][h] = cl<C>(_mm256_add_ps(res, acc[t][k][b % ng][h]));
+                    }
+                }
+            }
+        }
+        for (int t = 0; t < tn; ++t) for (int k = 0; k < MR; ++k) out[32 * (t0 + t) + k] = reduce_k<ng, C>(acc[t][k]);
+    }
+}
+template <int nb, int ng, bool C> static void fast_q6_mt(const uint8_t * r, size_t rb, const RowInput * const * ys, int nt, float * out) {
+    const __m256i m4 = _mm256_set1_epi8(0x0f), m30 = _mm256_set1_epi8(0x30), zero = _mm256_setzero_si256();
+    for (int t0 = 0; t0 < nt; t0 += TQ) {
+        const int tn = std::min(TQ, nt - t0);
+        __m256 acc[TQ][MR][ng][2];
+        for (int t = 0; t < tn; ++t) for (int k = 0; k < MR; ++k) for (int g = 0; g < ng; ++g) acc[t][k][g][0] = acc[t][k][g][1] = _mm256_setzero_ps();
+        for (int b = 0; b < nb; b++) {
+            __m256i N[MR][8], scv[MR][4];
+            __m256 dW[MR];
+            for (int k = 0; k < MR; ++k) {
+                const uint8_t * w = r + k * rb + b * 210;
+                for (int n = 0; n < 2; ++n) {
+                    const __m256i L0 = _mm256_loadu_si256((const __m256i *) (w + 64 * n)), L1 = _mm256_loadu_si256((const __m256i *) (w + 64 * n + 32));
+                    const __m256i H = _mm256_loadu_si256((const __m256i *) (w + 128 + 32 * n));
+                    N[k][4 * n + 0] = _mm256_or_si256(_mm256_and_si256(L0, m4), _mm256_and_si256(_mm256_slli_epi16(H, 4), m30));
+                    N[k][4 * n + 1] = _mm256_or_si256(_mm256_and_si256(L1, m4), _mm256_and_si256(_mm256_slli_epi16(H, 2), m30));
+                    N[k][4 * n + 2] = _mm256_or_si256(_mm256_and_si256(_mm256_srli_epi16(L0, 4), m4), _mm256_and_si256(H, m30));
+                    N[k][4 * n + 3] = _mm256_or_si256(_mm256_and_si256(_mm256_srli_epi16(L1, 4), m4), _mm256_and_si256(_mm256_srli_epi16(H, 2), m30));
+                }
+                const __m128i S = _mm_loadu_si128((const __m128i *) (w + 192));
+                const __m128i Ul = _mm_unpacklo_epi8(S, S), Uh = _mm_unpackhi_epi8(S, S);
+                scv[k][0] = _mm256_cvtepi8_epi32(Ul); scv[k][1] = _mm256_cvtepi8_epi32(_mm_srli_si128(Ul, 8));
+                scv[k][2] = _mm256_cvtepi8_epi32(Uh); scv[k][3] = _mm256_cvtepi8_epi32(_mm_srli_si128(Uh, 8));
+                dW[k] = _mm256_set1_ps(half(ld16(w + 208)));
+            }
+            for (int t = 0; t < tn; ++t) {
+                const RowInput * y = ys[t0 + t];
+                for (int h = 0; h < 2; ++h) {
+                    __m256 s[MR];
+                    for (int i = 0; i < 2; ++i) {
+                        const int v = 2 * h + i;   // sub-blocks (2v, 2v+1)
+                        const __m256i ya = y->y6[b][2 * v], yb = y->y6[b][2 * v + 1], s6 = y->s6[b][v];
+                        const __m256 d6 = y->d6[b][v];
+                        for (int k = 0; k < MR; ++k) {
+                            const __m256i dot = _mm256_permute4x64_epi64(_mm256_hadd_epi32(dpb(zero, N[k][2 * v], ya), dpb(zero, N[k][2 * v + 1], yb)), 0xd8);
+                            const __m256i x = _mm256_mullo_epi32(_mm256_sub_epi32(dot, s6), scv[k][v]);
+                            s[k] = cl<C>(_mm256_fmadd_ps(d6, _mm256_cvtepi32_ps(x), i ? s[k] : _mm256_setzero_ps()));
+                        }
+                    }
+                    for (int k = 0; k < MR; ++k) acc[t][k][b % ng][h] = cl<C>(_mm256_fmadd_ps(dW[k], s[k], acc[t][k][b % ng][h]));
+                }
+            }
+        }
+        for (int t = 0; t < tn; ++t) for (int k = 0; k < MR; ++k) out[32 * (t0 + t) + k] = reduce_k<ng, C>(acc[t][k]);
+    }
+}
 static std::atomic<long> unchecked_redo{ 0 };   // row tasks the check sent back to the cleaned rows
 static const bool use_ref = getenv("F53_ROW") && strcmp(getenv("F53_ROW"), "ref") == 0;
 static const bool env_moe = getenv("F53_ORDER") != nullptr && strcmp(getenv("F53_ORDER"), "moe") == 0;
@@ -378,6 +527,35 @@ static inline void row_task(bool gu, int ty, const uint8_t * r, size_t rb, int n
     }
     for (int i = 0; i < n; ++i) out[i] = gu ? row_gu<true>(ty, r + i * rb, y, moe) : row_dn<true>(ty, r + i * rb, y, moe);
 }
+template <bool C> static inline void row_gu_mt(int ty, const uint8_t * r, size_t rb, const RowInput * const * ys, int nt, bool moe, float * out) {
+    if (ty == Q4K) { if (moe) fast_k45_mt<Q4K, NBG, 2, C>(r, rb, ys, nt, out); else fast_k45_mt<Q4K, NBG, 8, C>(r, rb, ys, nt, out); return; }
+    if (moe) fast_k45_mt<Q5K, NBG, 2, C>(r, rb, ys, nt, out); else fast_k45_mt<Q5K, NBG, 8, C>(r, rb, ys, nt, out);
+}
+template <bool C> static inline void row_dn_mt(int ty, const uint8_t * r, size_t rb, const RowInput * const * ys, int nt, bool moe, float * out) {
+    if (ty == Q5K) { if (moe) fast_k45_mt<Q5K, NBD, 2, C>(r, rb, ys, nt, out); else fast_k45_mt<Q5K, NBD, 8, C>(r, rb, ys, nt, out); return; }
+    if (moe) fast_q6_mt<NBD, 2, C>(r, rb, ys, nt, out); else fast_q6_mt<NBD, 8, C>(r, rb, ys, nt, out);
+}
+// row_task for nt tokens: n rows (n <= 32, a multiple of MR), out[t * 32 + i]. The same unchecked-then-verify scheme over all n * nt values.
+static inline void row_task_mt(bool gu, int ty, const uint8_t * r, size_t rb, int n, const RowInput * const * ys, const Q8 * const * qs, int nt, bool moe, float * out) {
+    if (use_ref) { for (int t = 0; t < nt; ++t) for (int i = 0; i < n; ++i) out[32 * t + i] = ref_row(ty, r + i * rb, gu ? NBG : NBD, qs[t], moe ? 1 : 4); return; }
+    if (!always_clean) {
+        unsigned csr;
+        asm volatile("stmxcsr %0" : "=m"(csr) :: "memory");
+        csr &= ~0x3fu;
+        asm volatile("ldmxcsr %0" :: "m"(csr) : "memory");
+        for (int i = 0; i < n; i += MR) { if (gu) row_gu_mt<false>(ty, r + i * rb, rb, ys, nt, moe, out + i); else row_dn_mt<false>(ty, r + i * rb, rb, ys, nt, moe, out + i); }
+        asm volatile("stmxcsr %0" : "=m"(csr) :: "memory");
+        bool ok = (csr & 0x13u) == 0;
+        for (int t = 0; t < nt; ++t)
+            for (int i = 0; i < n; ++i) { const uint32_t a = bits(out[32 * t + i]) & 0x7fffffffu; ok &= a == 0 || (a >= 0x800000u && a <= 0x7f800000u); }
+#ifdef F53_FORCE_REDO
+        ok = false;
+#endif
+        if (ok) return;
+        unchecked_redo.fetch_add(1, std::memory_order_relaxed);
+    }
+    for (int i = 0; i < n; i += MR) { if (gu) row_gu_mt<true>(ty, r + i * rb, rb, ys, nt, moe, out + i); else row_dn_mt<true>(ty, r + i * rb, rb, ys, nt, moe, out + i); }
+}
 // fused GLU of the GB10 path: x_bias/gate_bias placeholders (+0), then ggml_cuda_op_swiglu_clamp_single
 static inline float swiglu_clamp(float g, float u, const mufu_tables & t) {
     g = add(g, 0.f);
@@ -387,6 +565,34 @@ static inline float swiglu_clamp(float g, float u, const mufu_tables & t) {
     return silu(g, u, t);
 }
 
+// The SwiGLU of n values makes 2n dependent lookups in the 2 GB EX2 and the 32 MB RCP tables, nearly all DRAM misses;
+// one at a time they cost about a fifth of a multi-token task. This touches the entries swiglu_clamp will read, all
+// EX2 entries first, then (from those, now cached) all RCP entries, so the misses overlap. It only reads: the values
+// still come from swiglu_clamp, unchanged.
+static inline const uint32_t * ex2_entry(const mufu_tables & t, uint32_t u) {
+    const uint32_t a = u & 0x7fffffffu, E = a >> 23;
+    if (a > 0x7f800000u || E == 0u) return nullptr;
+    if (!(u >> 31)) return E >= MUFU_EX2P_E0 && E <= MUFU_EX2P_E1 ? &t.ex2p[((E - MUFU_EX2P_E0) << 23) | (a & 0x7fffffu)] : nullptr;
+    return E >= MUFU_EX2N_E0 && E <= MUFU_EX2N_E1 ? &t.ex2n[((E - MUFU_EX2N_E0) << 23) | (a & 0x7fffffu)] : nullptr;
+}
+static inline uint32_t ex2_arg(float g) { return bits(mul(add(fminf(add(g, 0.f), LIMIT), 0.f), value(0xbfb8aa3b))); }
+static void swiglu_prefetch(const float * g, int n, const mufu_tables & t) {
+    for (int i = 0; i < n; ++i) if (const uint32_t * e = ex2_entry(t, ex2_arg(g[i]))) _mm_prefetch((const char *) e, _MM_HINT_T0);
+    for (int i = 0; i < n; ++i) {
+        const float e = value(mufu_ex2_bits(&t, ex2_arg(g[i])));
+        const uint32_t d = bits(add(1.f, e)), E = (d >> 23) & 255u;
+        if (E && E < 255u && (d & 0x7fffffu)) _mm_prefetch((const char *) &t.rcp[d & 0x7fffffu], _MM_HINT_T0);
+    }
+}
+
+// 2 MiB-aligned buffer, transparent huge pages asked for (the tables and records are read at random / streamed; with
+// 4 KiB pages nearly every table lookup is also a page walk)
+static uint8_t * alloc_huge(size_t n) {
+    const size_t sz = (n + (size_t(2) << 20) - 1) & ~((size_t(2) << 20) - 1);
+    uint8_t * p = (uint8_t *) aligned_alloc(size_t(2) << 20, sz);
+    if (p) madvise(p, sz, MADV_HUGEPAGE);
+    return p;
+}
 static bool load_mufu(const char * dir, mufu_tables * out) {
     *out = {};
     const char * names[] = { "rcp.bin", "ex2p.bin", "ex2n.bin" };
@@ -400,7 +606,7 @@ static bool load_mufu(const char * dir, mufu_tables * out) {
         if (fd < 0) return false;
         bool ok = !fstat(fd, &st) && size_t(st.st_size) == sizes[i];
         // anonymous and locked: a file mapping is page cache, which a large read evicts (major faults on the hot path)
-        uint8_t * p = ok ? (uint8_t *) aligned_alloc(4096, sizes[i]) : nullptr;
+        uint8_t * p = ok ? alloc_huge(sizes[i]) : nullptr;
         size_t got = 0;
         while (p && got < sizes[i]) { ssize_t r = read(fd, p + got, sizes[i] - got); if (r <= 0) { ok = false; break; } got += (size_t) r; }
         posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
@@ -414,10 +620,21 @@ static bool load_mufu(const char * dir, mufu_tables * out) {
 
 // ---- the compute pool (f53s's): one request at a time, two phases, 32-row tasks; no allocation after create ----
 struct Pair { const uint8_t * rec; const Layout * lay; int tok; float * out; };
+// multi-token request: a group is one record with up to TT of its tokens, slots s0 .. s0+n-1 of the current sub-run
+struct MtGroup { const uint8_t * rec; const Layout * lay; int s0, n; };
+static constexpr int MT_TOK = 2048, MT_PAIRS = 16384, MT_SLOTS = 2048;   // request limits; slots per sub-run
+enum { PH_GU = 0, PH_DN = 1, PH_PREPX = 2, PH_MTGU = 3, PH_PREPH = 4, PH_MTDN = 5 };
 struct Pool {
     mufu_tables mt;
     Pair pr[KMAX];
-    int k = 0, ntok = 0, phase = 0;
+    int k = 0, ntok = 0, phase = 0, ntasks = 0;
+    // multi-token state (grown on first use, never shrunk)
+    const float * mx = nullptr;
+    std::vector<Q8> mqx, mqh;            // [token][D/32], [slot][F/32]
+    std::vector<RowInput> mix, mih;      // [token], [slot]
+    std::vector<int> prep, stok;         // tokens to quantise; token of each slot
+    std::vector<float *> sout;           // reply row of each slot
+    std::vector<MtGroup> groups;
     bool moe = env_moe;
     Q8 qx[TMAX][D / 32];
     Q8 qh[KMAX][F / 32];
@@ -430,7 +647,55 @@ struct Pool {
     std::atomic<int> ready{ 0 };
     bool stop = false;
 };
+static void work_mt(Pool * p) {
+    const bool moe = p->moe;
+    for (int n; (n = p->next.fetch_add(1, std::memory_order_relaxed)) < p->ntasks;) {
+        if (p->phase == PH_PREPX) {
+            const int t = p->prep[n];
+            Q8 * q = &p->mqx[size_t(t) * (D / 32)];
+            for (int b = 0; b < D / 32; b++) quant(p->mx + size_t(t) * D + 32 * b, q[b], p->mt);
+            prepare(p->mix[t], q, NBG);
+        } else if (p->phase == PH_PREPH) {
+            prepare(p->mih[n], &p->mqh[size_t(n) * (F / 32)], NBD);
+        } else if (p->phase == PH_MTGU) {
+            const int ngr = (int) p->groups.size();   // chunk-major: a chunk's groups run together, its rows stay cached
+            const MtGroup & G = p->groups[n % ngr];
+            const int c = n / ngr, start = 32 * c;
+            const Layout & L = *G.lay;
+            const RowInput * ys[TT]; const Q8 * qs[TT];
+            for (int t = 0; t < G.n; ++t) { const int tok = p->stok[G.s0 + t]; ys[t] = &p->mix[tok]; qs[t] = &p->mqx[size_t(tok) * (D / 32)]; }
+            const size_t rb = NBG * kbytes(L.gt);
+            alignas(32) float g[TT * 32], u[TT * 32];
+            if (G.n == 1) {   // one token: the single-token rows (nothing to amortise)
+                row_task(true, L.gt, G.rec + size_t(start) * rb, rb, 32, ys[0], qs[0], moe, g);
+                row_task(true, L.gt, G.rec + L.gsz + size_t(start) * rb, rb, 32, ys[0], qs[0], moe, u);
+            } else {
+                row_task_mt(true, L.gt, G.rec + size_t(start) * rb, rb, 32, ys, qs, G.n, moe, g);
+                row_task_mt(true, L.gt, G.rec + L.gsz + size_t(start) * rb, rb, 32, ys, qs, G.n, moe, u);
+            }
+            swiglu_prefetch(g, 32 * G.n, p->mt);
+            for (int t = 0; t < G.n; ++t) {
+                float h[32];
+                for (int i = 0; i < 32; i++) h[i] = swiglu_clamp(g[32 * t + i], u[32 * t + i], p->mt);
+                quant(h, p->mqh[size_t(G.s0 + t) * (F / 32) + c], p->mt);
+            }
+        } else {   // PH_MTDN
+            const int ngr = (int) p->groups.size();
+            const MtGroup & G = p->groups[n % ngr];
+            const int start = 32 * (n / ngr);
+            const Layout & L = *G.lay;
+            const RowInput * ys[TT]; const Q8 * qs[TT];
+            for (int t = 0; t < G.n; ++t) { ys[t] = &p->mih[G.s0 + t]; qs[t] = &p->mqh[size_t(G.s0 + t) * (F / 32)]; }
+            const size_t rb = NBD * kbytes(L.dt);
+            alignas(32) float o[TT * 32];
+            if (G.n == 1) row_task(false, L.dt, G.rec + 2 * L.gsz + size_t(start) * rb, rb, 32, ys[0], qs[0], moe, o);
+            else row_task_mt(false, L.dt, G.rec + 2 * L.gsz + size_t(start) * rb, rb, 32, ys, qs, G.n, moe, o);
+            for (int t = 0; t < G.n; ++t) memcpy(p->sout[G.s0 + t] + start, o + 32 * t, 32 * 4);
+        }
+    }
+}
 static void work(Pool * p) {
+    if (p->phase >= PH_PREPX) { work_mt(p); return; }
     const int chunks = p->phase ? D / 32 : F / 32;
     for (int n; (n = p->next.fetch_add(1, std::memory_order_relaxed)) < p->k * chunks;) {
         const int e = n / chunks, start = (n % chunks) * 32;
@@ -451,7 +716,7 @@ static void work(Pool * p) {
     }
 }
 __attribute__((noinline)) static void prefault_stack() {
-    volatile uint8_t pages[64 * 1024];
+    volatile uint8_t pages[192 * 1024];   // the multi-token tasks keep ~50 KB of accumulators and rows on the stack
     for (size_t i = 0; i < sizeof pages; i += 4096) pages[i] = 0;
 }
 static Pool * pool_create(const mufu_tables & mt, const std::vector<int> & cpus, int spin_us) {
@@ -470,6 +735,10 @@ static Pool * pool_create(const mufu_tables & mt, const std::vector<int> & cpus,
                 volatile float r = 0;
                 for (int ty : { Q4K, Q5K }) for (bool m : { false, true }) { r = row_gu<false>(ty, raw, &in, m); r = row_gu<true>(ty, raw, &in, m); }
                 for (int ty : { Q5K, Q6K }) for (bool m : { false, true }) { r = row_dn<false>(ty, raw, &in, m); r = row_dn<true>(ty, raw, &in, m); }
+                const RowInput * ys[1] = { &in };
+                float o[32];
+                for (int ty : { Q4K, Q5K }) for (bool m : { false, true }) { row_gu_mt<false>(ty, raw, 0, ys, 1, m, o); row_gu_mt<true>(ty, raw, 0, ys, 1, m, o); }
+                for (int ty : { Q5K, Q6K }) for (bool m : { false, true }) { row_dn_mt<false>(ty, raw, 0, ys, 1, m, o); row_dn_mt<true>(ty, raw, 0, ys, 1, m, o); }
                 (void) r;
             }
             errno = 0;
@@ -516,6 +785,55 @@ static void pool_run(Pool * p, const float * x, int ntok, const Pair * pairs, in
         while (p->done.load(std::memory_order_acquire) != (int) p->threads.size()) _mm_pause();
     }
 }
+static void run_phase(Pool * p, int phase, int ntasks) {
+    p->phase = phase;
+    p->ntasks = ntasks;
+    p->next.store(0, std::memory_order_relaxed);
+    p->done.store(0, std::memory_order_relaxed);
+    p->epoch.fetch_add(1, std::memory_order_release);
+    syscall(SYS_futex, reinterpret_cast<int *>(&p->epoch), FUTEX_WAKE_PRIVATE, INT_MAX, nullptr, nullptr, 0);
+    work(p);
+    while (p->done.load(std::memory_order_acquire) != (int) p->threads.size()) _mm_pause();
+}
+// Multi-token request: x = ntok tokens (ntok <= MT_TOK), np pairs in request order; a pair with rec == nullptr is
+// skipped (the caller fills its row). Every token a pair uses is quantised once. Then each run of consecutive pairs on
+// the same record (the engine sends a record's tokens together) is computed with the record decoded once per TT
+// tokens, in sub-runs of at most MT_SLOTS pairs; after each run, done(ctx, end) reports that the rows of pairs
+// [0, end) are final, so a server can send them while the rest computes (done returning false stops the request
+// there, e.g. when the client is gone). Pairs that are not grouped make shorter runs
+// (down to one pair each): slower, the same rows. Each pair's row equals what pool_run gives for that pair alone.
+// Allocates only when a request is larger than any before.
+typedef bool (*mt_done_fn)(void * ctx, int end);   // false: stop (the remaining rows are not computed)
+static void pool_run_mt(Pool * p, const float * x, int ntok, const Pair * pairs, int np, mt_done_fn done = nullptr, void * ctx = nullptr) {
+    if ((int) p->mix.size() < ntok) { p->mix.resize(ntok); p->mqx.resize(size_t(ntok) * (D / 32)); }
+    if (p->mih.empty()) { p->mih.resize(MT_SLOTS); p->mqh.resize(size_t(MT_SLOTS) * (F / 32)); p->stok.resize(MT_SLOTS); p->sout.resize(MT_SLOTS); p->groups.reserve(MT_SLOTS); }
+    static thread_local std::vector<char> used;
+    p->mx = x;
+    used.assign(ntok, 0);
+    p->prep.clear();
+    for (int i = 0; i < np; ++i) if (pairs[i].rec && !used[pairs[i].tok]) { used[pairs[i].tok] = 1; p->prep.push_back(pairs[i].tok); }
+    if (!p->prep.empty()) run_phase(p, PH_PREPX, (int) p->prep.size());
+    int i = 0;
+    while (i < np) {
+        if (!pairs[i].rec) { ++i; if (done && !done(ctx, i)) return; continue; }
+        int e = i;
+        while (e < np && pairs[e].rec == pairs[i].rec) ++e;
+        while (i < e) {   // one sub-run of this record's run
+            p->groups.clear();
+            int ns = 0;
+            while (i < e && ns < MT_SLOTS) {
+                MtGroup G{ pairs[i].rec, pairs[i].lay, ns, 0 };
+                while (i < e && G.n < TT && ns < MT_SLOTS) { p->stok[ns] = pairs[i].tok; p->sout[ns] = pairs[i].out; ++ns; ++G.n; ++i; }
+                p->groups.push_back(G);
+            }
+            const int ng = (int) p->groups.size();
+            run_phase(p, PH_MTGU, ng * (F / 32));
+            run_phase(p, PH_PREPH, ns);
+            run_phase(p, PH_MTDN, ng * (D / 32));
+        }
+        if (done && !done(ctx, i)) return;
+    }
+}
 
 static std::vector<int> parse_cpus(const char * s) {
     std::vector<int> v;
@@ -535,7 +853,7 @@ static uint8_t * read_file(const char * path, size_t & n) {
     struct stat st {};
     fstat(fd, &st);
     n = (size_t) st.st_size;
-    uint8_t * p = (uint8_t *) aligned_alloc(4096, (n + 4095) & ~size_t(4095));
+    uint8_t * p = alloc_huge(n);
     size_t got = 0;
     while (got < n) {
         const size_t want = std::min(n - got, (size_t) 256 << 20);
@@ -653,6 +971,115 @@ static int cmd_dump(Pool * pool, const char * recs, const Layout & L, const char
     return 0;
 }
 
+// random activations as cmd_dump makes them (case c picks the scale; some cases with zeros or one outlier)
+static void rand_x(std::vector<float> & x, int c, uint64_t & s) {
+    auto rnd = [&] { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s; };
+    const float scales[] = { 0.02f, 0.1f, 0.3f, 1.0f, 2.0f, 5.0f, 20.0f };
+    for (auto & v : x) {
+        float u = 0; for (int k = 0; k < 4; k++) u += float(rnd() >> 40) / float(1 << 24) - 0.5f;
+        v = u * 1.7320508f * scales[c % 7];
+    }
+    if (c % 3 == 1) for (size_t i = 0; i < x.size(); i += 3) x[i] = 0.0f;
+    if (c % 3 == 2) x[rnd() % x.size()] = 300.0f;
+}
+// multi-token path against the single-token path, token by token: T tokens, each routed to a random subset of the
+// 8 records (record r taken with probability (9 - r) / 9, so group sizes range from about T to about T / 9), pairs
+// grouped by record (even cases) or shuffled (odd cases); both row orders; every byte compared
+static int cmd_checkmt(Pool * pool, const char * recs, const Layout & L, int ncase) {
+    if (ncase < 1) { fprintf(stderr, "checkmt: cases must be >= 1\n"); return 1; }
+    size_t nr;
+    uint8_t * R = read_file(recs, nr);
+    if (nr != 8 * L.rec) { fprintf(stderr, "recs8 size %zu != %zu\n", nr, 8 * L.rec); return 1; }
+    uint64_t s = 0x2545f4914f6cdd1dull;
+    auto rnd = [&] { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s; };
+    long total_rows = 0, total_bad = 0, total_bytes = 0;
+    int fail = 0;
+    for (int moe = 0; moe < 2; ++moe) {
+        pool->moe = moe;
+        for (int T : { 2, 7, 16, 57, 64, 150 }) {
+            long rows = 0, badrows = 0, badbytes = 0; double tm = 0, ts = 0;
+            for (int c = 0; c < ncase; ++c) {
+                std::vector<float> x((size_t) T * D);
+                rand_x(x, c + T, s);
+                std::vector<Pair> pr;
+                for (int t = 0; t < T; ++t) {
+                    bool any = false;
+                    for (int r = 0; r < 8; ++r) if (rnd() % 9 < uint64_t(9 - r)) { pr.push_back({ R + size_t(r) * L.rec, &L, t, nullptr }); any = true; }
+                    if (!any) pr.push_back({ R + size_t(rnd() % 8) * L.rec, &L, t, nullptr });
+                }
+                // odd cases: shuffled request order (the not-grouped fallback); even cases: grouped by record, records
+                // ascending, as the engine sends them
+                if (c % 2) for (size_t k = pr.size() - 1; k > 0; --k) std::swap(pr[k], pr[rnd() % (k + 1)]);
+                else std::stable_sort(pr.begin(), pr.end(), [](const Pair & a, const Pair & b) { return a.rec < b.rec; });
+                const size_t np = pr.size();
+                std::vector<float> om(np * D, -1.0f), os(np * D, -2.0f);
+                for (size_t k = 0; k < np; ++k) pr[k].out = om.data() + k * D;
+                struct Ends { int last, bad; } ends{ 0, 0 };
+                auto on_done = [](void * c, int end) { auto * e = (Ends *) c; e->bad |= end < e->last; e->last = end; return true; };
+                double t0 = now_us();
+                pool_run_mt(pool, x.data(), T, pr.data(), (int) np, on_done, &ends);
+                tm += now_us() - t0;
+                if (ends.bad || ends.last != (int) np) { fprintf(stderr, "T %d case %d: progress reports out of order or short (%d of %zu)\n", T, c, ends.last, np); badrows++; }
+                t0 = now_us();
+                for (size_t k = 0; k < np; ++k) {   // single-token reference: each pair alone, its token as token 0
+                    Pair q = pr[k]; q.tok = 0; q.out = os.data() + k * D;
+                    pool_run(pool, x.data() + size_t(pr[k].tok) * D, 1, &q, 1);
+                }
+                ts += now_us() - t0;
+                for (size_t k = 0; k < np; ++k) {
+                    const uint8_t * a = (const uint8_t *) (om.data() + k * D), * b = (const uint8_t *) (os.data() + k * D);
+                    int nb = 0;
+                    for (int j = 0; j < D * 4; ++j) nb += a[j] != b[j];
+                    rows++;
+                    if (nb) {
+                        if (badrows < 5) fprintf(stderr, "T %d case %d pair %zu (tok %d): %d bytes differ\n", T, c, k, pr[k].tok, nb);
+                        badrows++; badbytes += nb;
+                    }
+                }
+            }
+            printf("checkmt types %d/%d/%d %s order T=%3d: %d cases, %5ld rows, %ld rows differ, %ld differing bytes (multi-token %.0f us, single-token %.0f us per case)\n", L.gt, L.gt, L.dt,
+                   moe ? "one-warp MoE" : "four-warp", T, ncase, rows, badrows, badbytes, tm / ncase, ts / ncase);
+            total_rows += rows; total_bad += badrows; total_bytes += badbytes;
+            fail |= badrows != 0;
+        }
+    }
+    printf("checkmt %s (%s rows): %ld rows, %ld differ, %ld differing bytes, %ld row tasks redone with cleans\n", fail ? "FAILED" : "passed",
+           use_ref ? "scalar reference" : always_clean ? "cleaned" : "AVX2/VNNI", total_rows, total_bad, total_bytes, unchecked_redo.load());
+    return fail ? 2 : 0;
+}
+// tokens per second per expert record: 8 records (DRAM, as in service), each with the same T tokens, one request;
+// against the single-token path's p50 per pair (8 pairs of the 8 records, ntok 1)
+static int cmd_benchmt(Pool * pool, const char * recs, const Layout & L, int reps) {
+    size_t nr;
+    uint8_t * R = read_file(recs, nr);
+    if (nr < 8 * L.rec || reps < 1) { fprintf(stderr, "recs8 size %zu < %zu or reps < 1\n", nr, 8 * L.rec); return 1; }
+    uint64_t s = 0x9e3779b97f4a7c15ull;
+    std::vector<float> x((size_t) 64 * D), out((size_t) 8 * 64 * D);
+    rand_x(x, 3, s);
+    auto p50 = [](std::vector<double> & t) { std::sort(t.begin(), t.end()); return t[t.size() / 2]; };
+    double single;
+    {
+        Pair pr[8];
+        for (int i = 0; i < 8; i++) pr[i] = { R + size_t(i) * L.rec, &L, 0, out.data() + size_t(i) * D };
+        std::vector<double> t;
+        for (int r = 0; r < reps; r++) { double t0 = now_us(); pool_run(pool, x.data(), 1, pr, 8); t.push_back(now_us() - t0); }
+        single = p50(t) / 8;
+    }
+    printf("benchmt types %d/%d/%d %s order, record %.2f MB: single-token path %.0f us per pair (%.2f GB/s of records)\n", L.gt, L.gt, L.dt, pool->moe ? "one-warp MoE" : "four-warp",
+           L.rec / 1e6, single, L.rec / single / 1e3);
+    printf("%4s %12s %14s %16s %14s %10s\n", "T", "request p50", "per record", "tokens/s/record", "records GB/s", "speed-up");
+    for (int T : { 1, 8, 32, 57, 64 }) {
+        std::vector<Pair> pr;
+        for (int r = 0; r < 8; ++r) for (int t = 0; t < T; ++t) pr.push_back({ R + size_t(r) * L.rec, &L, t, out.data() + pr.size() * D });
+        std::vector<double> tv;
+        for (int r = 0; r < reps; r++) { double t0 = now_us(); pool_run_mt(pool, x.data(), T, pr.data(), (int) pr.size()); tv.push_back(now_us() - t0); }
+        const double t = p50(tv), per = t / 8;
+        printf("%4d %9.0f us %11.0f us %16.0f %14.2f %9.2fx\n", T, t, per, T / per * 1e6, 8 * L.rec / t / 1e3, T * single / per);
+    }
+    printf("row tasks redone with cleans: %ld\n", unchecked_redo.load());
+    return 0;
+}
+
 static bool recv_all(int fd, void * buf, size_t n, int spin_us) {
     uint8_t * p = (uint8_t *) buf;
     size_t got = 0;
@@ -706,7 +1133,10 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
     int32_t hdr[4 + 2 * KMAX];
     std::vector<float> x((size_t) TMAX * D), out((size_t) KMAX * D);
     const std::vector<float> nanrow(D, __builtin_nanf(""));
-    uint64_t nreq = 0, npairs = 0, nnan = 0, nmoe = 0; double tc = 0;
+    uint64_t nreq = 0, npairs = 0, nnan = 0, nmoe = 0, nprompt = 0, nptok = 0; double tc = 0;
+    std::vector<int32_t> plist;                 // prompt batches: grown to the largest request seen, never shrunk
+    std::vector<float> mx, mout;
+    std::vector<Pair> mpr;
     std::vector<float> tlat(1 << 16, 0.f);
     rusage ru0{}; getrusage(RUSAGE_SELF, &ru0);
     for (;;) {
@@ -715,10 +1145,50 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
         setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
         fprintf(stderr, "f53q: client connected\n");
         for (;;) {
-            if (!recv_all(fd, hdr, sizeof hdr, spin_us)) break;
-            const int k = hdr[0] & 0xffff, ntok = hdr[1];
+            if (!recv_all(fd, hdr, 16, spin_us)) break;
             const uint32_t magic = uint32_t(hdr[0]) & 0xffff0000u;
-            if ((magic != MAGIC && magic != MAGIC_MOE) || k < 1 || k > KMAX || ntok < 1 || ntok > TMAX) { fprintf(stderr, "f53q: bad header %08x %d\n", hdr[0], ntok); break; }
+            if (uint32_t(hdr[0]) == MAGIC_PB) {   // prompt batch: { magic, npairs, ntok, seq, layer, 0 }, pairs, inputs
+                if (!recv_all(fd, hdr + 4, 8, spin_us)) break;
+                const int np = hdr[1], ntok = hdr[2];
+                if (np < 1 || np > MT_PAIRS || ntok < 1 || ntok > MT_TOK) { fprintf(stderr, "f53q: bad prompt-batch header: %d pairs, %d tokens\n", np, ntok); break; }
+                if (plist.size() < 2 * size_t(np)) plist.resize(2 * size_t(np));
+                if (mx.size() < size_t(ntok) * D) mx.resize(size_t(ntok) * D);
+                if (mout.size() < size_t(np) * D) mout.resize(size_t(np) * D);
+                if (mpr.size() < size_t(np)) mpr.resize(np);
+                if (!recv_all(fd, plist.data(), size_t(np) * 8, spin_us)) break;
+                if (!recv_all(fd, mx.data(), size_t(ntok) * D * 4, spin_us)) break;
+                const double t0 = now_us();
+                int kk = 0;
+                for (int i = 0; i < np; i++) {
+                    const int g = plist[2 * i], t = plist[2 * i + 1];
+                    float * o = mout.data() + size_t(i) * D;
+                    if (g >= 0 && g < NLAYER * NEXP && t >= 0 && t < ntok && by_gid[(size_t) g]) { mpr[i] = { by_gid[(size_t) g], lay_gid[(size_t) g], t, o }; kk++; }
+                    else { mpr[i] = { nullptr, nullptr, 0, o }; memcpy(o, nanrow.data(), D * 4); nnan++; }
+                }
+                pool->moe = true;
+                struct Sender { int fd, sent; const float * rows; bool ok; double send_us; } snd{ fd, 0, mout.data(), true, 0.0 };
+                // rows go out as each record's run finishes, in pair order; the time spent sending (network
+                // backpressure) is kept out of the compute statistics
+                auto on_done = [](void * c, int end) {
+                    auto * q = (Sender *) c;
+                    const double ts = now_us();
+                    if (q->ok && end > q->sent) q->ok = send_all(q->fd, q->rows + size_t(q->sent) * D, size_t(end - q->sent) * D * 4);
+                    q->sent = end;
+                    q->send_us += now_us() - ts;
+                    return q->ok;   // a failed send (client gone) stops the request between runs
+                };
+                pool_run_mt(pool, mx.data(), ntok, mpr.data(), np, on_done, &snd);
+                const double dt_us = now_us() - t0 - snd.send_us;
+                tc += dt_us; nprompt++; nptok += (uint64_t) ntok;
+                tlat[nreq % tlat.size()] = (float) (dt_us / std::max(kk, 1));
+                if (!snd.ok || snd.sent != np) break;
+                nreq++; npairs += (uint64_t) np;
+                continue;
+            }
+            if (magic != MAGIC && magic != MAGIC_MOE) { fprintf(stderr, "f53q: bad magic %08x\n", hdr[0]); break; }
+            if (!recv_all(fd, hdr + 4, sizeof hdr - 16, spin_us)) break;
+            const int k = hdr[0] & 0xffff, ntok = hdr[1];
+            if (k < 1 || k > KMAX || ntok < 1 || ntok > TMAX) { fprintf(stderr, "f53q: bad header %08x %d\n", hdr[0], ntok); break; }
             if (!recv_all(fd, x.data(), size_t(ntok) * D * 4, spin_us)) break;
             const double t0 = now_us();
             Pair pr[KMAX]; int kk = 0; int map[KMAX];
@@ -749,6 +1219,7 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
             if (!v.empty()) fprintf(stderr, "f53q: compute per pair p50 %.0f us p90 %.0f us p99 %.0f us (last %zu requests)\n", v[v.size() / 2], v[v.size() * 9 / 10], v[v.size() * 99 / 100], v.size());
         }
         rusage ru{}; getrusage(RUSAGE_SELF, &ru);
+        fprintf(stderr, "f53q: prompt batches %llu (%llu tokens)\n", (unsigned long long) nprompt, (unsigned long long) nptok);
         fprintf(stderr, "f53q: client gone after %llu requests, %llu in the one-warp MoE order (%.2f pairs per request, compute %.0f us per request, %llu NaN rows; minor faults %ld major %ld since start)\n",
                 (unsigned long long) nreq, (unsigned long long) nmoe, nreq ? (double) npairs / nreq : 0.0, nreq ? tc / nreq : 0.0, (unsigned long long) nnan, ru.ru_minflt - ru0.ru_minflt, ru.ru_majflt - ru0.ru_majflt);
     }
@@ -769,6 +1240,8 @@ int main(int argc, char ** argv) {
     Layout L;
     if (cmd == "check" && argc >= 6) return layout_arg(argv[3], argv[4], L) ? cmd_check(pool, argv[2], L, argv[5]) : 1;
     if (cmd == "bench" && argc >= 8) return layout_arg(argv[3], argv[4], L) ? cmd_bench(pool, argv[2], L, atoi(argv[5]), atoi(argv[6]), atoi(argv[7])) : 1;
+    if (cmd == "checkmt" && argc >= 5) return layout_arg(argv[3], argv[4], L) ? cmd_checkmt(pool, argv[2], L, argc >= 6 ? atoi(argv[5]) : 3) : 1;
+    if (cmd == "benchmt" && argc >= 5) return layout_arg(argv[3], argv[4], L) ? cmd_benchmt(pool, argv[2], L, argc >= 6 ? atoi(argv[5]) : 50) : 1;
     if (cmd == "dump" && argc >= 8) return layout_arg(argv[3], argv[4], L) ? cmd_dump(pool, argv[2], L, argv[5], atoi(argv[6]), atoi(argv[7])) : 1;
     if (cmd == "serve" && argc >= 5) return cmd_serve(pool, argv[2], argv[3], atoi(argv[4]), spin_us);
     fprintf(stderr, "bad command\n");
