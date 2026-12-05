@@ -31,18 +31,24 @@
 // npairs <= 16384, ntok <= 2048. Byte layout and semantics: README.md. Each run of consecutive pairs on one record is
 // computed with the record's weights decoded once per 16 tokens (fast_k45_mt / fast_q6_mt); every row equals the
 // single-token path's row for that pair (f53q checkmt).
+// Prompt batch in the MMQ order (what the Spark's own prefill computes above 8 tokens): int32 hdr[8] { 0x4E470000,
+// npairs, ntok, seq, layer, T, nch, 0 }, int32 (gid, tok, z, jt) x npairs, inputs; T = the launch's token count, nch =
+// its expert channel count, z = the pair's expert channel, jt = the token's column tile (rank in its expert / J).
+// Reply as 0x4E46. Order and wire: README.md "f53q MMQ order"; check: f53q checkmmq.
 //
 // usage: f53q serve <records.bin> <records.idx> <port>   (idx lines: "gid offset gate_type down_type", ggml type numbers
 //                                                          12 Q4_K, 13 Q5_K, 14 Q6_K; record = gate|up|down)
 //        f53q check <recs8.bin> <gate_type> <down_type> <flashrow.bin>   (8 records, the flashrow_q4 cases)
 //        f53q bench <recs8.bin> <gate_type> <down_type> <k> <ntok> <reps>
 //        f53q checkmt <recs8.bin> <gate_type> <down_type> [cases]   (multi-token against single-token, both orders)
+//        f53q checkmmq <recs8.bin> <gate_type> <down_type> <dump.bin>   (MMQ order against flashrow_mmq GB10 rows)
 //        f53q benchmt <recs8.bin> <gate_type> <down_type> [reps]    (tokens per second per record, T = 1..64)
 //        f53q dump <recs8.bin> <gate_type> <down_type> <out.bin> <T> <ncases>   (this build's rows for random inputs, in
 //                                                          flashrow format: F53_ROW=ref dump, then check, compares the
 //                                                          fast rows with the scalar reference)
 // env: F53_MUFU=<dir with rcp/ex2p/ex2n.bin> (required), F53_CPUS, F53_SPIN_US, F53_ORDER=moe (check/bench only),
-//      F53_ROW=ref (check/bench with the scalar reference rows instead of the AVX2/VNNI ones)
+//      F53_ORDER=mmq (benchmt in the MMQ order), F53_ROW=ref (check/bench with the scalar reference rows instead of
+//      the AVX2/VNNI ones)
 #include "../g53exact.h"
 #include <algorithm>
 #include <arpa/inet.h>
@@ -75,6 +81,7 @@ static constexpr int D = 4096, F = 2048, NBG = D / 256, NBD = F / 256;
 static constexpr int KMAX = 32, TMAX = 8, NEXP = 288, NLAYER = 48;
 static constexpr uint32_t MAGIC = 0x4E440000u, MAGIC_MOE = 0x4E450000u;
 static constexpr uint32_t MAGIC_PB = 0x4E460000u;   // prompt batch (one-warp MoE order), header int32[6], see README
+static constexpr uint32_t MAGIC_PBQ = 0x4E470000u;  // prompt batch in the GB10 MMQ order, header int32[8], see README
 static constexpr float LIMIT = 10.0f;
 enum { Q4K = 12, Q5K = 13, Q6K = 14 };
 static constexpr size_t kbytes(int ty) { return ty == Q4K ? 144 : ty == Q5K ? 176 : ty == Q6K ? 210 : 0; }
@@ -363,7 +370,7 @@ template <int nb, int ng, bool C> static float fast_q6(const uint8_t * r, const 
 static constexpr int TT = F53_MT_TQ;     // tokens per group (a record with more tokens takes more groups)
 static constexpr int MR = F53_MT_R;      // rows per pass (divides 32)
 static constexpr int TQ = F53_MT_TQ;     // tokens per decode
-static_assert(32 % MR == 0 && TT % TQ == 0, "tile sizes");
+static_assert(32 % MR == 0 && TT % TQ == 0 && TT <= 16, "tile sizes (the MMQ rows take at most two lane groups of 8 tokens)");
 template <int ty, int nb, int ng, bool C> static void fast_k45_mt(const uint8_t * r, size_t rb, const RowInput * const * ys, int nt, float * out) {
     const __m256i m4 = _mm256_set1_epi8(0x0f), zero = _mm256_setzero_si256();
     const __m128i shs[4] = { _mm_setr_epi8(0, 0, 0, 0, 2, 2, 2, 2, 8, 8, 8, 8, 10, 10, 10, 10), _mm_setr_epi8(1, 1, 1, 1, 3, 3, 3, 3, 9, 9, 9, 9, 11, 11, 11, 11),
@@ -486,9 +493,274 @@ template <int nb, int ng, bool C> static void fast_q6_mt(const uint8_t * r, size
         for (int t = 0; t < tn; ++t) for (int k = 0; k < MR; ++k) out[32 * (t0 + t) + k] = reduce_k<ng, C>(acc[t][k]);
     }
 }
+// ---- MMQ order: the GB10's prompt-batch kernels (ggml_cuda_mul_mat_q, MUL_MAT_ID above MMVQ_MAX_BATCH_SIZE tokens).
+// On sm_121 the K-quants take the Turing+ int8 MMA path with the Ampere tile table: 128 rows per tile (I), J columns
+// (tokens of one expert) per tile with J the smallest of 8, 16, 24, 32, 40, 48, 64, 80, 96, 112, 128 that gives the
+// fewest column tiles for T = the launch's token count (ne12), K walked one 256-value superblock per step, and the
+// stream-k split of mul_mat_q over 48 blocks unless one block per tile fills at least 90 % of the last wave. The
+// activations are quantised by quantize_mmq_q8_1 (per 32 values: d_inv = 127 / amax, q = round(x * d_inv),
+// d = 1 / d_inv; Q4_K/Q5_K rows read half2 (d, sum) with sum = the lane-0 view of a 4-wide sum and a 4/2/1 butterfly,
+// Q6_K rows read the float d). Per output element (one row, one token) the float sequence is, from sum = +0, per
+// superblock kb of the piece in order:
+//   Q4_K / Q5_K: per sub-block s = 0..7 (32 values; dmx = half(d * sc_s), dmy = half(-dmin * m_s) from the tile load):
+//                sum = fma(dmx * d8_s, float(dot_s), sum); sum = fma(dmy, s8_s, sum)
+//   Q6_K:        per half h = 0, 1: tmp = +0; per sub-block s = 4h..4h+3: tmp = fma(float(dot16a * sc_2s + dot16b * sc_2s+1), df_s, tmp);
+//                then sum = fma(tmp, d, sum)
+// A tile split by stream-k is the block holding the tile's end (its piece, written to dst) plus fix, where fix = +0
+// plus the earlier blocks' pieces, nearest first (mul_mat_q_stream_k_fixup). Which piece boundaries a row gets depends
+// on the launch (T, the number of expert channels nch, the expert's channel z, the row tile, the token's column tile
+// jt = rank / J), not on the inputs; mmq_plan computes them. SwiGLU between is the unary swiglu_clamp kernel's (no
+// fused bias adds).
+static constexpr int MMQ_NSM = 48;   // GB10 streaming multiprocessors (the stream-k block count)
+static constexpr int MMQ_MAXP = 17;  // pieces per tile: at most one per K block, plus one
+struct MmqPlan { int n = 0; int k0[MMQ_MAXP], k1[MMQ_MAXP]; };   // piece 0 = the tile end's block, then the fixup order
+static int mmq_jbest(int T) {
+    static const int Js[] = { 8, 16, 24, 32, 40, 48, 64, 80, 96, 112, 128 };
+    int best = 8, nb = INT_MAX;
+    for (int J : Js) { if (nb <= 1) break; const int n = (T + J - 1) / J; if (n < nb) { nb = n; best = J; } }
+    return best;
+}
+static bool mmq_tiled(int T, int nch, int nrows) {   // one block per tile: no K split for any tile of the launch
+    const int ntx = (T + mmq_jbest(T) - 1) / mmq_jbest(T), ntiles = ntx * (nrows / 128) * nch;
+    const int waves = (ntiles + MMQ_NSM - 1) / MMQ_NSM;
+    return 100 * ntiles / (MMQ_NSM * waves) >= 90;
+}
+static MmqPlan mmq_plan(int T, int nch, int z, int it, int jt, int nrows, int bpn) {
+    MmqPlan P;
+    const int J = mmq_jbest(T), ntx = (T + J - 1) / J, ntiles = ntx * (nrows / 128) * nch;
+    if (mmq_tiled(T, nch, nrows)) { P.n = 1; P.k0[0] = 0; P.k1[0] = bpn; return P; }
+    const int64_t total = int64_t(ntiles) * bpn, ti = (int64_t(it) * nch + z) * ntx + jt, t0 = ti * bpn, t1 = t0 + bpn;
+    auto kbc = [&](int b) { return int64_t(b) * total / MMQ_NSM; };
+    int E = 0;
+    while (!(kbc(E) < t1 && kbc(E + 1) >= t1)) ++E;
+    if (kbc(E) <= t0) { P.n = 1; P.k0[0] = 0; P.k1[0] = bpn; return P; }
+    P.k0[0] = int(kbc(E) - t0); P.k1[0] = bpn; P.n = 1;
+    int64_t stop = kbc(E);
+    for (int b = E - 1;; --b) {
+        const int64_t k = kbc(b);
+        if (k == stop) continue;
+        P.k0[P.n] = int(std::max(k, t0) - t0); P.k1[P.n] = int(stop - t0); P.n++;
+        if (k <= t0) break;
+        stop = k;
+    }
+    return P;
+}
+// quantize_mmq_q8_1 for 32 values
+struct YM { int8_t q[32]; float d, d8, s8; };   // d8 = half(d), s8 = half(sum) as the DS4 layout stores them
+static void quant_mmq(const float * x, YM & y, const mufu_tables & t) {
+    float amax = 0.f;
+    for (int i = 0; i < 32; ++i) { const float a = ftz(value(bits(x[i]) & 0x7fffffff)); amax = a > amax ? a : amax; }
+    float S[8];
+    for (int k = 0; k < 8; ++k) S[k] = add(add(add(x[4 * k], x[4 * k + 1]), x[4 * k + 2]), x[4 * k + 3]);
+    const float s = add(add(add(S[0], S[4]), add(S[2], S[6])), add(add(S[1], S[5]), add(S[3], S[7])));
+    const float dinv = mul(127.0f, rcp(t, amax));
+    for (int i = 0; i < 32; ++i) y.q[i] = int8_t(uint8_t(roundaway(mul(x[i], dinv))));
+    y.d = rcp(t, dinv);
+    y.d8 = half(tohalf(y.d));
+    y.s8 = half(tohalf(s));
+}
+// scalar reference: superblock decode in value order (Q4_K/Q5_K 0..31, Q6_K the raw 6-bit value 0..63)
+struct MmqSB { uint8_t v[256]; float dmx[8], dmy[8]; int sc6[16]; float d6; };
+static inline void k4_scale_min(int j, const uint8_t * q, int & d, int & m) {
+    if (j < 4) { d = q[j] & 63; m = q[j + 4] & 63; }
+    else { d = (q[j + 4] & 0xF) | ((q[j - 4] >> 6) << 4); m = (q[j + 4] >> 4) | ((q[j] >> 6) << 4); }
+}
+static void mmq_decode(int ty, const uint8_t * b, MmqSB & s) {
+    if (ty == Q6K) {
+        const uint8_t * ql = b, * qh = b + 128;
+        for (int n = 0; n < 2; ++n)
+            for (int l = 0; l < 32; ++l) {
+                const int o = 128 * n, h = qh[32 * n + l];
+                s.v[o + l]      = uint8_t((ql[64 * n + l] & 0xF) | ((h & 3) << 4));
+                s.v[o + l + 32] = uint8_t((ql[64 * n + l + 32] & 0xF) | (((h >> 2) & 3) << 4));
+                s.v[o + l + 64] = uint8_t((ql[64 * n + l] >> 4) | (((h >> 4) & 3) << 4));
+                s.v[o + l + 96] = uint8_t((ql[64 * n + l + 32] >> 4) | (((h >> 6) & 3) << 4));
+            }
+        for (int i = 0; i < 16; ++i) s.sc6[i] = int8_t(b[192 + i]);
+        s.d6 = half(ld16(b + 208));
+        return;
+    }
+    const float d = half(ld16(b)), dmin = half(ld16(b + 2));
+    const uint8_t * qh = b + 16, * qs = b + (ty == Q4K ? 16 : 48);
+    for (int j = 0; j < 4; ++j)
+        for (int l = 0; l < 32; ++l) {
+            int lo = qs[32 * j + l] & 0xF, hi = qs[32 * j + l] >> 4;
+            if (ty == Q5K) { lo |= ((qh[l] >> (2 * j)) & 1) << 4; hi |= ((qh[l] >> (2 * j + 1)) & 1) << 4; }
+            s.v[64 * j + l] = uint8_t(lo); s.v[64 * j + 32 + l] = uint8_t(hi);
+        }
+    for (int k = 0; k < 8; ++k) {   // the tile load's half2 products, each rounded to half
+        int sc, m; k4_scale_min(k, b + 4, sc, m);
+        s.dmx[k] = half(tohalf(d * float(sc)));
+        s.dmy[k] = half(tohalf(-dmin * float(m)));
+    }
+}
+static float ref_mmq_piece(int ty, const uint8_t * row, const YM * y, int k0, int k1) {
+    float sum = 0.f;
+    MmqSB s;
+    for (int kb = k0; kb < k1; ++kb) {
+        mmq_decode(ty, row + kbytes(ty) * kb, s);
+        if (ty == Q6K) {
+            for (int h = 0; h < 2; ++h) {
+                float tmp = 0.f;
+                for (int j = 4 * h; j < 4 * h + 4; ++j) {
+                    const YM & yy = y[8 * kb + j];
+                    int c0 = 0, c1 = 0;
+                    for (int i = 0; i < 16; ++i) { c0 += (int(s.v[32 * j + i]) - 32) * yy.q[i]; c1 += (int(s.v[32 * j + 16 + i]) - 32) * yy.q[16 + i]; }
+                    tmp = fma(float(c0 * s.sc6[2 * j] + c1 * s.sc6[2 * j + 1]), yy.d, tmp);
+                }
+                sum = fma(tmp, s.d6, sum);
+            }
+            continue;
+        }
+        for (int j = 0; j < 8; ++j) {
+            const YM & yy = y[8 * kb + j];
+            int c = 0;
+            for (int i = 0; i < 32; ++i) c += int(s.v[32 * j + i]) * yy.q[i];
+            sum = fma(mul(s.dmx[j], yy.d8), float(c), sum);
+            sum = fma(s.dmy[j], yy.s8, sum);
+        }
+    }
+    return sum;
+}
+static float ref_mmq_row(int ty, const uint8_t * row, const YM * y, const MmqPlan & P) {
+    const float dst = ref_mmq_piece(ty, row, y, P.k0[0], P.k1[0]);
+    if (P.n == 1) return dst;
+    float fix = 0.f;
+    for (int i = 1; i < P.n; ++i) fix = add(fix, ref_mmq_piece(ty, row, y, P.k0[i], P.k1[i]));
+    return add(dst, fix);
+}
+// Vector rows: lanes = 8 tokens of one record, so every lane is one element's chain and nothing is reduced across
+// lanes. MmqIn is the activations of 8 tokens transposed: per sub-block s and 4-byte group g, the 8 tokens' bytes.
+static constexpr int MMQ_NSUB = D / 32;
+struct alignas(64) MmqIn {
+    __m256i q[MMQ_NSUB][8];
+    __m256 d8[MMQ_NSUB], s8[MMQ_NSUB], df[MMQ_NSUB];
+    __m256i c32[MMQ_NSUB][2];   // Q6_K: 32 * sum of the 16 q of each half sub-block (the raw value's +32)
+};
+static void mmq_build(MmqIn & dst, const YM * const * tok, int nsub) {   // tok[8], nullptr = empty lane (zeros)
+    static const YM zero{};
+    for (int s = 0; s < nsub; ++s) {
+        alignas(32) int32_t q[8][8], c[2][8];
+        alignas(32) float d8[8], s8[8], df[8];
+        for (int l = 0; l < 8; ++l) {
+            const YM & y = tok[l] ? tok[l][s] : zero;
+            for (int g = 0; g < 8; ++g) memcpy(&q[g][l], y.q + 4 * g, 4);
+            int a = 0, b = 0;
+            for (int i = 0; i < 16; ++i) { a += y.q[i]; b += y.q[16 + i]; }
+            c[0][l] = 32 * a; c[1][l] = 32 * b;
+            d8[l] = y.d8; s8[l] = y.s8; df[l] = y.d;
+        }
+        for (int g = 0; g < 8; ++g) dst.q[s][g] = _mm256_load_si256((const __m256i *) q[g]);
+        dst.c32[s][0] = _mm256_load_si256((const __m256i *) c[0]); dst.c32[s][1] = _mm256_load_si256((const __m256i *) c[1]);
+        dst.d8[s] = _mm256_load_ps(d8); dst.s8[s] = _mm256_load_ps(s8); dst.df[s] = _mm256_load_ps(df);
+    }
+}
+static inline __m256i bc32(const uint8_t * p) { int32_t v; memcpy(&v, p, 4); return _mm256_set1_epi32(v); }
+// MR rows (row bytes rb) x NV lane groups, superblocks [k0, k1), from +0: acc[k][v]
+template <int ty, int NV> static void mmq_piece(const uint8_t * r, size_t rb, const MmqIn * in, int k0, int k1, __m256 (*acc)[2]) {
+    const __m256i m4 = _mm256_set1_epi8(0x0f), m30 = _mm256_set1_epi8(0x30), zero = _mm256_setzero_si256();
+    for (int k = 0; k < MR; ++k) for (int v = 0; v < NV; ++v) acc[k][v] = _mm256_setzero_ps();
+    for (int kb = k0; kb < k1; ++kb) {
+        alignas(32) uint8_t W[MR][256];
+        float dmx[MR][8], dmy[MR][8], d6[MR];
+        int8_t sc6[MR][16];
+        for (int k = 0; k < MR; ++k) {
+            const uint8_t * b = r + k * rb + size_t(kb) * kbytes(ty);
+            if constexpr (ty == Q6K) {
+                for (int n = 0; n < 2; ++n) {
+                    const __m256i L0 = _mm256_loadu_si256((const __m256i *) (b + 64 * n)), L1 = _mm256_loadu_si256((const __m256i *) (b + 64 * n + 32));
+                    const __m256i H = _mm256_loadu_si256((const __m256i *) (b + 128 + 32 * n));
+                    _mm256_store_si256((__m256i *) (W[k] + 128 * n + 0),  _mm256_or_si256(_mm256_and_si256(L0, m4), _mm256_and_si256(_mm256_slli_epi16(H, 4), m30)));
+                    _mm256_store_si256((__m256i *) (W[k] + 128 * n + 32), _mm256_or_si256(_mm256_and_si256(L1, m4), _mm256_and_si256(_mm256_slli_epi16(H, 2), m30)));
+                    _mm256_store_si256((__m256i *) (W[k] + 128 * n + 64), _mm256_or_si256(_mm256_and_si256(_mm256_srli_epi16(L0, 4), m4), _mm256_and_si256(H, m30)));
+                    _mm256_store_si256((__m256i *) (W[k] + 128 * n + 96), _mm256_or_si256(_mm256_and_si256(_mm256_srli_epi16(L1, 4), m4), _mm256_and_si256(_mm256_srli_epi16(H, 2), m30)));
+                }
+                memcpy(sc6[k], b + 192, 16);
+                d6[k] = half(ld16(b + 208));
+            } else {
+                const uint8_t * qs = b + (ty == Q4K ? 16 : 48);
+                __m256i qh = zero;
+                if constexpr (ty == Q5K) qh = _mm256_loadu_si256((const __m256i *) (b + 16));
+                for (int j = 0; j < 4; ++j) {
+                    const __m256i Q = _mm256_loadu_si256((const __m256i *) (qs + 32 * j));
+                    __m256i lo = _mm256_and_si256(Q, m4), hi = _mm256_and_si256(_mm256_srli_epi16(Q, 4), m4);
+                    if constexpr (ty == Q5K) {
+                        const __m256i ma = _mm256_set1_epi8(char(1 << (2 * j))), mb = _mm256_set1_epi8(char(1 << (2 * j + 1))), bit = _mm256_set1_epi8(0x10);
+                        lo = _mm256_or_si256(lo, _mm256_and_si256(_mm256_cmpeq_epi8(_mm256_and_si256(qh, ma), ma), bit));
+                        hi = _mm256_or_si256(hi, _mm256_and_si256(_mm256_cmpeq_epi8(_mm256_and_si256(qh, mb), mb), bit));
+                    }
+                    _mm256_store_si256((__m256i *) (W[k] + 64 * j), lo);
+                    _mm256_store_si256((__m256i *) (W[k] + 64 * j + 32), hi);
+                }
+                const float d = half(ld16(b)), dmin = half(ld16(b + 2));
+                for (int s = 0; s < 8; ++s) {
+                    int sc, m; k4_scale_min(s, b + 4, sc, m);
+                    dmx[k][s] = half(tohalf(d * float(sc)));
+                    dmy[k][s] = half(tohalf(-dmin * float(m)));
+                }
+            }
+        }
+        if constexpr (ty == Q6K) {
+            for (int h = 0; h < 2; ++h) {
+                __m256 tmp[MR][2];
+                for (int j = 4 * h; j < 4 * h + 4; ++j) {
+                    const int s = 8 * kb + j;
+                    for (int k = 0; k < MR; ++k) {
+                        __m256i w[8];
+                        for (int g = 0; g < 8; ++g) w[g] = bc32(W[k] + 32 * j + 4 * g);
+                        const __m256i sa = _mm256_set1_epi32(sc6[k][2 * j]), sb = _mm256_set1_epi32(sc6[k][2 * j + 1]);
+                        for (int v = 0; v < NV; ++v) {
+                            const MmqIn & y = in[v];
+                            __m256i c0 = dpb(dpb(dpb(dpb(zero, w[0], y.q[s][0]), w[1], y.q[s][1]), w[2], y.q[s][2]), w[3], y.q[s][3]);
+                            __m256i c1 = dpb(dpb(dpb(dpb(zero, w[4], y.q[s][4]), w[5], y.q[s][5]), w[6], y.q[s][6]), w[7], y.q[s][7]);
+                            c0 = _mm256_sub_epi32(c0, y.c32[s][0]); c1 = _mm256_sub_epi32(c1, y.c32[s][1]);
+                            const __m256 ci = _mm256_cvtepi32_ps(_mm256_add_epi32(_mm256_mullo_epi32(c0, sa), _mm256_mullo_epi32(c1, sb)));
+                            tmp[k][v] = _mm256_fmadd_ps(ci, y.df[s], j == 4 * h ? _mm256_setzero_ps() : tmp[k][v]);
+                        }
+                    }
+                }
+                for (int k = 0; k < MR; ++k) { const __m256 dk = _mm256_set1_ps(d6[k]); for (int v = 0; v < NV; ++v) acc[k][v] = _mm256_fmadd_ps(tmp[k][v], dk, acc[k][v]); }
+            }
+        } else {
+            for (int j = 0; j < 8; ++j) {
+                const int s = 8 * kb + j;
+                for (int k = 0; k < MR; ++k) {
+                    __m256i w[8];
+                    for (int g = 0; g < 8; ++g) w[g] = bc32(W[k] + 32 * j + 4 * g);
+                    const __m256 dx = _mm256_set1_ps(dmx[k][j]), dy = _mm256_set1_ps(dmy[k][j]);
+                    for (int v = 0; v < NV; ++v) {
+                        const MmqIn & y = in[v];
+                        __m256i c = dpb(dpb(dpb(dpb(zero, w[0], y.q[s][0]), w[1], y.q[s][1]), w[2], y.q[s][2]), w[3], y.q[s][3]);
+                        c = dpb(dpb(dpb(dpb(c, w[4], y.q[s][4]), w[5], y.q[s][5]), w[6], y.q[s][6]), w[7], y.q[s][7]);
+                        acc[k][v] = _mm256_fmadd_ps(_mm256_mul_ps(dx, y.d8[s]), _mm256_cvtepi32_ps(c), acc[k][v]);
+                        acc[k][v] = _mm256_fmadd_ps(dy, y.s8[s], acc[k][v]);
+                    }
+                }
+            }
+        }
+    }
+}
+template <int ty, int NV> static void mmq_rows(const uint8_t * r, size_t rb, const MmqIn * in, const MmqPlan & P, __m256 (*out)[2]) {
+    mmq_piece<ty, NV>(r, rb, in, P.k0[0], P.k1[0], out);
+    if (P.n == 1) return;
+    __m256 fix[MR][2], p[MR][2];
+    for (int k = 0; k < MR; ++k) for (int v = 0; v < NV; ++v) fix[k][v] = _mm256_setzero_ps();
+    for (int i = 1; i < P.n; ++i) {
+        mmq_piece<ty, NV>(r, rb, in, P.k0[i], P.k1[i], p);
+        for (int k = 0; k < MR; ++k) for (int v = 0; v < NV; ++v) fix[k][v] = _mm256_add_ps(fix[k][v], p[k][v]);
+    }
+    for (int k = 0; k < MR; ++k) for (int v = 0; v < NV; ++v) out[k][v] = _mm256_add_ps(out[k][v], fix[k][v]);
+}
+template <int NV> static void mmq_rows_ty(int ty, const uint8_t * r, size_t rb, const MmqIn * in, const MmqPlan & P, __m256 (*out)[2]) {
+    if (ty == Q4K) mmq_rows<Q4K, NV>(r, rb, in, P, out);
+    else if (ty == Q5K) mmq_rows<Q5K, NV>(r, rb, in, P, out);
+    else mmq_rows<Q6K, NV>(r, rb, in, P, out);
+}
+
 static std::atomic<long> unchecked_redo{ 0 };   // row tasks the check sent back to the cleaned rows
 static const bool use_ref = getenv("F53_ROW") && strcmp(getenv("F53_ROW"), "ref") == 0;
 static const bool env_moe = getenv("F53_ORDER") != nullptr && strcmp(getenv("F53_ORDER"), "moe") == 0;
+static const bool env_mmq = getenv("F53_ORDER") != nullptr && strcmp(getenv("F53_ORDER"), "mmq") == 0;
 static const bool always_clean = getenv("F53_ROW") && strcmp(getenv("F53_ROW"), "clean") == 0;
 // gate/up rows (K = 4096) and down rows (K = 2048); C: clean after every op
 template <bool C> static inline float row_gu(int ty, const uint8_t * r, const RowInput * y, bool moe) {
@@ -556,6 +828,56 @@ static inline void row_task_mt(bool gu, int ty, const uint8_t * r, size_t rb, in
     }
     for (int i = 0; i < n; i += MR) { if (gu) row_gu_mt<true>(ty, r + i * rb, rb, ys, nt, moe, out + i); else row_dn_mt<true>(ty, r + i * rb, rb, ys, nt, moe, out + i); }
 }
+// MMQ rows for nt tokens of one record (nt <= 16, lane group v = tokens 8v..8v+7): n rows (a multiple of MR) of
+// matrix r, out[t * 32 + i]. plans[t] = the token's stream-k pieces (tokens with different column tiles can differ:
+// each distinct plan is computed for all lanes and stored for its tokens). Same unchecked-then-verify scheme as
+// row_task, with the scalar reference as the redo path.
+static void row_task_mmq(int ty, const uint8_t * r, size_t rb, int n, const MmqIn * in, int nt, const YM * const * ys, const MmqPlan * plans, float * out) {
+    auto same = [](const MmqPlan & a, const MmqPlan & b) {
+        if (a.n != b.n) return false;
+        for (int i = 0; i < a.n; ++i) if (a.k0[i] != b.k0[i] || a.k1[i] != b.k1[i]) return false;
+        return true;
+    };
+    if (!use_ref && !always_clean) {
+        unsigned csr;
+        asm volatile("stmxcsr %0" : "=m"(csr) :: "memory");
+        csr &= ~0x3fu;
+        asm volatile("ldmxcsr %0" :: "m"(csr) : "memory");
+        const int nv = nt > 8 ? 2 : 1;
+        uint32_t todo = (1u << nt) - 1;
+        while (todo) {
+            const MmqPlan & P = plans[__builtin_ctz(todo)];
+            uint32_t mine = 0;
+            for (int t = 0; t < nt; ++t) if (((todo >> t) & 1) && same(plans[t], P)) mine |= 1u << t;
+            for (int i = 0; i < n; i += MR) {
+                __m256 o[MR][2];
+                if (nv == 1) mmq_rows_ty<1>(ty, r + size_t(i) * rb, rb, in, P, o); else mmq_rows_ty<2>(ty, r + size_t(i) * rb, rb, in, P, o);
+                alignas(32) float lanes[MR][16];
+                for (int k = 0; k < MR; ++k) for (int v = 0; v < nv; ++v) _mm256_store_ps(lanes[k] + 8 * v, o[k][v]);
+                for (int t = 0; t < nt; ++t) if ((mine >> t) & 1) for (int k = 0; k < MR; ++k) out[32 * t + i + k] = lanes[k][t];
+            }
+            todo &= ~mine;
+        }
+        asm volatile("stmxcsr %0" : "=m"(csr) :: "memory");
+        bool ok = (csr & 0x13u) == 0;
+        for (int t = 0; t < nt; ++t)
+            for (int i = 0; i < n; ++i) { const uint32_t a = bits(out[32 * t + i]) & 0x7fffffffu; ok &= a == 0 || (a >= 0x800000u && a <= 0x7f800000u); }
+#ifdef F53_FORCE_REDO
+        ok = false;
+#endif
+        if (ok) return;
+        unchecked_redo.fetch_add(1, std::memory_order_relaxed);
+    }
+    // the scalar reference (F53_ROW=ref, F53_ROW=clean, or the redo)
+    for (int t = 0; t < nt; ++t) for (int i = 0; i < n; ++i) out[32 * t + i] = ref_mmq_row(ty, r + size_t(i) * rb, ys[t], plans[t]);
+}
+// the unary swiglu_clamp kernel (the MMQ path does not fuse the GLU): no bias placeholders
+static inline float swiglu_clamp_unary(float g, float u, const mufu_tables & t) {
+    g = fminf(g, LIMIT);
+    u = fmaxf(fminf(u, LIMIT), -LIMIT);
+    const float e = value(mufu_ex2_bits(&t, bits(mul(g, value(0xbfb8aa3b)))));
+    return mul(mul(g, rcp(t, add(1.f, e))), u);
+}
 // fused GLU of the GB10 path: x_bias/gate_bias placeholders (+0), then ggml_cuda_op_swiglu_clamp_single
 static inline float swiglu_clamp(float g, float u, const mufu_tables & t) {
     g = add(g, 0.f);
@@ -619,11 +941,11 @@ static bool load_mufu(const char * dir, mufu_tables * out) {
 }
 
 // ---- the compute pool (f53s's): one request at a time, two phases, 32-row tasks; no allocation after create ----
-struct Pair { const uint8_t * rec; const Layout * lay; int tok; float * out; };
+struct Pair { const uint8_t * rec; const Layout * lay; int tok; float * out; int z = 0, jt = 0; };   // z, jt: MMQ channel and column tile
 // multi-token request: a group is one record with up to TT of its tokens, slots s0 .. s0+n-1 of the current sub-run
 struct MtGroup { const uint8_t * rec; const Layout * lay; int s0, n; };
 static constexpr int MT_TOK = 2048, MT_PAIRS = 16384, MT_SLOTS = 2048;   // request limits; slots per sub-run
-enum { PH_GU = 0, PH_DN = 1, PH_PREPX = 2, PH_MTGU = 3, PH_PREPH = 4, PH_MTDN = 5 };
+enum { PH_GU = 0, PH_DN = 1, PH_PREPX = 2, PH_MTGU = 3, PH_PREPH = 4, PH_MTDN = 5, PH_MMQGX = 6 };
 struct Pool {
     mufu_tables mt;
     Pair pr[KMAX];
@@ -636,6 +958,13 @@ struct Pool {
     std::vector<float *> sout;           // reply row of each slot
     std::vector<MtGroup> groups;
     bool moe = env_moe;
+    // MMQ order (pool_run_mt with mmq set): the launch's token count and expert channel count, per-token MMQ
+    // activations, per-group transposed activations (two lane groups per group), each slot's channel and column tile
+    bool mmq = false;
+    int mmq_T = 0, mmq_nch = 0;
+    std::vector<YM> ymx, ymh;            // [token][D/32], [slot][F/32]
+    std::vector<MmqIn> gix, gih;         // [group * 2 + lane group]
+    std::vector<int> sz, sjt;
     Q8 qx[TMAX][D / 32];
     Q8 qh[KMAX][F / 32];
     RowInput ix[TMAX], ih[KMAX];
@@ -647,9 +976,64 @@ struct Pool {
     std::atomic<int> ready{ 0 };
     bool stop = false;
 };
+// one task of an MMQ-order request (the phases of pool_run_mt, MMQ activations and rows)
+static void work_mmq(Pool * p, int n) {
+    if (p->phase == PH_PREPX) {
+        const int t = p->prep[n];
+        for (int b = 0; b < D / 32; b++) quant_mmq(p->mx + size_t(t) * D + 32 * b, p->ymx[size_t(t) * (D / 32) + b], p->mt);
+        return;
+    }
+    if (p->phase == PH_MMQGX || p->phase == PH_PREPH) {   // transposed activations of group n (gate/up input, down input)
+        const MtGroup & G = p->groups[n];
+        const bool gx = p->phase == PH_MMQGX;
+        for (int v = 0; v < 2; ++v) {
+            if (8 * v >= G.n) break;
+            const YM * tok[8];
+            for (int l = 0; l < 8; ++l) {
+                const int t = 8 * v + l;
+                tok[l] = t >= G.n ? nullptr : gx ? &p->ymx[size_t(p->stok[G.s0 + t]) * (D / 32)] : &p->ymh[size_t(G.s0 + t) * (F / 32)];
+            }
+            mmq_build((gx ? p->gix : p->gih)[2 * size_t(n) + v], tok, gx ? D / 32 : F / 32);
+        }
+        return;
+    }
+    const int ngr = (int) p->groups.size();   // chunk-major as work_mt
+    const int gi = n % ngr, start = 32 * (n / ngr);
+    const MtGroup & G = p->groups[gi];
+    const Layout & L = *G.lay;
+    const YM * ys[TT];
+    MmqPlan plans[TT];
+    if (p->phase == PH_MTGU) {
+        const int c = n / ngr;
+        const size_t rb = NBG * kbytes(L.gt);
+        for (int t = 0; t < G.n; ++t) {
+            ys[t] = &p->ymx[size_t(p->stok[G.s0 + t]) * (D / 32)];
+            plans[t] = mmq_plan(p->mmq_T, p->mmq_nch, p->sz[G.s0 + t], start / 128, p->sjt[G.s0 + t], F, NBG);
+        }
+        alignas(32) float g[TT * 32], u[TT * 32];
+        row_task_mmq(L.gt, G.rec + size_t(start) * rb, rb, 32, &p->gix[2 * size_t(gi)], G.n, ys, plans, g);
+        row_task_mmq(L.gt, G.rec + L.gsz + size_t(start) * rb, rb, 32, &p->gix[2 * size_t(gi)], G.n, ys, plans, u);
+        swiglu_prefetch(g, 32 * G.n, p->mt);
+        for (int t = 0; t < G.n; ++t) {
+            float h[32];
+            for (int i = 0; i < 32; i++) h[i] = swiglu_clamp_unary(g[32 * t + i], u[32 * t + i], p->mt);
+            quant_mmq(h, p->ymh[size_t(G.s0 + t) * (F / 32) + c], p->mt);
+        }
+    } else {   // PH_MTDN
+        const size_t rb = NBD * kbytes(L.dt);
+        for (int t = 0; t < G.n; ++t) {
+            ys[t] = &p->ymh[size_t(G.s0 + t) * (F / 32)];
+            plans[t] = mmq_plan(p->mmq_T, p->mmq_nch, p->sz[G.s0 + t], start / 128, p->sjt[G.s0 + t], D, NBD);
+        }
+        alignas(32) float o[TT * 32];
+        row_task_mmq(L.dt, G.rec + 2 * L.gsz + size_t(start) * rb, rb, 32, &p->gih[2 * size_t(gi)], G.n, ys, plans, o);
+        for (int t = 0; t < G.n; ++t) memcpy(p->sout[G.s0 + t] + start, o + 32 * t, 32 * 4);
+    }
+}
 static void work_mt(Pool * p) {
     const bool moe = p->moe;
     for (int n; (n = p->next.fetch_add(1, std::memory_order_relaxed)) < p->ntasks;) {
+        if (p->mmq) { work_mmq(p, n); continue; }
         if (p->phase == PH_PREPX) {
             const int t = p->prep[n];
             Q8 * q = &p->mqx[size_t(t) * (D / 32)];
@@ -804,8 +1188,11 @@ static void run_phase(Pool * p, int phase, int ntasks) {
 // Allocates only when a request is larger than any before.
 typedef void (*mt_done_fn)(void * ctx, int end);
 static void pool_run_mt(Pool * p, const float * x, int ntok, const Pair * pairs, int np, mt_done_fn done = nullptr, void * ctx = nullptr) {
-    if ((int) p->mix.size() < ntok) { p->mix.resize(ntok); p->mqx.resize(size_t(ntok) * (D / 32)); }
-    if (p->mih.empty()) { p->mih.resize(MT_SLOTS); p->mqh.resize(size_t(MT_SLOTS) * (F / 32)); p->stok.resize(MT_SLOTS); p->sout.resize(MT_SLOTS); p->groups.reserve(MT_SLOTS); }
+    if (p->mmq) {
+        if (p->ymx.size() < size_t(ntok) * (D / 32)) p->ymx.resize(size_t(ntok) * (D / 32));
+        if (p->ymh.empty()) { p->ymh.resize(size_t(MT_SLOTS) * (F / 32)); p->gix.resize(2 * MT_SLOTS); p->gih.resize(2 * MT_SLOTS); p->sz.resize(MT_SLOTS); p->sjt.resize(MT_SLOTS); }
+    } else if ((int) p->mix.size() < ntok) { p->mix.resize(ntok); p->mqx.resize(size_t(ntok) * (D / 32)); }
+    if (p->stok.empty()) { p->mih.resize(MT_SLOTS); p->mqh.resize(size_t(MT_SLOTS) * (F / 32)); p->stok.resize(MT_SLOTS); p->sout.resize(MT_SLOTS); p->groups.reserve(MT_SLOTS); }
     static thread_local std::vector<char> used;
     p->mx = x;
     used.assign(ntok, 0);
@@ -822,12 +1209,17 @@ static void pool_run_mt(Pool * p, const float * x, int ntok, const Pair * pairs,
             int ns = 0;
             while (i < e && ns < MT_SLOTS) {
                 MtGroup G{ pairs[i].rec, pairs[i].lay, ns, 0 };
-                while (i < e && G.n < TT && ns < MT_SLOTS) { p->stok[ns] = pairs[i].tok; p->sout[ns] = pairs[i].out; ++ns; ++G.n; ++i; }
+                while (i < e && G.n < TT && ns < MT_SLOTS) {
+                    p->stok[ns] = pairs[i].tok; p->sout[ns] = pairs[i].out;
+                    if (p->mmq) { p->sz[ns] = pairs[i].z; p->sjt[ns] = pairs[i].jt; }
+                    ++ns; ++G.n; ++i;
+                }
                 p->groups.push_back(G);
             }
             const int ng = (int) p->groups.size();
+            if (p->mmq) run_phase(p, PH_MMQGX, ng);
             run_phase(p, PH_MTGU, ng * (F / 32));
-            run_phase(p, PH_PREPH, ns);
+            run_phase(p, PH_PREPH, p->mmq ? ng : ns);
             run_phase(p, PH_MTDN, ng * (D / 32));
         }
         if (done) done(ctx, i);
@@ -1045,6 +1437,79 @@ static int cmd_checkmt(Pool * pool, const char * recs, const Layout & L, int nca
            use_ref ? "scalar reference" : always_clean ? "cleaned" : "AVX2/VNNI", total_rows, total_bad, total_bytes, unchecked_redo.load());
     return fail ? 2 : 0;
 }
+// MMQ order against the GB10's prompt-batch rows (flashrow_mmq.cpp dumps): per case the sampled tokens' pairs, grouped
+// by record, through the multi-token path in the MMQ order of a T-token launch over the dump's 8 expert channels
+// (z = record index). Every byte of every row is compared; the column tile is 0 unless the launch splits K and has
+// more than one column tile, which needs a token's rank in its expert (not in the dump: reported, not guessed).
+static int cmd_checkmmq(Pool * pool, const char * recs, const Layout & L, const char * dump) {
+    size_t nr, nf;
+    uint8_t * R = read_file(recs, nr);
+    uint8_t * B = read_file(dump, nf);
+    if (nr != 8 * L.rec) { fprintf(stderr, "recs8 size %zu != %zu\n", nr, 8 * L.rec); return 1; }
+    if (nf < 20) { fprintf(stderr, "%s: shorter than its header\n", dump); return 1; }
+    const int * hdr = (const int *) B;
+    const int nc = hdr[0], S = hdr[1], K = hdr[2], NE = hdr[3], T = hdr[4];
+    if (nc < 1 || S < 1 || S > MT_TOK || K < 1 || K > 8 || NE != 8 || T < S) { fprintf(stderr, "%s: bad header %d %d %d %d %d\n", dump, nc, S, K, NE, T); return 1; }
+    const size_t per_tok = 4 + size_t(D) * 4 + size_t(K) * 4 + size_t(K) * D * 4;
+    if (nf != 20 + size_t(nc) * (32 + S * per_tok)) { fprintf(stderr, "%s: size %zu does not match its header\n", dump, nf); return 1; }
+    const int J = mmq_jbest(T), ntx = (T + J - 1) / J;
+    const bool split_g = !mmq_tiled(T, NE, F), split_d = !mmq_tiled(T, NE, D);
+    if ((split_g || split_d) && ntx > 1) fprintf(stderr, "%s: T=%d splits K with %d column tiles; ranks are not in the dump, column tile 0 assumed\n", dump, T, ntx);
+    const uint8_t * c = B + 20;
+    long rows = 0, bad = 0, badb = 0; int64_t maxulp = 0; double tsum = 0;
+    std::vector<float> x((size_t) S * D), out((size_t) S * K * D);
+    for (int ci = 0; ci < nc; ci++) {
+        const int * cnt = (const int *) c; c += 32;
+        const uint8_t * toks = c; c += S * per_tok;
+        std::vector<Pair> pr;
+        std::vector<const float *> ref;
+        for (int s = 0; s < S; ++s) {
+            const uint8_t * q = toks + s * per_tok;
+            memcpy(&x[(size_t) s * D], q + 4, size_t(D) * 4);
+            const int * ids = (const int *) (q + 4 + size_t(D) * 4);
+            const float * o = (const float *) (q + 4 + size_t(D) * 4 + size_t(K) * 4);
+            for (int k = 0; k < K; ++k) {
+                if (ids[k] < 0 || ids[k] >= NE || cnt[ids[k]] < 1) { fprintf(stderr, "%s: case %d: bad record id %d\n", dump, ci, ids[k]); return 1; }
+                Pair p{ R + size_t(ids[k]) * L.rec, &L, s, out.data() + pr.size() * D };
+                p.z = ids[k]; p.jt = 0;
+                pr.push_back(p); ref.push_back(o + size_t(k) * D);
+            }
+        }
+        std::vector<int> ord(pr.size());
+        for (size_t i = 0; i < ord.size(); ++i) ord[i] = (int) i;
+        std::stable_sort(ord.begin(), ord.end(), [&](int a, int b) { return pr[a].z < pr[b].z; });
+        std::vector<Pair> sorted;
+        for (int i : ord) sorted.push_back(pr[i]);
+        pool->mmq = true; pool->mmq_T = T; pool->mmq_nch = NE;
+        const double t0 = now_us();
+        pool_run_mt(pool, x.data(), S, sorted.data(), (int) sorted.size());
+        tsum += now_us() - t0;
+        pool->mmq = false;
+        for (size_t i = 0; i < pr.size(); ++i) {
+            const uint8_t * a = (const uint8_t *) pr[i].out, * b = (const uint8_t *) ref[i];
+            int nb = 0;
+            for (int j = 0; j < D * 4; ++j) nb += a[j] != b[j];
+            for (int j = 0; j < D; ++j) {
+                const uint32_t ua = bits(pr[i].out[j]), ub = bits(ref[i][j]);
+                if (ua == ub) continue;
+                auto ord32 = [](uint32_t u) { return (u >> 31) ? -int64_t(u & 0x7fffffffu) : int64_t(u); };
+                maxulp = std::max<int64_t>(maxulp, std::llabs(ord32(ua) - ord32(ub)));
+            }
+            rows++;
+            if (nb) {
+                if (bad < 5) {
+                    int j = 0; while (bits(pr[i].out[j]) == bits(ref[i][j])) j++;
+                    fprintf(stderr, "case %d sample %d rec %d (count %d): %d bytes differ, first [%d] %.9g vs GB10 %.9g\n", ci, pr[i].tok, pr[i].z, cnt[pr[i].z], nb, j, pr[i].out[j], ref[i][j]);
+                }
+                bad++; badb += nb;
+            }
+        }
+    }
+    printf("checkmmq %s (types %d/%d/%d, %s rows): %d cases T=%d K=%d (J=%d, gate/up %s, down %s), %ld rows, %ld rows differ, %ld differing bytes, max ulp %lld, %.0f us per case, %ld row tasks redone\n",
+           dump, L.gt, L.gt, L.dt, use_ref ? "scalar reference" : always_clean ? "cleaned" : "AVX2/VNNI", nc, T, K, J, split_g ? "stream-k" : "tiled", split_d ? "stream-k" : "tiled",
+           rows, bad, badb, (long long) maxulp, tsum / nc, unchecked_redo.load());
+    return bad ? 2 : 0;
+}
 // tokens per second per expert record: 8 records (DRAM, as in service), each with the same T tokens, one request;
 // against the single-token path's p50 per pair (8 pairs of the 8 records, ntok 1)
 static int cmd_benchmt(Pool * pool, const char * recs, const Layout & L, int reps) {
@@ -1063,14 +1528,17 @@ static int cmd_benchmt(Pool * pool, const char * recs, const Layout & L, int rep
         for (int r = 0; r < reps; r++) { double t0 = now_us(); pool_run(pool, x.data(), 1, pr, 8); t.push_back(now_us() - t0); }
         single = p50(t) / 8;
     }
-    printf("benchmt types %d/%d/%d %s order, record %.2f MB: single-token path %.0f us per pair (%.2f GB/s of records)\n", L.gt, L.gt, L.dt, pool->moe ? "one-warp MoE" : "four-warp",
+    printf("benchmt types %d/%d/%d %s order, record %.2f MB: single-token path %.0f us per pair (%.2f GB/s of records)\n", L.gt, L.gt, L.dt,
+           env_mmq ? "MMQ (8 channels, multi-token rows)" : pool->moe ? "one-warp MoE" : "four-warp",
            L.rec / 1e6, single, L.rec / single / 1e3);
     printf("%4s %12s %14s %16s %14s %10s\n", "T", "request p50", "per record", "tokens/s/record", "records GB/s", "speed-up");
     for (int T : { 1, 8, 32, 57, 64 }) {
         std::vector<Pair> pr;
-        for (int r = 0; r < 8; ++r) for (int t = 0; t < T; ++t) pr.push_back({ R + size_t(r) * L.rec, &L, t, out.data() + pr.size() * D });
+        for (int r = 0; r < 8; ++r) for (int t = 0; t < T; ++t) { Pair q{ R + size_t(r) * L.rec, &L, t, out.data() + pr.size() * D }; q.z = r; q.jt = t / mmq_jbest(T); pr.push_back(q); }
+        pool->mmq = env_mmq; pool->mmq_T = T; pool->mmq_nch = 8;
         std::vector<double> tv;
         for (int r = 0; r < reps; r++) { double t0 = now_us(); pool_run_mt(pool, x.data(), T, pr.data(), (int) pr.size()); tv.push_back(now_us() - t0); }
+        pool->mmq = false;
         const double t = p50(tv), per = t / 8;
         printf("%4d %9.0f us %11.0f us %16.0f %14.2f %9.2fx\n", T, t, per, T / per * 1e6, 8 * L.rec / t / 1e3, T * single / per);
     }
@@ -1131,7 +1599,7 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
     int32_t hdr[4 + 2 * KMAX];
     std::vector<float> x((size_t) TMAX * D), out((size_t) KMAX * D);
     const std::vector<float> nanrow(D, __builtin_nanf(""));
-    uint64_t nreq = 0, npairs = 0, nnan = 0, nmoe = 0, nprompt = 0, nptok = 0; double tc = 0;
+    uint64_t nreq = 0, npairs = 0, nnan = 0, nmoe = 0, nprompt = 0, nptok = 0, nmmq = 0; double tc = 0;
     std::vector<int32_t> plist;                 // prompt batches: grown to the largest request seen, never shrunk
     std::vector<float> mx, mout;
     std::vector<Pair> mpr;
@@ -1145,25 +1613,33 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
         for (;;) {
             if (!recv_all(fd, hdr, 16, spin_us)) break;
             const uint32_t magic = uint32_t(hdr[0]) & 0xffff0000u;
-            if (uint32_t(hdr[0]) == MAGIC_PB) {   // prompt batch: { magic, npairs, ntok, seq, layer, 0 }, pairs, inputs
-                if (!recv_all(fd, hdr + 4, 8, spin_us)) break;
-                const int np = hdr[1], ntok = hdr[2];
+            if (uint32_t(hdr[0]) == MAGIC_PB || uint32_t(hdr[0]) == MAGIC_PBQ) {
+                // prompt batch: { magic, npairs, ntok, seq, layer, 0 }, (gid, tok) pairs, inputs; MMQ order:
+                // { magic, npairs, ntok, seq, layer, T, nch, 0 }, (gid, tok, z, jt) pairs, inputs
+                const bool q = uint32_t(hdr[0]) == MAGIC_PBQ;
+                const int pw = q ? 4 : 2;   // int32 per pair
+                if (!recv_all(fd, hdr + 4, q ? 16 : 8, spin_us)) break;
+                const int np = hdr[1], ntok = hdr[2], lT = q ? hdr[5] : 0, lch = q ? hdr[6] : 0;
                 if (np < 1 || np > MT_PAIRS || ntok < 1 || ntok > MT_TOK) { fprintf(stderr, "f53q: bad prompt-batch header: %d pairs, %d tokens\n", np, ntok); break; }
-                if (plist.size() < 2 * size_t(np)) plist.resize(2 * size_t(np));
+                if (q && (lT < 1 || lT > (1 << 20) || lch < 1 || lch > (1 << 20) || hdr[7] != 0)) { fprintf(stderr, "f53q: bad MMQ prompt-batch header: T %d, %d channels\n", lT, lch); break; }
+                if (plist.size() < size_t(pw) * np) plist.resize(size_t(pw) * np);
                 if (mx.size() < size_t(ntok) * D) mx.resize(size_t(ntok) * D);
                 if (mout.size() < size_t(np) * D) mout.resize(size_t(np) * D);
                 if (mpr.size() < size_t(np)) mpr.resize(np);
-                if (!recv_all(fd, plist.data(), size_t(np) * 8, spin_us)) break;
+                if (!recv_all(fd, plist.data(), size_t(np) * 4 * pw, spin_us)) break;
                 if (!recv_all(fd, mx.data(), size_t(ntok) * D * 4, spin_us)) break;
                 const double t0 = now_us();
                 int kk = 0;
+                const int ntx = q ? (lT + mmq_jbest(lT) - 1) / mmq_jbest(lT) : 0;
                 for (int i = 0; i < np; i++) {
-                    const int g = plist[2 * i], t = plist[2 * i + 1];
+                    const int g = plist[pw * i], t = plist[pw * i + 1], z = q ? plist[pw * i + 2] : 0, jt = q ? plist[pw * i + 3] : 0;
                     float * o = mout.data() + size_t(i) * D;
-                    if (g >= 0 && g < NLAYER * NEXP && t >= 0 && t < ntok && by_gid[(size_t) g]) { mpr[i] = { by_gid[(size_t) g], lay_gid[(size_t) g], t, o }; kk++; }
+                    const bool tile_ok = !q || (z >= 0 && z < lch && jt >= 0 && jt < ntx);
+                    if (g >= 0 && g < NLAYER * NEXP && t >= 0 && t < ntok && by_gid[(size_t) g] && tile_ok) { mpr[i] = { by_gid[(size_t) g], lay_gid[(size_t) g], t, o, z, jt }; kk++; }
                     else { mpr[i] = { nullptr, nullptr, 0, o }; memcpy(o, nanrow.data(), D * 4); nnan++; }
                 }
                 pool->moe = true;
+                pool->mmq = q; pool->mmq_T = lT; pool->mmq_nch = lch;
                 struct Sender { int fd, sent; const float * rows; bool ok; } snd{ fd, 0, mout.data(), true };
                 // rows go out as each record's run finishes, in pair order
                 auto on_done = [](void * c, int end) {
@@ -1172,8 +1648,9 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
                     q->sent = end;
                 };
                 pool_run_mt(pool, mx.data(), ntok, mpr.data(), np, on_done, &snd);
+                pool->mmq = false;
                 const double dt_us = now_us() - t0;
-                tc += dt_us; nprompt++; nptok += (uint64_t) ntok;
+                tc += dt_us; nprompt++; nptok += (uint64_t) ntok; nmmq += q;
                 tlat[nreq % tlat.size()] = (float) (dt_us / std::max(kk, 1));
                 if (!snd.ok || snd.sent != np) break;
                 nreq++; npairs += (uint64_t) np;
@@ -1213,7 +1690,7 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
             if (!v.empty()) fprintf(stderr, "f53q: compute per pair p50 %.0f us p90 %.0f us p99 %.0f us (last %zu requests)\n", v[v.size() / 2], v[v.size() * 9 / 10], v[v.size() * 99 / 100], v.size());
         }
         rusage ru{}; getrusage(RUSAGE_SELF, &ru);
-        fprintf(stderr, "f53q: prompt batches %llu (%llu tokens)\n", (unsigned long long) nprompt, (unsigned long long) nptok);
+        fprintf(stderr, "f53q: prompt batches %llu (%llu tokens), %llu of them in the MMQ order\n", (unsigned long long) nprompt, (unsigned long long) nptok, (unsigned long long) nmmq);
         fprintf(stderr, "f53q: client gone after %llu requests, %llu in the one-warp MoE order (%.2f pairs per request, compute %.0f us per request, %llu NaN rows; minor faults %ld major %ld since start)\n",
                 (unsigned long long) nreq, (unsigned long long) nmoe, nreq ? (double) npairs / nreq : 0.0, nreq ? tc / nreq : 0.0, (unsigned long long) nnan, ru.ru_minflt - ru0.ru_minflt, ru.ru_majflt - ru0.ru_majflt);
     }
@@ -1234,6 +1711,7 @@ int main(int argc, char ** argv) {
     Layout L;
     if (cmd == "check" && argc >= 6) return layout_arg(argv[3], argv[4], L) ? cmd_check(pool, argv[2], L, argv[5]) : 1;
     if (cmd == "bench" && argc >= 8) return layout_arg(argv[3], argv[4], L) ? cmd_bench(pool, argv[2], L, atoi(argv[5]), atoi(argv[6]), atoi(argv[7])) : 1;
+    if (cmd == "checkmmq" && argc >= 6) return layout_arg(argv[3], argv[4], L) ? cmd_checkmmq(pool, argv[2], L, argv[5]) : 1;
     if (cmd == "checkmt" && argc >= 5) return layout_arg(argv[3], argv[4], L) ? cmd_checkmt(pool, argv[2], L, argc >= 6 ? atoi(argv[5]) : 3) : 1;
     if (cmd == "benchmt" && argc >= 5) return layout_arg(argv[3], argv[4], L) ? cmd_benchmt(pool, argv[2], L, argc >= 6 ? atoi(argv[5]) : 50) : 1;
     if (cmd == "dump" && argc >= 8) return layout_arg(argv[3], argv[4], L) ? cmd_dump(pool, argv[2], L, argv[5], atoi(argv[6]), atoi(argv[7])) : 1;

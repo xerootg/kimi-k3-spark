@@ -171,3 +171,114 @@ used (they were a fifth of a task as serial DRAM misses). The tables and records
 huge pages (this also applies to the single-token path, which the GB10 check covers). Q6_K's down rows (3 of 43
 layers) keep the simpler token loop. Tile sizes are build options (`-DF53_MT_R=4 -DF53_MT_TQ=16`, the best of R in
 {1, 2, 4, 8} x TQ in {8, 16, 32}).
+
+## f53q MMQ order: the Spark's own prefill (2026-12-04)
+
+Above `MMVQ_MAX_BATCH_SIZE` = 8 tokens a `MUL_MAT_ID` on the GB10 runs the MMQ tile kernels (`ggml_cuda_mul_mat_q`),
+not the decode kernels whose order the prompt-batch path above reproduces, so a prompt batch the Spark computes
+itself sums each element in another order. `F53_ORDER=mmq` (check and bench) and the wire magic `0x4E470000` select
+that order. Read from `ggml/src/ggml-cuda/mmq.cu`, `mmq.cuh`, `mmq-load-tiles.cuh`, `mmq-vec-dot.cuh`, `quantize.cu`
+at the deployed fork commit, and pinned by the GB10 dumps of `flashrow_mmq.cpp` (below). The CUDA backend does not
+fuse gate, up and GLU on this path: three `MUL_MAT_ID`s and the unary `swiglu_clamp` kernel.
+
+**Kernel choice.** sm_121 has the Turing+ int8 MMA (`turing_mma_available`), and `blackwell_mma_available` sends
+Q4_K/Q5_K/Q6_K to the Ampere config table (`mmq-config-ampere.cuh`): 256 threads, I = 128 rows per tile, K walked one
+256-value superblock per step (`K_vram` = `MMQ_ITER_K`), stream-k on. The Q8_1 activations use the DS4 layout for
+Q4_K/Q5_K and D4 for Q6_K.
+
+**Tile width J** depends only on T, the launch's token count (`ne12`), not on any expert's count: the first J of 8,
+16, 24, 32, 40, 48, 64, 80, 96, 112, 128 (the widths the table has for these types) that gives the fewest column
+tiles `ceil(T / J)`. T = 9 and 16 give J = 16; T = 64 gives 64; T = 300 gives 112; T = 2048 gives 128.
+
+**K split.** Tiles are numbered `((row tile * nch) + channel) * ntx + column tile`, with nch expert channels and ntx =
+`ceil(T / J)` column tiles; empty tiles (an expert with fewer tokens) still take their place. If one block per tile
+fills at least 90 % of the last wave on 48 SMs (`100 * ntiles / (48 * ceil(ntiles / 48)) >= 90`), every tile is one
+block and every element is one piece over the whole K. Otherwise 48 blocks split the `ntiles * K_blocks` superblock
+steps evenly (`b * total / 48`), a tile crossed by block boundaries is summed in pieces, the block that holds the
+tile's end writes its piece to the output, and `mul_mat_q_stream_k_fixup` adds `fix` = +0 plus the earlier blocks'
+pieces, nearest first. With the dumps' 8 channels: T = 9, 16, 64 split (128 gate/up tiles and 256 down tiles are 88 %
+of three and six waves), T = 300 and 2048 do not. With the Spark's prefill bank (`moe_cache.prefill_map`, one channel
+per expert, nch = 288) every launch is tiled: 288 x 16 and 288 x 32 tiles are multiples of 48 for any T. So which
+pieces a row gets depends on (T, nch, channel, row tile, column tile = the token's rank in its expert / J), never on
+input values; `mmq_plan` computes them.
+
+**Activations** (`quantize_mmq_q8_1`, per 32 values, fast-math division as `x * MUFU.RCP(y)`): `d_inv = 127 *
+rcp(amax)`, `q = roundf(x * d_inv)`, `d = rcp(d_inv)`. DS4 stores `half(d)` and `half(sum)`, where sum is lane 0's
+view of four-value sums `((x0 + x1) + x2) + x3` and a 4/2/1 butterfly: `((S0 + S4) + (S2 + S6)) + ((S1 + S5) + (S3 +
+S7))`. D4 stores d as a float.
+
+**Weights.** Q4_K/Q5_K tile loads compute, per sub-block of 32, the half2 products `dmx = half(d * sc)` and `dmy =
+half(-dmin * m)`, each rounded to half. Q6_K keeps the int8 scales and d (half, read as float).
+
+**Per element**, from sum = +0, per superblock of the piece, in order (integer dots are exact; `float()` is RN):
+
+- Q4_K / Q5_K, per sub-block s = 0..7: `sum = fma(dmx_s * d8_s, float(dot32_s), sum); sum = fma(dmy_s, s8_s, sum)`
+  (two `vec_dot_q8_1_q8_1_mma` calls per superblock, four MMA k-steps each).
+- Q6_K, per half h = 0, 1 (one `vec_dot_q6_K_q8_1_mma` call each): `tmp = +0`; per sub-block s = 4h..4h+3:
+  `tmp = fma(float(dot16a * sc_2s + dot16b * sc_2s+1), d_s, tmp)`; then `sum = fma(tmp, d6, sum)`.
+
+**SwiGLU** between gate/up and down is the unary kernel: `g = min(g, 10)`, `u = clamp(u, -10, 10)`, `h = (g *
+rcp(1 + ex2(g * -log2 e))) * u` (no fused bias placeholders).
+
+**CPU rows.** Lanes are 8 tokens of one record, so every lane is one element's chain and nothing is reduced across
+lanes: per (row, sub-block) the weight's eight 4-byte groups are broadcast and one `vpdpbusd` per group against the
+8 tokens' transposed activations gives the 8 exact dots (Q6_K uses the raw 6-bit value and subtracts `32 * sum(q)` per
+16 values). Each piece is computed from +0 and combined as the fixup does. Rows run unchecked, then the MXCSR/denormal
+check of `row_task` decides; the redo path (and `F53_ROW=ref`, `F53_ROW=clean`) is a scalar reference written per
+element as above.
+
+### Wire format: prompt batch in the MMQ order (magic 0x4E470000)
+
+As 0x4E460000 with two more header words and two more words per pair:
+
+| offset | type | field |
+|---|---|---|
+| 0 | int32 | `0x4E470000` exactly |
+| 4 | int32 | `npairs`, 1..16384 |
+| 8 | int32 | `ntok`, 1..2048 (inputs in this request) |
+| 12 | int32 | `seq` |
+| 16 | int32 | `layer` (informational) |
+| 20 | int32 | `T`: the token count of the launch the rows must match (`ne12`), 1..2^20 |
+| 24 | int32 | `nch`: its expert channels (288 with the prefill bank), 1..2^20 |
+| 28 | int32 | 0 |
+| 32 | int32 x 4 x npairs | `(gid, tok, z, jt)`: z = the expert's channel, jt = the token's column tile (rank among the expert's tokens in token order, divided by J) |
+| 32 + 16 npairs | f32 x 4096 x ntok | inputs, token-major |
+
+Reply, grouping and NaN rows as 0x4E460000 (a pair whose z or jt is out of range also gets a NaN row). With nch = 288
+the launch is always tiled and z and jt do not change any row; they are carried so that other launch shapes are
+exact too.
+
+### Gates (nuc2, `docs/evidence/glm-windows-2026-10-30/nuc-q4/mmq/`)
+
+GB10 reference: `flashrow_mmq.cpp` (8 records each of layers 5, 11, 12, T in {9, 16, 64, 300, 2048}, K in {2, 3, 4, 8},
+deterministic run to run), 18 dumps on nuc2 in `~/f53q/mmq/` (MD5SUMS). `f53q checkmmq <recs8> <gate_type>
+<down_type> <dump>` runs each case's sampled tokens through the multi-token path in the MMQ order (T from the dump, 8
+channels, z = record index) and compares every byte.
+
+- `checkmmq`, AVX2/VNNI rows: **0 differing bytes in all 18 dumps**, 6,354 rows (per layer: T = 9, 16, 64, which
+  split K, 54 + 144 + 384 rows; T = 300 and 2048, tiled, 768 + 256 + 512 rows); also 0 with the scalar reference rows
+  (`F53_ROW=ref`, all 18) and with the forced redo build on the T = 64 dumps (`nuc2-mmq.log`).
+- The decode orders are untouched: `f53q check` against the decode-width GB10 rows still 0 of 320 rows for all three
+  type mixes, both orders, fast and scalar rows; `checkmt` 0 differing bytes in 3 x 5,862 rows.
+- Wire (`nuc2-mmq-wire.sh`, `mmqclient.py`): `f53q serve` with the 24 records; every dump replayed as 0x4E470000
+  requests (48 requests, 6,354 pairs plus one gid the box does not hold per request): every row equals the GB10's, the
+  extra rows are NaN.
+
+### Bench (`F53_ORDER=mmq f53q benchmt`, deployed cores 0-2, 5-13)
+
+8 records, each with the same T tokens, one request, 8 channels (T = 8 to 64 split K, so each split tile is two
+pieces); against the one-warp MoE order of the prompt-batch path above, same run (`nuc2-mmq-bench.log`):
+
+| types | T = 8 per record | T = 32 | T = 64 | tokens/s/record at T = 64 |
+|---|---|---|---|---|
+| Q4_K/Q4_K/Q5_K | 868 -> 604 us | 2.85 -> 1.91 ms | 5.24 -> 3.66 ms | 12,216 -> 17,478 |
+| Q5_K/Q5_K/Q6_K | 924 -> 650 us | 3.11 -> 2.06 ms | 5.76 -> 4.00 ms | 11,117 -> 16,000 |
+| Q4_K/Q4_K/Q6_K | 902 -> 613 us | 3.18 -> 2.12 ms | 5.81 -> 4.04 ms | 11,015 -> 15,833 |
+
+The MMQ order is the cheaper one to reproduce: each element is one chain of exact sub-block dots, so lanes can be
+tokens and no horizontal reduction or butterfly is emulated. At T = 1 it is about twice as slow as the MoE order
+(one token fills one of eight lanes); the GB10 never takes MMQ below 9 tokens.
+
+Open on the engine side: the Spark does not send 0x4E470000 yet. To use it, it sends the ubatch's token count as T,
+the prefill map's channel count (288) as nch, the expert as z and rank / J as jt, and computes the remote experts' rows
+for the same launch it would have run.
