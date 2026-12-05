@@ -2,8 +2,9 @@
 """Routing-trace histogram that resynchronizes across torn records.
 The production trace (LLAMA_EXPERT_STORE_TRACE, append mode) carried five short gaps of 4-64 bytes where a record
 was cut (a restart mid-write); tools/glm53/trace_hist.py stops at the first one. This reader accepts a record only
-when its end is EOF or another plausible header (a torn payload cannot swallow the next header), resynchronizes from
-the torn record's start, and reports the bytes it skipped. Records: int32 layer, n_ids, kind (0 decode, 1 split early, 2 prompt bank, 3 prompt
+when what follows it is EOF, a torn header tail or a header with plausible fields (a torn payload cannot swallow the
+next header, and a complete record before a truncated successor is kept), resynchronizes from the torn record's start,
+and reports the bytes it skipped. Records: int32 layer, n_ids, kind (0 decode, 1 split early, 2 prompt bank, 3 prompt
 staged), then n_ids int32 expert ids. Decode selections are kinds 0 and 1; prompts count toward 'seen' only.
 usage: trace_hist_resync.py <trace.bin> [--csv out.csv]"""
 import collections, struct, sys
@@ -15,13 +16,19 @@ def hdr_ok(o):
     if o + 12 > n: return None
     l, k, kd = struct.unpack_from("<iii", data, o)
     return (l, k, kd) if 0 <= l <= 45 and 0 < k <= 20000 and kd in (0, 1, 2, 3) and o + 12 + 4*k <= n else None
+def successor_ok(o):
+    """what may follow a complete record: EOF, a torn header tail (fewer than 12 bytes), or a header whose fields are
+    plausible even if its own payload is cut by EOF (that truncated successor is then skipped on its own)"""
+    if n - o < 12: return True
+    l, k, kd = struct.unpack_from("<iii", data, o)
+    return 0 <= l <= 45 and 0 < k <= 20000 and kd in (0, 1, 2, 3)
 def record_ok(o):
-    """a whole record at o: plausible header, ids in range, and its end is EOF or another plausible header (so a torn
-    payload cannot swallow the next record's header as ids)"""
+    """a whole record at o: plausible header, ids in range, and a plausible successor (so a torn payload cannot
+    swallow the next record's header as ids)"""
     h = hdr_ok(o)
     if not h: return None
     l, k, kd = h; end = o + 12 + 4*k
-    if end != n and not hdr_ok(end): return None
+    if not successor_ok(end): return None
     ids = struct.unpack_from("<%di" % k, data, o + 12)
     return (l, k, kd, ids) if all(0 <= x < NE for x in ids) else None
 off = good = gaps = sel = 0; gap_bytes = 0

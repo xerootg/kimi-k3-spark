@@ -3256,8 +3256,9 @@ holds the right 96.5 %.** The production trace (`LLAMA_EXPERT_STORE_TRACE`, appe
 182.8 MB over three days of GLM-5.3-Flash Q2 serving on the Spark, less the day's windows (production was scaled to zero
 for about ten short legs). It carries five torn records of 4-64 bytes where a restart cut a write; `trace_hist.py` stops
 at the first, `trace_hist_resync.py` (here) accepts a record only when its end is EOF or another plausible header and
-resynchronizes from the torn record's start (292 bytes skipped in all): 301,295 fill records (221,800 decode, 76,345
-split-early, 3,150 prompt-bank), 3,001,792 decode expert selections = ~8,940 decode steps per layer, 42 layers. **No expert of the 12,096
+resynchronizes from the torn record's start, keeping a complete record before a truncated successor (160 bytes
+skipped in all): 301,338 fill records (221,800 decode, 76,388 split-early, 3,150 prompt-bank), 3,002,496 decode expert
+selections = ~8,940 decode steps per layer, 42 layers. **No expert of the 12,096
 was never selected** (decode and prompts together), so the "deletable experts" estimate is zero: the model uses its whole
 expert set even on this one workload. Per layer the hottest 64 experts cover 35-72 % of decode selections (early layers
 flat, layers 17-27 peaked), the hottest 128 60-90 %, 192 79-98 %, 256 95-99.9 %; over all layers the hottest 8,912
