@@ -1,63 +1,63 @@
-Sat Dec  5 06:32:16 AM UTC 2026
+Sat Dec  5 06:50:36 AM UTC 2026
 dumps: md5 ok
 # 1a. checkmmq, AVX2/VNNI rows
-checkmmq mmq/fr-l5-t9-k2.bin (types 12/12/13, AVX2/VNNI rows): 3 cases T=9 K=2 (J=16, gate/up stream-k, down stream-k), 54 rows, 0 rows differ, 0 differing bytes, max ulp 0, 78365 us per case, 0 row tasks redone
-checkmmq mmq/fr-l5-t16-k3.bin (types 12/12/13, AVX2/VNNI rows): 3 cases T=16 K=3 (J=16, gate/up stream-k, down stream-k), 144 rows, 0 rows differ, 0 differing bytes, max ulp 0, 75554 us per case, 0 row tasks redone
-checkmmq mmq/fr-l5-t64-k2.bin (types 12/12/13, AVX2/VNNI rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 82238 us per case, 0 row tasks redone
-checkmmq mmq/fr-l5-t300-k4.bin (types 12/12/13, AVX2/VNNI rows): 3 cases T=300 K=4 (J=112, gate/up tiled, down tiled), 768 rows, 0 rows differ, 0 differing bytes, max ulp 0, 88263 us per case, 0 row tasks redone
-checkmmq mmq/fr-l5-t2048-k2.bin (types 12/12/13, AVX2/VNNI rows): 2 cases T=2048 K=2 (J=128, gate/up tiled, down tiled), 256 rows, 0 rows differ, 0 differing bytes, max ulp 0, 119377 us per case, 0 row tasks redone
-checkmmq mmq/fr-l5-t2048-k8.bin (types 12/12/13, AVX2/VNNI rows): 2 cases T=2048 K=8 (J=128, gate/up tiled, down tiled), 512 rows, 0 rows differ, 0 differing bytes, max ulp 0, 128466 us per case, 0 row tasks redone
-checkmmq mmq/fr-l11-t9-k2.bin (types 13/13/14, AVX2/VNNI rows): 3 cases T=9 K=2 (J=16, gate/up stream-k, down stream-k), 54 rows, 0 rows differ, 0 differing bytes, max ulp 0, 75863 us per case, 0 row tasks redone
-checkmmq mmq/fr-l11-t16-k3.bin (types 13/13/14, AVX2/VNNI rows): 3 cases T=16 K=3 (J=16, gate/up stream-k, down stream-k), 144 rows, 0 rows differ, 0 differing bytes, max ulp 0, 77609 us per case, 0 row tasks redone
-checkmmq mmq/fr-l11-t64-k2.bin (types 13/13/14, AVX2/VNNI rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 85273 us per case, 0 row tasks redone
-checkmmq mmq/fr-l11-t300-k4.bin (types 13/13/14, AVX2/VNNI rows): 3 cases T=300 K=4 (J=112, gate/up tiled, down tiled), 768 rows, 0 rows differ, 0 differing bytes, max ulp 0, 91049 us per case, 0 row tasks redone
-checkmmq mmq/fr-l11-t2048-k2.bin (types 13/13/14, AVX2/VNNI rows): 2 cases T=2048 K=2 (J=128, gate/up tiled, down tiled), 256 rows, 0 rows differ, 0 differing bytes, max ulp 0, 116321 us per case, 0 row tasks redone
-checkmmq mmq/fr-l11-t2048-k8.bin (types 13/13/14, AVX2/VNNI rows): 2 cases T=2048 K=8 (J=128, gate/up tiled, down tiled), 512 rows, 0 rows differ, 0 differing bytes, max ulp 0, 125552 us per case, 0 row tasks redone
-checkmmq mmq/fr-l12-t9-k2.bin (types 12/12/14, AVX2/VNNI rows): 3 cases T=9 K=2 (J=16, gate/up stream-k, down stream-k), 54 rows, 0 rows differ, 0 differing bytes, max ulp 0, 78027 us per case, 0 row tasks redone
-checkmmq mmq/fr-l12-t16-k3.bin (types 12/12/14, AVX2/VNNI rows): 3 cases T=16 K=3 (J=16, gate/up stream-k, down stream-k), 144 rows, 0 rows differ, 0 differing bytes, max ulp 0, 79011 us per case, 0 row tasks redone
-checkmmq mmq/fr-l12-t64-k2.bin (types 12/12/14, AVX2/VNNI rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 82617 us per case, 0 row tasks redone
-checkmmq mmq/fr-l12-t300-k4.bin (types 12/12/14, AVX2/VNNI rows): 3 cases T=300 K=4 (J=112, gate/up tiled, down tiled), 768 rows, 0 rows differ, 0 differing bytes, max ulp 0, 92965 us per case, 0 row tasks redone
-checkmmq mmq/fr-l12-t2048-k2.bin (types 12/12/14, AVX2/VNNI rows): 2 cases T=2048 K=2 (J=128, gate/up tiled, down tiled), 256 rows, 0 rows differ, 0 differing bytes, max ulp 0, 123433 us per case, 0 row tasks redone
-checkmmq mmq/fr-l12-t2048-k8.bin (types 12/12/14, AVX2/VNNI rows): 2 cases T=2048 K=8 (J=128, gate/up tiled, down tiled), 512 rows, 0 rows differ, 0 differing bytes, max ulp 0, 124271 us per case, 0 row tasks redone
+checkmmq mmq/fr-l5-t9-k2.bin (types 12/12/13, AVX2/VNNI rows): 3 cases T=9 K=2 (J=16, gate/up stream-k, down stream-k), 54 rows, 0 rows differ, 0 differing bytes, max ulp 0, 15238 us per case, 0 row tasks redone
+checkmmq mmq/fr-l5-t16-k3.bin (types 12/12/13, AVX2/VNNI rows): 3 cases T=16 K=3 (J=16, gate/up stream-k, down stream-k), 144 rows, 0 rows differ, 0 differing bytes, max ulp 0, 15483 us per case, 0 row tasks redone
+checkmmq mmq/fr-l5-t64-k2.bin (types 12/12/13, AVX2/VNNI rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 19999 us per case, 0 row tasks redone
+checkmmq mmq/fr-l5-t300-k4.bin (types 12/12/13, AVX2/VNNI rows): 3 cases T=300 K=4 (J=112, gate/up tiled, down tiled), 768 rows, 0 rows differ, 0 differing bytes, max ulp 0, 27935 us per case, 0 row tasks redone
+checkmmq mmq/fr-l5-t2048-k2.bin (types 12/12/13, AVX2/VNNI rows): 2 cases T=2048 K=2 (J=128, gate/up tiled, down tiled), 256 rows, 0 rows differ, 0 differing bytes, max ulp 0, 25768 us per case, 0 row tasks redone
+checkmmq mmq/fr-l5-t2048-k8.bin (types 12/12/13, AVX2/VNNI rows): 2 cases T=2048 K=8 (J=128, gate/up tiled, down tiled), 512 rows, 0 rows differ, 0 differing bytes, max ulp 0, 32371 us per case, 0 row tasks redone
+checkmmq mmq/fr-l11-t9-k2.bin (types 13/13/14, AVX2/VNNI rows): 3 cases T=9 K=2 (J=16, gate/up stream-k, down stream-k), 54 rows, 0 rows differ, 0 differing bytes, max ulp 0, 15162 us per case, 0 row tasks redone
+checkmmq mmq/fr-l11-t16-k3.bin (types 13/13/14, AVX2/VNNI rows): 3 cases T=16 K=3 (J=16, gate/up stream-k, down stream-k), 144 rows, 0 rows differ, 0 differing bytes, max ulp 0, 15172 us per case, 0 row tasks redone
+checkmmq mmq/fr-l11-t64-k2.bin (types 13/13/14, AVX2/VNNI rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 20987 us per case, 0 row tasks redone
+checkmmq mmq/fr-l11-t300-k4.bin (types 13/13/14, AVX2/VNNI rows): 3 cases T=300 K=4 (J=112, gate/up tiled, down tiled), 768 rows, 0 rows differ, 0 differing bytes, max ulp 0, 30115 us per case, 0 row tasks redone
+checkmmq mmq/fr-l11-t2048-k2.bin (types 13/13/14, AVX2/VNNI rows): 2 cases T=2048 K=2 (J=128, gate/up tiled, down tiled), 256 rows, 0 rows differ, 0 differing bytes, max ulp 0, 26340 us per case, 0 row tasks redone
+checkmmq mmq/fr-l11-t2048-k8.bin (types 13/13/14, AVX2/VNNI rows): 2 cases T=2048 K=8 (J=128, gate/up tiled, down tiled), 512 rows, 0 rows differ, 0 differing bytes, max ulp 0, 32621 us per case, 0 row tasks redone
+checkmmq mmq/fr-l12-t9-k2.bin (types 12/12/14, AVX2/VNNI rows): 3 cases T=9 K=2 (J=16, gate/up stream-k, down stream-k), 54 rows, 0 rows differ, 0 differing bytes, max ulp 0, 16639 us per case, 0 row tasks redone
+checkmmq mmq/fr-l12-t16-k3.bin (types 12/12/14, AVX2/VNNI rows): 3 cases T=16 K=3 (J=16, gate/up stream-k, down stream-k), 144 rows, 0 rows differ, 0 differing bytes, max ulp 0, 17604 us per case, 0 row tasks redone
+checkmmq mmq/fr-l12-t64-k2.bin (types 12/12/14, AVX2/VNNI rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 20434 us per case, 0 row tasks redone
+checkmmq mmq/fr-l12-t300-k4.bin (types 12/12/14, AVX2/VNNI rows): 3 cases T=300 K=4 (J=112, gate/up tiled, down tiled), 768 rows, 0 rows differ, 0 differing bytes, max ulp 0, 29207 us per case, 0 row tasks redone
+checkmmq mmq/fr-l12-t2048-k2.bin (types 12/12/14, AVX2/VNNI rows): 2 cases T=2048 K=2 (J=128, gate/up tiled, down tiled), 256 rows, 0 rows differ, 0 differing bytes, max ulp 0, 25585 us per case, 0 row tasks redone
+checkmmq mmq/fr-l12-t2048-k8.bin (types 12/12/14, AVX2/VNNI rows): 2 cases T=2048 K=8 (J=128, gate/up tiled, down tiled), 512 rows, 0 rows differ, 0 differing bytes, max ulp 0, 32138 us per case, 0 row tasks redone
 # 1b. checkmmq, scalar reference rows
-checkmmq mmq/fr-l5-t9-k2.bin (types 12/12/13, scalar reference rows): 3 cases T=9 K=2 (J=16, gate/up stream-k, down stream-k), 54 rows, 0 rows differ, 0 differing bytes, max ulp 0, 84648 us per case, 0 row tasks redone
-checkmmq mmq/fr-l5-t16-k3.bin (types 12/12/13, scalar reference rows): 3 cases T=16 K=3 (J=16, gate/up stream-k, down stream-k), 144 rows, 0 rows differ, 0 differing bytes, max ulp 0, 102172 us per case, 0 row tasks redone
-checkmmq mmq/fr-l5-t64-k2.bin (types 12/12/13, scalar reference rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 140312 us per case, 0 row tasks redone
-checkmmq mmq/fr-l5-t300-k4.bin (types 12/12/13, scalar reference rows): 3 cases T=300 K=4 (J=112, gate/up tiled, down tiled), 768 rows, 0 rows differ, 0 differing bytes, max ulp 0, 207464 us per case, 0 row tasks redone
-checkmmq mmq/fr-l5-t2048-k2.bin (types 12/12/13, scalar reference rows): 2 cases T=2048 K=2 (J=128, gate/up tiled, down tiled), 256 rows, 0 rows differ, 0 differing bytes, max ulp 0, 175543 us per case, 0 row tasks redone
-checkmmq mmq/fr-l5-t2048-k8.bin (types 12/12/13, scalar reference rows): 2 cases T=2048 K=8 (J=128, gate/up tiled, down tiled), 512 rows, 0 rows differ, 0 differing bytes, max ulp 0, 250173 us per case, 0 row tasks redone
-checkmmq mmq/fr-l11-t9-k2.bin (types 13/13/14, scalar reference rows): 3 cases T=9 K=2 (J=16, gate/up stream-k, down stream-k), 54 rows, 0 rows differ, 0 differing bytes, max ulp 0, 84446 us per case, 0 row tasks redone
-checkmmq mmq/fr-l11-t16-k3.bin (types 13/13/14, scalar reference rows): 3 cases T=16 K=3 (J=16, gate/up stream-k, down stream-k), 144 rows, 0 rows differ, 0 differing bytes, max ulp 0, 101414 us per case, 0 row tasks redone
-checkmmq mmq/fr-l11-t64-k2.bin (types 13/13/14, scalar reference rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 142164 us per case, 0 row tasks redone
-checkmmq mmq/fr-l11-t300-k4.bin (types 13/13/14, scalar reference rows): 3 cases T=300 K=4 (J=112, gate/up tiled, down tiled), 768 rows, 0 rows differ, 0 differing bytes, max ulp 0, 208775 us per case, 0 row tasks redone
-checkmmq mmq/fr-l11-t2048-k2.bin (types 13/13/14, scalar reference rows): 2 cases T=2048 K=2 (J=128, gate/up tiled, down tiled), 256 rows, 0 rows differ, 0 differing bytes, max ulp 0, 179638 us per case, 0 row tasks redone
-checkmmq mmq/fr-l11-t2048-k8.bin (types 13/13/14, scalar reference rows): 2 cases T=2048 K=8 (J=128, gate/up tiled, down tiled), 512 rows, 0 rows differ, 0 differing bytes, max ulp 0, 253255 us per case, 0 row tasks redone
-checkmmq mmq/fr-l12-t9-k2.bin (types 12/12/14, scalar reference rows): 3 cases T=9 K=2 (J=16, gate/up stream-k, down stream-k), 54 rows, 0 rows differ, 0 differing bytes, max ulp 0, 83844 us per case, 0 row tasks redone
-checkmmq mmq/fr-l12-t16-k3.bin (types 12/12/14, scalar reference rows): 3 cases T=16 K=3 (J=16, gate/up stream-k, down stream-k), 144 rows, 0 rows differ, 0 differing bytes, max ulp 0, 101150 us per case, 0 row tasks redone
-checkmmq mmq/fr-l12-t64-k2.bin (types 12/12/14, scalar reference rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 139811 us per case, 0 row tasks redone
-checkmmq mmq/fr-l12-t300-k4.bin (types 12/12/14, scalar reference rows): 3 cases T=300 K=4 (J=112, gate/up tiled, down tiled), 768 rows, 0 rows differ, 0 differing bytes, max ulp 0, 203510 us per case, 0 row tasks redone
-checkmmq mmq/fr-l12-t2048-k2.bin (types 12/12/14, scalar reference rows): 2 cases T=2048 K=2 (J=128, gate/up tiled, down tiled), 256 rows, 0 rows differ, 0 differing bytes, max ulp 0, 175053 us per case, 0 row tasks redone
-checkmmq mmq/fr-l12-t2048-k8.bin (types 12/12/14, scalar reference rows): 2 cases T=2048 K=8 (J=128, gate/up tiled, down tiled), 512 rows, 0 rows differ, 0 differing bytes, max ulp 0, 243968 us per case, 0 row tasks redone
+checkmmq mmq/fr-l5-t9-k2.bin (types 12/12/13, scalar reference rows): 3 cases T=9 K=2 (J=16, gate/up stream-k, down stream-k), 54 rows, 0 rows differ, 0 differing bytes, max ulp 0, 21000 us per case, 0 row tasks redone
+checkmmq mmq/fr-l5-t16-k3.bin (types 12/12/13, scalar reference rows): 3 cases T=16 K=3 (J=16, gate/up stream-k, down stream-k), 144 rows, 0 rows differ, 0 differing bytes, max ulp 0, 37666 us per case, 0 row tasks redone
+checkmmq mmq/fr-l5-t64-k2.bin (types 12/12/13, scalar reference rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 80044 us per case, 0 row tasks redone
+checkmmq mmq/fr-l5-t300-k4.bin (types 12/12/13, scalar reference rows): 3 cases T=300 K=4 (J=112, gate/up tiled, down tiled), 768 rows, 0 rows differ, 0 differing bytes, max ulp 0, 147990 us per case, 0 row tasks redone
+checkmmq mmq/fr-l5-t2048-k2.bin (types 12/12/13, scalar reference rows): 2 cases T=2048 K=2 (J=128, gate/up tiled, down tiled), 256 rows, 0 rows differ, 0 differing bytes, max ulp 0, 83460 us per case, 0 row tasks redone
+checkmmq mmq/fr-l5-t2048-k8.bin (types 12/12/13, scalar reference rows): 2 cases T=2048 K=8 (J=128, gate/up tiled, down tiled), 512 rows, 0 rows differ, 0 differing bytes, max ulp 0, 159745 us per case, 0 row tasks redone
+checkmmq mmq/fr-l11-t9-k2.bin (types 13/13/14, scalar reference rows): 3 cases T=9 K=2 (J=16, gate/up stream-k, down stream-k), 54 rows, 0 rows differ, 0 differing bytes, max ulp 0, 20863 us per case, 0 row tasks redone
+checkmmq mmq/fr-l11-t16-k3.bin (types 13/13/14, scalar reference rows): 3 cases T=16 K=3 (J=16, gate/up stream-k, down stream-k), 144 rows, 0 rows differ, 0 differing bytes, max ulp 0, 38581 us per case, 0 row tasks redone
+checkmmq mmq/fr-l11-t64-k2.bin (types 13/13/14, scalar reference rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 80738 us per case, 0 row tasks redone
+checkmmq mmq/fr-l11-t300-k4.bin (types 13/13/14, scalar reference rows): 3 cases T=300 K=4 (J=112, gate/up tiled, down tiled), 768 rows, 0 rows differ, 0 differing bytes, max ulp 0, 148528 us per case, 0 row tasks redone
+checkmmq mmq/fr-l11-t2048-k2.bin (types 13/13/14, scalar reference rows): 2 cases T=2048 K=2 (J=128, gate/up tiled, down tiled), 256 rows, 0 rows differ, 0 differing bytes, max ulp 0, 86542 us per case, 0 row tasks redone
+checkmmq mmq/fr-l11-t2048-k8.bin (types 13/13/14, scalar reference rows): 2 cases T=2048 K=8 (J=128, gate/up tiled, down tiled), 512 rows, 0 rows differ, 0 differing bytes, max ulp 0, 163076 us per case, 0 row tasks redone
+checkmmq mmq/fr-l12-t9-k2.bin (types 12/12/14, scalar reference rows): 3 cases T=9 K=2 (J=16, gate/up stream-k, down stream-k), 54 rows, 0 rows differ, 0 differing bytes, max ulp 0, 20857 us per case, 0 row tasks redone
+checkmmq mmq/fr-l12-t16-k3.bin (types 12/12/14, scalar reference rows): 3 cases T=16 K=3 (J=16, gate/up stream-k, down stream-k), 144 rows, 0 rows differ, 0 differing bytes, max ulp 0, 35905 us per case, 0 row tasks redone
+checkmmq mmq/fr-l12-t64-k2.bin (types 12/12/14, scalar reference rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 77492 us per case, 0 row tasks redone
+checkmmq mmq/fr-l12-t300-k4.bin (types 12/12/14, scalar reference rows): 3 cases T=300 K=4 (J=112, gate/up tiled, down tiled), 768 rows, 0 rows differ, 0 differing bytes, max ulp 0, 141766 us per case, 0 row tasks redone
+checkmmq mmq/fr-l12-t2048-k2.bin (types 12/12/14, scalar reference rows): 2 cases T=2048 K=2 (J=128, gate/up tiled, down tiled), 256 rows, 0 rows differ, 0 differing bytes, max ulp 0, 82204 us per case, 0 row tasks redone
+checkmmq mmq/fr-l12-t2048-k8.bin (types 12/12/14, scalar reference rows): 2 cases T=2048 K=8 (J=128, gate/up tiled, down tiled), 512 rows, 0 rows differ, 0 differing bytes, max ulp 0, 152530 us per case, 0 row tasks redone
 # 1c. checkmmq, forced redo build
-checkmmq mmq/fr-l5-t64-k2.bin (types 12/12/13, AVX2/VNNI rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 150270 us per case, 8448 row tasks redone
-checkmmq mmq/fr-l11-t64-k2.bin (types 13/13/14, AVX2/VNNI rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 149434 us per case, 8448 row tasks redone
-checkmmq mmq/fr-l12-t64-k2.bin (types 12/12/14, AVX2/VNNI rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 145392 us per case, 8448 row tasks redone
+checkmmq mmq/fr-l5-t64-k2.bin (types 12/12/13, AVX2/VNNI rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 88656 us per case, 8448 row tasks redone
+checkmmq mmq/fr-l11-t64-k2.bin (types 13/13/14, AVX2/VNNI rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 86341 us per case, 8448 row tasks redone
+checkmmq mmq/fr-l12-t64-k2.bin (types 12/12/14, AVX2/VNNI rows): 3 cases T=64 K=2 (J=64, gate/up stream-k, down stream-k), 384 rows, 0 rows differ, 0 differing bytes, max ulp 0, 85219 us per case, 8448 row tasks redone
 # 2a. decode orders against the GB10 (unchanged)
-check fr-l5-4w-t4.bin (types 12/12/13, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 7779.9 us per case, 0 row tasks redone with cleans
-check fr-l5-4w-t4.bin (types 12/12/13, four-warp order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 104883.1 us per case, 0 row tasks redone with cleans
-check fr-l11-4w-t4.bin (types 13/13/14, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 8692.7 us per case, 0 row tasks redone with cleans
-check fr-l11-4w-t4.bin (types 13/13/14, four-warp order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 97013.4 us per case, 0 row tasks redone with cleans
-check fr-l12-4w-t4.bin (types 12/12/14, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 7875.0 us per case, 0 row tasks redone with cleans
-check fr-l12-4w-t4.bin (types 12/12/14, four-warp order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 98279.3 us per case, 0 row tasks redone with cleans
-check fr-l5-moe-t4.bin (types 12/12/13, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 7767.1 us per case, 0 row tasks redone with cleans
-check fr-l5-moe-t4.bin (types 12/12/13, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 97853.2 us per case, 0 row tasks redone with cleans
-check fr-l11-moe-t4.bin (types 13/13/14, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 8801.7 us per case, 0 row tasks redone with cleans
-check fr-l11-moe-t4.bin (types 13/13/14, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 91113.2 us per case, 0 row tasks redone with cleans
-check fr-l12-moe-t4.bin (types 12/12/14, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 8360.4 us per case, 0 row tasks redone with cleans
-check fr-l12-moe-t4.bin (types 12/12/14, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 91967.2 us per case, 0 row tasks redone with cleans
+check fr-l5-4w-t4.bin (types 12/12/13, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 7818.8 us per case, 0 row tasks redone with cleans
+check fr-l5-4w-t4.bin (types 12/12/13, four-warp order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 105720.9 us per case, 0 row tasks redone with cleans
+check fr-l11-4w-t4.bin (types 13/13/14, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 8807.2 us per case, 0 row tasks redone with cleans
+check fr-l11-4w-t4.bin (types 13/13/14, four-warp order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 96630.8 us per case, 0 row tasks redone with cleans
+check fr-l12-4w-t4.bin (types 12/12/14, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 7939.9 us per case, 0 row tasks redone with cleans
+check fr-l12-4w-t4.bin (types 12/12/14, four-warp order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 99154.0 us per case, 0 row tasks redone with cleans
+check fr-l5-moe-t4.bin (types 12/12/13, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 7676.9 us per case, 0 row tasks redone with cleans
+check fr-l5-moe-t4.bin (types 12/12/13, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 98197.8 us per case, 0 row tasks redone with cleans
+check fr-l11-moe-t4.bin (types 13/13/14, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 8752.9 us per case, 0 row tasks redone with cleans
+check fr-l11-moe-t4.bin (types 13/13/14, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 92221.3 us per case, 0 row tasks redone with cleans
+check fr-l12-moe-t4.bin (types 12/12/14, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 8000.3 us per case, 0 row tasks redone with cleans
+check fr-l12-moe-t4.bin (types 12/12/14, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 91180.4 us per case, 0 row tasks redone with cleans
 # 2b. checkmt (2 cases per T)
 checkmt passed (AVX2/VNNI rows): 5862 rows, 0 differ, 0 differing bytes, 0 row tasks redone with cleans
 checkmt passed (AVX2/VNNI rows): 5862 rows, 0 differ, 0 differing bytes, 0 row tasks redone with cleans
 checkmt passed (AVX2/VNNI rows): 5862 rows, 0 differ, 0 differing bytes, 0 row tasks redone with cleans
-Sat Dec  5 06:35:18 AM UTC 2026
+Sat Dec  5 06:53:51 AM UTC 2026
 all gates passed

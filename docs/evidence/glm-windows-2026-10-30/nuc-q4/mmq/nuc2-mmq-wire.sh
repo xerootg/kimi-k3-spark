@@ -6,7 +6,7 @@ set -o pipefail
 export F53_MUFU=$HOME/glm53-mufu F53_CPUS=0,1,2,5,6,7,8,9,10,11,12,13
 date -u
 ./f53q-mmq serve recs-wire.bin recs-wire.idx 47392 2> serve-mmq.log &
-for i in $(seq 100); do grep -q "workers + caller" serve-mmq.log && break; sleep 0.2; done
+for i in $(seq 100); do ss -Hltn "sport = :47392" | grep -q . && break; sleep 0.2; done   # the port listens
 fail=0
 for L in 5 11 12; do
   for t in t9-k2 t16-k3 t64-k2 t300-k4 t2048-k2 t2048-k8; do
