@@ -3219,3 +3219,31 @@ f53q on the deployed core list answers 1 / 2 / 4 / 8 Q4 pairs in 190 / 382 / 896
 reads against the box's 89.6 GB/s DDR5-5600 peak and 67-72 GB/s streaming): the server is at the memory bus, so a
 4-pair request cannot go below ~0.85 ms whatever the scheduling. Four pairs plus the 82 us trip fit the Q4 per-layer
 window (~1.7-2 ms); one pair is 190 us. Pair-group scheduling (5-20 % at best) was not built.
+**Remote prefill (2026-12-03 to 12-04, `evidence/glm-windows-2026-10-30/remote-prefill/`): whole experts of a prompt
+batch computed by a box, bit-exactly.** Engine side on the fork (PR xerootg/llama.cpp#5, branch `remote-prefill`,
+`LLAMA_EXPERT_STORE_REMOTE_PREFILL=<experts per box per layer>`): in the bank prefill the hook posts the misses a usable
+box holds as one prompt-batch request per box before the landing reads, waits for the rows after them, places them in
+host memory the GPU reads in place, and the graph pads the experts' output with a scratch row and `set_rows` replaces
+exactly the remote rows; an expert whose rows do not all arrive is read locally like any other, so everything is settled
+before the matmuls run. Box side: f53q's multi-token path (PR #25, decode a record once for T tokens, ~3x at T = 64,
+bit-identical to the single-token rows) and then the **MMQ order** (PR #26). The first window (12-03, legs `rem24`,
+`remB`) found the premise wrong: above `MMVQ_MAX_BATCH_SIZE` = 8 tokens a `MUL_MAT_ID` runs the MMQ tile kernels, and the
+fork's batch invariance covers decode widths only, so rows in the one-warp order are not the Spark's prefill bits (the
+leg died first on an illegal address: every remote expert mapped to the one zero-record slot piled hundreds of tokens
+onto one expert index of the MMQ launch; fixed by giving each its landing slot). `flashrow_mmq.cpp` (tools/glm53/flash)
+dumped GB10 rows at prompt widths (layers 5, 11, 12; T 9..2048; K 2..8; deterministic), f53q reproduced the MMQ order
+(0 differing bytes on all 18 dumps; J from T only, tiled whenever the launch fills 90 % of the last wave, which with 288
+channels is always; per-element fma chains per sub-block; SwiGLU unary), and the request grew to magic `0x4E470000`
+with the launch shape (T, the prefill map's channel count, the expert's channel, the token's rank). **Windows remM and
+remF (12-04, fork `ac1ff67` then `5d5ff7e`, nuc2 serving 24 Q4 records of layers 5, 11, 12 with `f53q-mmq`):** a
+12,790-token prompt, 7 experts and 260-393 rows merged per pass from the box, 0 late experts, 0 NaN rows, 42 batches in
+the MMQ order on the box, and the 32-token answer's md5 `ac764a84a9` **equals the Spark-alone baseline** (leg `base`,
+same build, same prompt; the 3,205-token prompt gives the same md5 in `remA` without and `remF` with remote prefill).
+Throughput unchanged at this set size (221-235 against 224-236 tok/s prompt), as expected: 7 of ~105 misses per layer.
+What the baseline says about prefill at Q4: a 2048-token ubatch takes ~8.3 s, ~4.1 s of it landing reads (52 GB per
+ubatch at 12.7 GB/s, ~105 misses of ~240 used experts per layer, 55-60 % hits) and ~4.2 s GPU; a 64-expert-per-layer NUC
+set (42 GB, built as `nd/q4/nuc2q4.*` on the Spark, copy to nuc2 pending) would remove ~30 % of the reads, ~15 % of
+prefill, if the box keeps pace (23 records x 3.7 ms in the MMQ order against the ~97 ms read window per layer). The
+f53q MMQ order is also 1.43x faster per record than the MoE order at T = 64. Still open: the fork build segfaults at
+shutdown (SIGINT after "cleaning up before exit") with and without remote prefill, so it predates this work; the 42 GB
+set window; Copilot loops on the three PRs.

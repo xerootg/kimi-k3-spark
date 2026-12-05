@@ -1,0 +1,10 @@
+0.21.894.675 I impl: expert store: remote prefill on: up to 8 experts per box per layer, all of a box's experts per request, rows for 16384 pairs (288.0 MiB), wait 2000 ms past the local reads
+0.21.895.778 I impl: expert store: remote box 0: 24 experts at <nuc2-ip>:47391, deadline 3000 us, network thread spins 300 us then blocks, early post
+0.21.895.803 I impl: expert store: remote experts BATCHED (window nd): one request per box per MoE layer of an N-token decode step, 4 pairs per box per layer, resident experts offloaded too; N=1 stays local
+0.21.896.048 I expert store: remote box 0: connected to <nuc2-ip>:47391
+0.35.766.246 I slot print_timing: id  0 | task 0 | prompt eval time =    1839.31 ms /     7 tokens (  262.76 ms per token,     3.81 tokens per second)
+0.35.766.249 I slot print_timing: id  0 | task 0 |        eval time =    9565.94 ms /    64 tokens (  151.84 ms per token,     6.59 tokens per second)
+0.43.459.148 I prefill pass: mode bank layers 42 plan 11.263 ms read 4937.938 ms copy 0 ms upload 0.000 ms bytes 64482050048 MUL_MAT_ID -1.000 ms
+0.43.459.154 I remote prefill pass: layers 3 requests 3 experts 7 rows 260 late experts 0 rows 0 bytes not read 116195328 post 10.829 ms wait 0.311 ms
+/home/xero/kf/fork/ggml/src/ggml-cuda/ggml-cuda.cu:116: CUDA error
+0.45.896.622 E CUDA error: an illegal memory access was encountered
