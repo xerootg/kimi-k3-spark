@@ -11,7 +11,7 @@ for spec in "5 12 13 15204352" "11 13 14 18415616" "12 12 14 16318464"; do
   for e in "${ex[@]}"; do echo "$(($1 * 288 + e)) $off $2 $3" >> recs-wire.idx; off=$((off + $4)); done
 done
 ./f53q-mt serve recs-wire.bin recs-wire.idx 47391 2> serve-wire.log &
-for i in $(seq 50); do grep -q "workers + caller" serve-wire.log && break; sleep 0.2; done
+for i in $(seq 100); do ss -Hltn "sport = :47391" | grep -q . && break; sleep 0.2; done   # the port listens
 fail=0
 for L in 5 11 12; do python3 mtclient.py 47391 $L 7,19,33,64,101,150,222,287 200 $L || fail=1; done
 pkill -x f53q-mt

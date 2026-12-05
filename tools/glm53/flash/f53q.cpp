@@ -1390,6 +1390,7 @@ static void rand_x(std::vector<float> & x, int c, uint64_t & s) {
 // 8 records (record r taken with probability (9 - r) / 9, so group sizes range from about T to about T / 9), pairs
 // grouped by record (even cases) or shuffled (odd cases); both row orders; every byte compared
 static int cmd_checkmt(Pool * pool, const char * recs, const Layout & L, int ncase) {
+    if (ncase < 1) { fprintf(stderr, "checkmt: cases must be >= 1\n"); return 1; }
     size_t nr;
     uint8_t * R = read_file(recs, nr);
     if (nr != 8 * L.rec) { fprintf(stderr, "recs8 size %zu != %zu\n", nr, 8 * L.rec); return 1; }
@@ -1657,16 +1658,19 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
                 }
                 pool->moe = true;
                 pool->mmq = q; pool->mmq_T = lT; pool->mmq_nch = lch;
-                struct Sender { int fd, sent; const float * rows; bool ok; } snd{ fd, 0, mout.data(), true };
-                // rows go out as each record's run finishes, in pair order
+                struct Sender { int fd, sent; const float * rows; bool ok; double send_us; } snd{ fd, 0, mout.data(), true, 0.0 };
+                // rows go out as each record's run finishes, in pair order; the time spent sending (network
+                // backpressure) is kept out of the compute statistics
                 auto on_done = [](void * c, int end) {
                     auto * q = (Sender *) c;
+                    const double ts = now_us();
                     if (q->ok && end > q->sent) q->ok = send_all(q->fd, q->rows + size_t(q->sent) * D, size_t(end - q->sent) * D * 4);
                     q->sent = end;
+                    q->send_us += now_us() - ts;
                 };
                 pool_run_mt(pool, mx.data(), ntok, mpr.data(), np, on_done, &snd);
                 pool->mmq = false;
-                const double dt_us = now_us() - t0;
+                const double dt_us = now_us() - t0 - snd.send_us;
                 tc += dt_us; nprompt++; nptok += (uint64_t) ntok; nmmq += q;
                 tlat[nreq % tlat.size()] = (float) (dt_us / std::max(kk, 1));
                 if (!snd.ok || snd.sent != np) break;
