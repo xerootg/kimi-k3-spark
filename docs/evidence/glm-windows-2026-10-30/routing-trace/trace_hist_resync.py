@@ -4,7 +4,11 @@ The production trace (LLAMA_EXPERT_STORE_TRACE, append mode) carried five short 
 was cut (a restart mid-write); tools/glm53/trace_hist.py stops at the first one. This reader accepts a record only
 when what follows it is EOF, a torn header tail or a header with plausible fields (a torn payload cannot swallow the
 next header, and a complete record before a truncated successor is kept), resynchronizes from the torn record's start,
-and reports the bytes it skipped. Records: int32 layer, n_ids, kind (0 decode, 1 split early, 2 prompt bank, 3 prompt
+and reports the bytes it skipped. Limit: around a torn record the boundary can be ambiguous (a cut header or payload
+whose neighbours happen to look like valid fields); the reader then keeps one reading and skips the rest, so the counts
+near each gap are exact only up to the bytes reported as skipped (here 160 bytes in five gaps, at most a few dozen ids
+of three million selections). Every variant of the boundary rule tried on this trace gave the same coverage figures to
+two decimals. Records: int32 layer, n_ids, kind (0 decode, 1 split early, 2 prompt bank, 3 prompt
 staged), then n_ids int32 expert ids. Decode selections are kinds 0 and 1; prompts count toward 'seen' only.
 usage: trace_hist_resync.py <trace.bin> [--csv out.csv]"""
 import collections, struct, sys
@@ -55,9 +59,11 @@ for l in sorted(set(counts) | set(prompt)):
     allc += [(v, l, x) for x, v in enumerate(c)]
 allc.sort(reverse=True); tot = sum(v for v, _, _ in allc)
 for top in (4096, 6144, 8912, 9600):
+    if tot == 0:
+        print("no decode selections: coverage undefined (prompt-only or unrecoverable trace)"); break
     print(f"hottest {top} experts overall cover {100*sum(v for v, _, _ in allc[:top])/tot:.2f} % of decode selections")
 nl = len(set(counts) | set(prompt))
-print(f"overall never selected by any path: {never_total} of {nl*NE} ({100*never_total/(nl*NE):.1f} %)")
+print(f"overall never selected by any path: {never_total} of {nl*NE} ({100*never_total/max(1, nl*NE):.1f} %)")
 if csv:
     with open(csv, "w") as f:
         f.write("layer,expert,decode_selections,prompt_selections\n")

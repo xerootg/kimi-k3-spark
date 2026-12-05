@@ -3257,7 +3257,8 @@ holds the right 96.5 %.** The production trace (`LLAMA_EXPERT_STORE_TRACE`, appe
 for about ten short legs). It carries five torn records of 4-64 bytes where a restart cut a write; `trace_hist.py` stops
 at the first, `trace_hist_resync.py` (here) accepts a record only when its end is EOF or another plausible header and
 resynchronizes from the torn record's start, keeping a complete record before a truncated successor (160 bytes
-skipped in all): 301,338 fill records (221,800 decode, 76,388 split-early, 3,150 prompt-bank), 3,002,496 decode expert
+skipped in all; around each gap the boundary can be ambiguous, which bounds the count error by the skipped bytes, a few
+dozen ids of three million, and three successive boundary rules gave identical coverage to two decimals): 301,338 fill records (221,800 decode, 76,388 split-early, 3,150 prompt-bank), 3,002,496 decode expert
 selections = ~8,940 decode steps per layer, 42 layers. **No expert of the 12,096
 was never selected** (decode and prompts together), so the "deletable experts" estimate is zero: the model uses its whole
 expert set even on this one workload. Per layer the hottest 64 experts cover 35-72 % of decode selections (early layers
