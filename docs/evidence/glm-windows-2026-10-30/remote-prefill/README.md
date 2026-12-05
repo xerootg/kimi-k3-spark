@@ -14,7 +14,7 @@ that matter (prefill pass, remote prefill pass, timings, errors). Addresses repl
 | remM | ac1ff67 | f53q-mmq (MMQ order, 0x4E47) | REMOTE_COLS=1, REMOTE_PREFILL=8 | 12,790 | 221-235 tok/s, md5 `ac764a84a9` (stdout not captured; server log only) |
 | remF | 5d5ff7e | f53q-mmq | same | 3,205 | md5 `ac764a84a9` (stdout not captured; server log only) |
 | **base2** | **1b63ee8** | none | | 12,790 | 221.8 / 236.0 tok/s, md5 `ac764a84a9`; `base2.r1.json`, `base2.r2.json` |
-| **remG** | **1b63ee8** | f53q-mmq | REMOTE_COLS=1, REMOTE_PREFILL=8 | 12,790 | 223.1 / 236.0 tok/s, md5 `ac764a84a9`; 7 experts and 283-360 rows merged per full pass (67 on the tail ubatch), 0 late, 0 NaN; `remG.r1.json`, `remG.r2.json` |
+| **remG** | **1b63ee8** | f53q-mmq | REMOTE_COLS=1, REMOTE_PREFILL=8 | 12,790 | 223.1 / 236.0 tok/s, md5 `ac764a84a9`; 6-7 experts and 262-477 rows merged per full ubatch pass (67-69 on the tail ubatch), summed over the box's three layers, 0 late, 0 NaN; `remG.r1.json`, `remG.r2.json` |
 
 The equality claim rests on **base2 against remG**: the same build, the same prompt bytes (`pf-leg.sh` generates them
 from a fixed seed), the box serving 24 Q4 records of layers 5, 11 and 12, two runs each; the answers' md5 and the
