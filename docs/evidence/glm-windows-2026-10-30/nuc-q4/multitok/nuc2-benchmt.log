@@ -1,0 +1,26 @@
+Thu Dec  3 09:32:36 PM UTC 2026
+benchmt types 12/12/13 one-warp MoE order, record 15.20 MB: single-token path 241 us per pair (63.16 GB/s of records)
+   T  request p50     per record  tokens/s/record   records GB/s   speed-up
+   1      2277 us         285 us             3514          53.42      0.85x
+   8      6996 us         875 us             9148          17.39      2.20x
+  32     22707 us        2838 us            11274           5.36      2.71x
+  57     37995 us        4749 us            12002           3.20      2.89x
+  64     41819 us        5227 us            12243           2.91      2.95x
+row tasks redone with cleans: 0
+benchmt types 13/13/14 one-warp MoE order, record 18.42 MB: single-token path 278 us per pair (66.27 GB/s of records)
+   T  request p50     per record  tokens/s/record   records GB/s   speed-up
+   1      2243 us         280 us             3567          65.70      0.99x
+   8      7573 us         947 us             8452          19.45      2.35x
+  32     24627 us        3078 us            10395           5.98      2.89x
+  57     42218 us        5277 us            10801           3.49      3.00x
+  64     47534 us        5942 us            10771           3.10      2.99x
+row tasks redone with cleans: 0
+benchmt types 12/12/14 one-warp MoE order, record 16.32 MB: single-token path 248 us per pair (65.92 GB/s of records)
+   T  request p50     per record  tokens/s/record   records GB/s   speed-up
+   1      2135 us         267 us             3746          61.14      0.93x
+   8      7361 us         920 us             8694          17.73      2.15x
+  32     24299 us        3037 us            10535           5.37      2.61x
+  57     43383 us        5423 us            10511           3.01      2.60x
+  64     48797 us        6100 us            10493           2.68      2.60x
+row tasks redone with cleans: 0
+Thu Dec  3 09:33:04 PM UTC 2026

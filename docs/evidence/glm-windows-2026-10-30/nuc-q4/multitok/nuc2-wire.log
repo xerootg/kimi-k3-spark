@@ -1,0 +1,16 @@
+Thu Dec  3 09:33:14 PM UTC 2026
+grouped                      834 pairs, 200 tokens: 0 rows differ from the single-pair requests, 0 of 0 NaN rows correct; first reply bytes after 49.5 ms, last after 115.4 ms
+shuffled                     834 pairs, 200 tokens: 0 rows differ from the single-pair requests, 0 of 0 NaN rows correct; first reply bytes after 3.0 ms, last after 226.0 ms
+grouped, one gid not held    836 pairs, 200 tokens: 0 rows differ from the single-pair requests, 2 of 2 NaN rows correct; first reply bytes after 6.4 ms, last after 82.6 ms
+wire test passed
+grouped                      871 pairs, 200 tokens: 0 rows differ from the single-pair requests, 0 of 0 NaN rows correct; first reply bytes after 17.4 ms, last after 89.2 ms
+shuffled                     871 pairs, 200 tokens: 0 rows differ from the single-pair requests, 0 of 0 NaN rows correct; first reply bytes after 3.8 ms, last after 242.7 ms
+grouped, one gid not held    873 pairs, 200 tokens: 0 rows differ from the single-pair requests, 2 of 2 NaN rows correct; first reply bytes after 1.6 ms, last after 81.1 ms
+wire test passed
+grouped                      834 pairs, 200 tokens: 0 rows differ from the single-pair requests, 0 of 0 NaN rows correct; first reply bytes after 11.4 ms, last after 77.8 ms
+shuffled                     834 pairs, 200 tokens: 0 rows differ from the single-pair requests, 0 of 0 NaN rows correct; first reply bytes after 3.7 ms, last after 220.4 ms
+grouped, one gid not held    836 pairs, 200 tokens: 0 rows differ from the single-pair requests, 2 of 2 NaN rows correct; first reply bytes after 1.6 ms, last after 76.3 ms
+wire test passed
+f53q: prompt batches 9 (1800 tokens)
+f53q: client gone after 2548 requests, 2539 in the one-warp MoE order (3.99 pairs per request, compute 739 us per request, 6 NaN rows; minor faults 19162 major 0 since start)
+Thu Dec  3 09:33:22 PM UTC 2026
