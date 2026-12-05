@@ -1,0 +1,20 @@
+0.35.969.726 I slot print_timing: id  0 | task 0 | prompt eval time =    1845.16 ms /     7 tokens (  263.59 ms per token,     3.79 tokens per second)
+0.35.969.729 I slot print_timing: id  0 | task 0 |        eval time =    9794.00 ms /    64 tokens (  155.46 ms per token,     6.43 tokens per second)
+0.45.938.651 I prefill pass: mode bank layers 42 plan 0.668 ms read 5433.126 ms copy 0 ms upload 0.000 ms bytes 67901652992 MUL_MAT_ID -1.000 ms
+0.54.168.439 I prefill pass: mode bank layers 42 plan 0.525 ms read 4178.363 ms copy 0 ms upload 0.000 ms bytes 53622013952 MUL_MAT_ID -1.000 ms
+1.02.445.729 I prefill pass: mode bank layers 42 plan 0.644 ms read 4080.010 ms copy 0 ms upload 0.000 ms bytes 52172161024 MUL_MAT_ID -1.000 ms
+1.11.034.578 I prefill pass: mode bank layers 42 plan 0.528 ms read 4126.034 ms copy 0 ms upload 0.000 ms bytes 52801961984 MUL_MAT_ID -1.000 ms
+1.19.568.392 I prefill pass: mode bank layers 42 plan 0.524 ms read 4045.771 ms copy 0 ms upload 0.000 ms bytes 51738771456 MUL_MAT_ID -1.000 ms
+1.24.257.517 I prefill pass: mode bank layers 42 plan 0.204 ms read 3215.254 ms copy 0 ms upload 0.000 ms bytes 41167552512 MUL_MAT_ID -1.000 ms
+1.32.972.269 I prefill pass: mode bank layers 42 plan 0.523 ms read 4053.430 ms copy 0 ms upload 0.000 ms bytes 51863355392 MUL_MAT_ID -1.000 ms
+1.37.598.125 I slot print_timing: id  1 | task 66 | prompt eval time =   57667.09 ms / 12790 tokens (    4.51 ms per token,   221.79 tokens per second)
+1.37.598.128 I slot print_timing: id  1 | task 66 |        eval time =    3933.55 ms /    32 tokens (  126.89 ms per token,     7.88 tokens per second)
+1.46.725.795 I prefill pass: mode bank layers 42 plan 0.649 ms read 4941.707 ms copy 0 ms upload 0.000 ms bytes 64142704640 MUL_MAT_ID -1.000 ms
+1.54.609.539 I prefill pass: mode bank layers 42 plan 0.641 ms read 3806.585 ms copy 0 ms upload 0.000 ms bytes 48576135168 MUL_MAT_ID -1.000 ms
+2.02.513.407 I prefill pass: mode bank layers 42 plan 0.581 ms read 3696.657 ms copy 0 ms upload 0.000 ms bytes 46995996672 MUL_MAT_ID -1.000 ms
+2.10.613.262 I prefill pass: mode bank layers 42 plan 0.692 ms read 3736.219 ms copy 0 ms upload 0.000 ms bytes 47646441472 MUL_MAT_ID -1.000 ms
+2.18.839.356 I prefill pass: mode bank layers 42 plan 0.491 ms read 3663.420 ms copy 0 ms upload 0.000 ms bytes 46577942528 MUL_MAT_ID -1.000 ms
+2.23.090.290 I prefill pass: mode bank layers 42 plan 0.266 ms read 2775.328 ms copy 0 ms upload 0.000 ms bytes 36062101504 MUL_MAT_ID -1.000 ms
+2.31.469.639 I prefill pass: mode bank layers 42 plan 0.487 ms read 3681.285 ms copy 0 ms upload 0.000 ms bytes 46752333824 MUL_MAT_ID -1.000 ms
+2.34.954.199 I slot print_timing: id  1 | task 106 | prompt eval time =   54184.94 ms / 12790 tokens (    4.24 ms per token,   236.04 tokens per second)
+2.34.954.202 I slot print_timing: id  1 | task 106 |        eval time =    3147.93 ms /    32 tokens (  101.55 ms per token,     9.85 tokens per second)

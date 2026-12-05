@@ -3234,12 +3234,13 @@ onto one expert index of the MMQ launch; fixed by giving each its landing slot).
 dumped GB10 rows at prompt widths (layers 5, 11, 12; T 9..2048; K 2..8; deterministic), f53q reproduced the MMQ order
 (0 differing bytes on all 18 dumps; J from T only, tiled whenever the launch fills 90 % of the last wave, which with 288
 channels is always; per-element fma chains per sub-block; SwiGLU unary), and the request grew to magic `0x4E470000`
-with the launch shape (T, the prefill map's channel count, the expert's channel, the token's rank). **Windows remM and
-remF (12-04, fork `ac1ff67` then `5d5ff7e`, nuc2 serving 24 Q4 records of layers 5, 11, 12 with `f53q-mmq`):** a
-12,790-token prompt, 7 experts and 260-393 rows merged per pass from the box, 0 late experts, 0 NaN rows, 42 batches in
-the MMQ order on the box, and the 32-token answer's md5 `ac764a84a9` **equals the Spark-alone baseline** (leg `base`,
-same build, same prompt; the 3,205-token prompt gives the same md5 in `remA` without and `remF` with remote prefill).
-Throughput unchanged at this set size (221-235 against 224-236 tok/s prompt), as expected: 7 of ~105 misses per layer.
+with the launch shape (T, the prefill map's channel count, the expert's channel, the token's rank). **Window remG against base2 (12-05 07:30-07:41 UTC, fork `1b63ee8`, the review-fixed build, nuc2 serving 24 Q4
+records of layers 5, 11, 12 with `f53q-mmq`):** the same 12,790-token prompt, two runs each, Spark alone and with
+remote prefill: both answers' md5 `ac764a84a9`, remote legs merging 7 experts and 283-360 rows per full pass (67 on the
+tail ubatch) from the box, 0 late experts, 0 NaN rows (`base2.r*.json`, `remG.r*.json`, `pf-md5.txt`). The earlier
+remote legs on older commits of the branch (remM on `ac1ff67` at 12,790 tokens, remF on `5d5ff7e` at 3,205) gave the
+same md5 against the first baseline (`base`, `156e115`) but are cross-build comparisons kept as history.
+Throughput unchanged at this set size (223.1 / 236.0 against 221.8 / 236.0 tok/s prompt), as expected: 7 of ~105 misses per layer.
 What the baseline says about prefill at Q4: a 2048-token ubatch takes ~8.3 s, ~4.1 s of it landing reads (52 GB per
 ubatch at 12.7 GB/s, ~105 misses of ~240 used experts per layer, 55-60 % hits) and ~4.2 s GPU; a 64-expert-per-layer NUC
 set (42 GB, built as `nd/q4/nuc2q4.*` on the Spark, copy to nuc2 pending) would remove ~30 % of the reads, ~15 % of
