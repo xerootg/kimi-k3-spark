@@ -176,8 +176,9 @@ layers) keep the simpler token loop. Tile sizes are build options (`-DF53_MT_R=4
 
 Above `MMVQ_MAX_BATCH_SIZE` = 8 tokens a `MUL_MAT_ID` on the GB10 runs the MMQ tile kernels (`ggml_cuda_mul_mat_q`),
 not the decode kernels whose order the prompt-batch path above reproduces, so a prompt batch the Spark computes
-itself sums each element in another order. `F53_ORDER=mmq` (check and bench) and the wire magic `0x4E470000` select
-that order. Read from `ggml/src/ggml-cuda/mmq.cu`, `mmq.cuh`, `mmq-load-tiles.cuh`, `mmq-vec-dot.cuh`, `quantize.cu`
+itself sums each element in another order. The wire magic `0x4E470000` selects that order in `serve`, `F53_ORDER=mmq`
+selects it in `benchmt`, and `checkmmq` compares it byte for byte with the GB10 (`check` and `bench` keep the decode
+orders). Read from `ggml/src/ggml-cuda/mmq.cu`, `mmq.cuh`, `mmq-load-tiles.cuh`, `mmq-vec-dot.cuh`, `quantize.cu`
 at the deployed fork commit, and pinned by the GB10 dumps of `flashrow_mmq.cpp` (below). The CUDA backend does not
 fuse gate, up and GLU on this path: three `MUL_MAT_ID`s and the unary `swiglu_clamp` kernel.
 

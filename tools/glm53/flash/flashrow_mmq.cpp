@@ -1,13 +1,16 @@
 // GPU reference rows for GLM-5.3-Flash UD-Q4_K_XL routed experts at prompt-batch widths, computed by the production
 // ggml CUDA kernels the way the model builds them (mul_mat_id gate, mul_mat_id up, swiglu_clamp 10, mul_mat_id down).
-// Above MMVQ_MAX_BATCH_SIZE tokens a mul_mat_id runs the MMQ tile kernels, whose tile shape and K split follow the
-// token count of each expert, so this dumper varies that count: each token picks K of the 8 records with a skewed
-// distribution (record 0 is picked most, record 7 least), and the per-expert counts are written with each case.
+// Above MMVQ_MAX_BATCH_SIZE tokens a mul_mat_id runs the MMQ tile kernels. Their tile width and stream-k K split
+// follow the launch (T tokens, 8 expert channels here); a token's row also depends on its expert's channel and on its
+// column tile (its rank among the expert's tokens / the tile width), not on other tokens' values. Each token picks K of
+// the 8 records with a skewed distribution (record 0 most, record 7 least), so experts get different token counts;
+// the counts are written with each case (ranks are not: launches that split K and have several column tiles cannot be
+// checked from these dumps, see f53q checkmmq).
 // Companion of flashrow_q4.cpp (the decode-width dumper); same record file format (extract_q4.py / mkown_q4.py).
 // usage: flashrow_mmq <recs8.bin> <gate/up type> <down type> <out.bin> <T tokens> <K used> <ncases> [skew] [S]
 //        types: ggml numbers, 12 Q4_K, 13 Q5_K, 14 Q6_K; skew >= 0 (0 = uniform picks, default 1.5); S = tokens
 //        written per case (default 64; the rows of the other tokens are computed but not written, since a token's
-//        row depends on its own input and on how many tokens its expert got, not on the other tokens' inputs)
+//        row depends on its own input and its place in the launch, not on the other tokens' inputs)
 // out.bin: int32 ncases, S, K, 8, T; per case: cnt[8] i32 (tokens of each record), then S sampled tokens, each:
 //          tok i32, x[4096] f32, ids[K] i32 (index into the 8 records), out[K][4096] f32
 #include "ggml.h"
