@@ -957,6 +957,7 @@ struct Pair { const uint8_t * rec; const Layout * lay; int tok; float * out; int
 // multi-token request: a group is one record with up to TT of its tokens, slots s0 .. s0+n-1 of the current sub-run
 struct MtGroup { const uint8_t * rec; const Layout * lay; int s0, n; };
 static constexpr int MT_TOK = 2048, MT_PAIRS = 16384, MT_SLOTS = 2048;   // request limits; slots per sub-run
+static constexpr int MT_GROUPS = (MT_SLOTS + TT - 1) / TT;   // groups per sub-run (a sub-run is one record's tokens)
 enum { PH_GU = 0, PH_DN = 1, PH_PREPX = 2, PH_MTGU = 3, PH_PREPH = 4, PH_MTDN = 5, PH_MMQGX = 6 };
 struct Pool {
     mufu_tables mt;
@@ -1202,7 +1203,7 @@ typedef void (*mt_done_fn)(void * ctx, int end);
 static void pool_run_mt(Pool * p, const float * x, int ntok, const Pair * pairs, int np, mt_done_fn done = nullptr, void * ctx = nullptr) {
     if (p->mmq) {
         if (p->ymx.size() < size_t(ntok) * (D / 32)) p->ymx.resize(size_t(ntok) * (D / 32));
-        if (p->ymh.empty()) { p->ymh.resize(size_t(MT_SLOTS) * (F / 32)); p->gix.resize(2 * MT_SLOTS); p->gih.resize(2 * MT_SLOTS); p->sz.resize(MT_SLOTS); p->sjt.resize(MT_SLOTS); }
+        if (p->ymh.empty()) { p->ymh.resize(size_t(MT_SLOTS) * (F / 32)); p->gix.resize(2 * MT_GROUPS); p->gih.resize(2 * MT_GROUPS); p->sz.resize(MT_SLOTS); p->sjt.resize(MT_SLOTS); }
     } else if ((int) p->mix.size() < ntok) { p->mix.resize(ntok); p->mqx.resize(size_t(ntok) * (D / 32)); }
     if (p->stok.empty()) { p->mih.resize(MT_SLOTS); p->mqh.resize(size_t(MT_SLOTS) * (F / 32)); p->stok.resize(MT_SLOTS); p->sout.resize(MT_SLOTS); p->groups.reserve(MT_SLOTS); }
     static thread_local std::vector<char> used;
@@ -1451,8 +1452,8 @@ static int cmd_checkmt(Pool * pool, const char * recs, const Layout & L, int nca
 }
 // MMQ order against the GB10's prompt-batch rows (flashrow_mmq.cpp dumps): per case the sampled tokens' pairs, grouped
 // by record, through the multi-token path in the MMQ order of a T-token launch over the dump's 8 expert channels
-// (z = record index). Every byte of every row is compared; the column tile is 0 unless the launch splits K and has
-// more than one column tile, which needs a token's rank in its expert (not in the dump: reported, not guessed).
+// (z = record index). Every byte of every row is compared. A launch that splits K and has more than one column tile
+// needs each token's rank in its expert, which the dump does not hold: such a dump is refused, not guessed at.
 static int cmd_checkmmq(Pool * pool, const char * recs, const Layout & L, const char * dump) {
     size_t nr, nf;
     uint8_t * R = read_file(recs, nr);
@@ -1466,7 +1467,10 @@ static int cmd_checkmmq(Pool * pool, const char * recs, const Layout & L, const 
     if (nf != 20 + size_t(nc) * (32 + S * per_tok)) { fprintf(stderr, "%s: size %zu does not match its header\n", dump, nf); return 1; }
     const int J = mmq_jbest(T), ntx = (T + J - 1) / J;
     const bool split_g = !mmq_tiled(T, NE, F), split_d = !mmq_tiled(T, NE, D);
-    if ((split_g || split_d) && ntx > 1) fprintf(stderr, "%s: T=%d splits K with %d column tiles; ranks are not in the dump, column tile 0 assumed\n", dump, T, ntx);
+    if ((split_g || split_d) && ntx > 1) {   // the column tile (rank / J) then changes the pieces, and ranks are not in the dump
+        fprintf(stderr, "%s: T=%d splits K with %d column tiles; the dump has no per-expert ranks, so it cannot be checked\n", dump, T, ntx);
+        return 1;
+    }
     const uint8_t * c = B + 20;
     long rows = 0, bad = 0, badb = 0; int64_t maxulp = 0; double tsum = 0;
     std::vector<float> x((size_t) S * D), out((size_t) S * K * D);

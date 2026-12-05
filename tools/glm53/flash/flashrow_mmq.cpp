@@ -60,6 +60,7 @@ int main(int argc, char ** argv) {
     ggml_backend_tensor_set(wd, Dn.data(), 0, Dn.size());
 
     FILE * out = fopen(argv[4], "wb");
+    if (!out) { perror(argv[4]); return 1; }
     int hdr[5] = { ncases, S, K, NE, T };
     fwrite(hdr, 4, 5, out);
     std::mt19937 rng(4242);

@@ -31,6 +31,23 @@ def recv_exact(n):
     return bytes(buf)
 
 
+# The ranks below are among the sampled tokens, not the launch's tokens. They pick the right column tile only when
+# the launch has one column tile or does not split K (then the tile does not change any row); refuse other dumps.
+JS = [8, 16, 24, 32, 40, 48, 64, 80, 96, 112, 128]
+def jbest(t):
+    best, nb = 8, 1 << 62
+    for j in JS:
+        if nb <= 1:
+            break
+        n = -(-t // j)
+        if n < nb:
+            nb, best = n, j
+    return best
+def tiled(t, nch, nrows):
+    ntiles = -(-t // jbest(t)) * (nrows // 128) * nch
+    return 100 * ntiles // (48 * -(-ntiles // 48)) >= 90
+if -(-T // jbest(T)) > 1 and not (tiled(T, NE, 2048) and tiled(T, NE, 4096)):
+    raise SystemExit("%s: T=%d splits K with several column tiles; sampled ranks would be wrong" % (sys.argv[4], T))
 missing = layer * 288 + next(e for e in range(288) if e not in experts)
 per_tok = 4 + 4 * D + 4 * K + 4 * K * D
 off = 20
@@ -59,7 +76,7 @@ for c in range(nc):
     for i, (g, t, z, rk, ref) in enumerate(pairs):
         row = reply[i * 4 * D:(i + 1) * 4 * D]
         if ref is None:
-            if not all(math.isnan(v) for v in struct.unpack_from("<4f", row)):
+            if not all(math.isnan(v) for v in struct.unpack_from("<%df" % D, row)):
                 print("pair for a gid not held: not a NaN row"); bad += 1
             continue
         rows += 1
