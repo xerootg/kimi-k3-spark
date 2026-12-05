@@ -560,8 +560,10 @@ static MmqPlan mmq_plan(int T, int nch, int z, int it, int jt, int nrows, int bp
 // quantize_mmq_q8_1 for 32 values
 struct YM { int8_t q[32]; float d, d8, s8; };   // d8 = half(d), s8 = half(sum) as the DS4 layout stores them
 static void quant_mmq(const float * x, YM & y, const mufu_tables & t) {
-    float amax = 0.f;
-    for (int i = 0; i < 32; ++i) { const float a = ftz(value(bits(x[i]) & 0x7fffffff)); amax = a > amax ? a : amax; }
+    // fmaxf of the absolute values (CUDA: a NaN operand yields the other one, so only an all-NaN block gives NaN)
+    auto fmax_cuda = [](float a, float b) { return a != a ? b : b != b ? a : a > b ? a : b; };
+    float amax = ftz(value(bits(x[0]) & 0x7fffffff));
+    for (int i = 1; i < 32; ++i) amax = fmax_cuda(amax, ftz(value(bits(x[i]) & 0x7fffffff)));
     float S[8];
     for (int k = 0; k < 8; ++k) S[k] = add(add(add(x[4 * k], x[4 * k + 1]), x[4 * k + 2]), x[4 * k + 3]);
     const float s = add(add(add(S[0], S[4]), add(S[2], S[6])), add(add(S[1], S[5]), add(S[3], S[7])));
@@ -1464,7 +1466,7 @@ static int cmd_checkmmq(Pool * pool, const char * recs, const Layout & L, const 
     if (nf < 20) { fprintf(stderr, "%s: shorter than its header\n", dump); return 1; }
     const int * hdr = (const int *) B;
     const int nc = hdr[0], S = hdr[1], K = hdr[2], NE = hdr[3], T = hdr[4];
-    if (nc < 1 || S < 1 || S > MT_TOK || K < 1 || K > 8 || NE != 8 || T < S) { fprintf(stderr, "%s: bad header %d %d %d %d %d\n", dump, nc, S, K, NE, T); return 1; }
+    if (nc < 1 || S < 1 || S > MT_TOK || K < 1 || K > 8 || NE != 8 || T < S || !mmq_launch_ok(T, NE)) { fprintf(stderr, "%s: bad header %d %d %d %d %d\n", dump, nc, S, K, NE, T); return 1; }
     const size_t per_tok = 4 + size_t(D) * 4 + size_t(K) * 4 + size_t(K) * D * 4;
     if (nf != 20 + size_t(nc) * (32 + S * per_tok)) { fprintf(stderr, "%s: size %zu does not match its header\n", dump, nf); return 1; }
     const int J = mmq_jbest(T), ntx = (T + J - 1) / J;
