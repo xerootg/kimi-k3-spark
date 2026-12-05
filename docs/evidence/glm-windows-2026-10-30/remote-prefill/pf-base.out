@@ -1,0 +1,19 @@
+=== LEG base extra=[] ntok=16384 21:41:28
+READY base after 26s
+RUN 1 prompt 12790 tok 224.2 tok/s prompt_ms 57058 decode 7.88 tok/s md5 ac764a84a9
+RUN 2 prompt 12790 tok 236.5 tok/s prompt_ms 54079 decode 9.83 tok/s md5 ac764a84a9
+1.03.762.332 I prefill pass: mode bank layers 42 plan 0.559 ms read 4076.982 ms copy 0 ms upload 0.000 ms bytes 52172161024 MUL_MAT_ID -1.000 ms
+1.12.263.304 I prefill pass: mode bank layers 42 plan 0.587 ms read 4134.774 ms copy 0 ms upload 0.000 ms bytes 52801961984 MUL_MAT_ID -1.000 ms
+1.20.795.570 I prefill pass: mode bank layers 42 plan 0.727 ms read 4047.389 ms copy 0 ms upload 0.000 ms bytes 51738771456 MUL_MAT_ID -1.000 ms
+1.25.423.479 I prefill pass: mode bank layers 42 plan 0.192 ms read 3157.737 ms copy 0 ms upload 0.000 ms bytes 41167552512 MUL_MAT_ID -1.000 ms
+1.34.156.151 I prefill pass: mode bank layers 42 plan 0.722 ms read 4054.647 ms copy 0 ms upload 0.000 ms bytes 51863355392 MUL_MAT_ID -1.000 ms
+1.47.894.126 I prefill pass: mode bank layers 42 plan 0.636 ms read 4941.668 ms copy 0 ms upload 0.000 ms bytes 64142704640 MUL_MAT_ID -1.000 ms
+1.55.772.916 I prefill pass: mode bank layers 42 plan 0.510 ms read 3800.646 ms copy 0 ms upload 0.000 ms bytes 48576135168 MUL_MAT_ID -1.000 ms
+2.03.668.921 I prefill pass: mode bank layers 42 plan 0.540 ms read 3680.398 ms copy 0 ms upload 0.000 ms bytes 46995996672 MUL_MAT_ID -1.000 ms
+2.11.773.077 I prefill pass: mode bank layers 42 plan 0.611 ms read 3735.368 ms copy 0 ms upload 0.000 ms bytes 47646441472 MUL_MAT_ID -1.000 ms
+2.19.944.136 I prefill pass: mode bank layers 42 plan 0.721 ms read 3668.470 ms copy 0 ms upload 0.000 ms bytes 46577942528 MUL_MAT_ID -1.000 ms
+2.24.187.471 I prefill pass: mode bank layers 42 plan 0.275 ms read 2772.707 ms copy 0 ms upload 0.000 ms bytes 36062101504 MUL_MAT_ID -1.000 ms
+2.32.563.843 I prefill pass: mode bank layers 42 plan 0.670 ms read 3677.852 ms copy 0 ms upload 0.000 ms bytes 46752333824 MUL_MAT_ID -1.000 ms
+/home/xero/kf/win/pf-leg.sh: line 35: 2892181 Segmentation fault      (core dumped) env $PROD_ENV $EXTRA $BIN $ARGS > $OUT/server-$TAG.log 2>&1
+1.38.693.744 I fill_late: expert store: 34613 lookups, hit rate 77.3%, 120.8 GB read for decode, 371.3 GB for prefill
+lowest MemAvailable 18042 MiB; PF-LEG-DONE base 21:44:08

@@ -1,0 +1,19 @@
+=== LEG remA extra=[LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:47391 LLAMA_EXPERT_STORE_REMOTE_SET=/home/xero/nd/q4/wire.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_PREFILL=0] ntok=4096 21:47:00
+READY remA after 24s
+RUN 1 prompt 3205 tok 195.7 tok/s prompt_ms 16379 decode 8.0 tok/s md5 ac764a84a9
+RUN 2 prompt 3205 tok 209.3 tok/s prompt_ms 15310 decode 9.86 tok/s md5 ac764a84a9
+0.21.979.378 I impl: expert store: remote box 0: 24 experts at <nuc2-ip>:47391, deadline 3000 us, network thread spins 300 us then blocks, early post
+0.21.979.392 W impl: expert store: remote experts: cannot hold /dev/cpu_dma_latency (Permission denied): the round trips pay the CPUs' idle exit latency (needs root or a udev rule giving the server's user write access; in a container, the d
+0.21.979.394 I impl: expert store: remote experts: rows in the one-warp MoE kernel order (GGML_CUDA_BATCH_INVARIANT=1)
+0.21.979.401 I impl: expert store: remote experts BATCHED (window nd): one request per box per MoE layer of an N-token decode step, 4 pairs per box per layer, resident experts offloaded too; N=1 stays local
+0.21.979.402 I impl: expert store: remote experts: 1 boxes, up to 4 rows per layer
+0.21.979.570 I expert store: remote box 0: connected to <nuc2-ip>:47391
+0.43.636.082 I prefill pass: mode bank layers 42 plan 0.366 ms read 4942.174 ms copy 0 ms upload 0.000 ms bytes 64751271936 MUL_MAT_ID -1.000 ms
+0.51.715.358 I prefill pass: mode bank layers 42 plan 0.545 ms read 4098.658 ms copy 0 ms upload 0.000 ms bytes 53094187008 MUL_MAT_ID -1.000 ms
+0.56.177.421 I fill_late: expert store: remote experts: 3 layers with candidates, 0 of them read some locally; wait at the real lookup 0.002 ms per layer with candidates
+0.56.177.424 I fill_late: expert store: remote box 0 (<nuc2-ip>:47391, up): 3 posts, 1.33 rows per post, 4 rows placed, 0 requests short (0 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.98 p90 0
+1.03.490.505 I prefill pass: mode bank layers 42 plan 0.348 ms read 4626.563 ms copy 0 ms upload 0.000 ms bytes 60505915392 MUL_MAT_ID -1.000 ms
+1.11.259.970 I prefill pass: mode bank layers 42 plan 0.608 ms read 3777.364 ms copy 0 ms upload 0.000 ms bytes 48451289088 MUL_MAT_ID -1.000 ms
+/home/xero/kf/win/pf-leg.sh: line 35: 2896634 Segmentation fault      (core dumped) env $PROD_ENV $EXTRA $BIN $ARGS > $OUT/server-$TAG.log 2>&1
+0.56.177.395 I fill_late: expert store: 34501 lookups, hit rate 77.3%, 120.3 GB read for decode, 117.8 GB for prefill
+lowest MemAvailable 18256 MiB; PF-LEG-DONE remA 21:48:19

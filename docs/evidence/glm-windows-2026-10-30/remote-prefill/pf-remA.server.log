@@ -1,0 +1,13 @@
+0.21.979.378 I impl: expert store: remote box 0: 24 experts at <nuc2-ip>:47391, deadline 3000 us, network thread spins 300 us then blocks, early post
+0.21.979.401 I impl: expert store: remote experts BATCHED (window nd): one request per box per MoE layer of an N-token decode step, 4 pairs per box per layer, resident experts offloaded too; N=1 stays local
+0.21.979.570 I expert store: remote box 0: connected to <nuc2-ip>:47391
+0.35.972.474 I slot print_timing: id  0 | task 0 | prompt eval time =    1837.18 ms /     7 tokens (  262.45 ms per token,     3.81 tokens per second)
+0.35.972.477 I slot print_timing: id  0 | task 0 |        eval time =    9584.58 ms /    64 tokens (  152.14 ms per token,     6.57 tokens per second)
+0.43.636.082 I prefill pass: mode bank layers 42 plan 0.366 ms read 4942.174 ms copy 0 ms upload 0.000 ms bytes 64751271936 MUL_MAT_ID -1.000 ms
+0.51.715.358 I prefill pass: mode bank layers 42 plan 0.545 ms read 4098.658 ms copy 0 ms upload 0.000 ms bytes 53094187008 MUL_MAT_ID -1.000 ms
+0.56.234.669 I slot print_timing: id  1 | task 66 | prompt eval time =   16378.84 ms /  3205 tokens (    5.11 ms per token,   195.68 tokens per second)
+0.56.234.671 I slot print_timing: id  1 | task 66 |        eval time =    3876.34 ms /    32 tokens (  125.04 ms per token,     8.00 tokens per second)
+1.03.490.505 I prefill pass: mode bank layers 42 plan 0.348 ms read 4626.563 ms copy 0 ms upload 0.000 ms bytes 60505915392 MUL_MAT_ID -1.000 ms
+1.11.259.970 I prefill pass: mode bank layers 42 plan 0.608 ms read 3777.364 ms copy 0 ms upload 0.000 ms bytes 48451289088 MUL_MAT_ID -1.000 ms
+1.14.721.982 I slot print_timing: id  1 | task 101 | prompt eval time =   15310.21 ms /  3205 tokens (    4.78 ms per token,   209.34 tokens per second)
+1.14.721.985 I slot print_timing: id  1 | task 101 |        eval time =    3143.63 ms /    32 tokens (  101.41 ms per token,     9.86 tokens per second)

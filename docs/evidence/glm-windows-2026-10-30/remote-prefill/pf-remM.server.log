@@ -1,0 +1,38 @@
+0.22.068.700 I impl: expert store: remote prefill on: up to 8 experts per box per layer, all of a box's experts per request, rows for 16384 pairs (288.0 MiB), wait 2000 ms past the local reads
+0.22.069.748 I impl: expert store: remote box 0: 24 experts at <nuc2-ip>:47391, deadline 3000 us, network thread spins 300 us then blocks, early post
+0.22.069.775 I impl: expert store: remote experts BATCHED (window nd): one request per box per MoE layer of an N-token decode step, 4 pairs per box per layer, resident experts offloaded too; N=1 stays local
+0.22.070.184 I expert store: remote box 0: connected to <nuc2-ip>:47391
+3.47.915.881 I slot print_timing: id  0 | task 0 | prompt eval time =   50873.66 ms /     7 tokens ( 7267.67 ms per token,     0.14 tokens per second)
+3.47.915.884 I slot print_timing: id  0 | task 0 |        eval time =  126807.08 ms /    64 tokens ( 2012.81 ms per token,     0.50 tokens per second)
+3.57.807.664 I prefill pass: mode bank layers 42 plan 19.513 ms read 5325.146 ms copy 0 ms upload 0.000 ms bytes 67785457664 MUL_MAT_ID -1.000 ms
+3.57.807.672 I remote prefill pass: layers 3 requests 3 experts 7 rows 437 late experts 0 rows 0 bytes not read 116195328 post 18.857 ms wait 125.340 ms
+4.06.109.857 I prefill pass: mode bank layers 42 plan 18.762 ms read 4186.011 ms copy 0 ms upload 0.000 ms bytes 53524234240 MUL_MAT_ID -1.000 ms
+4.06.109.864 I remote prefill pass: layers 3 requests 3 experts 6 rows 291 late experts 0 rows 0 bytes not read 97779712 post 18.276 ms wait 0.377 ms
+4.14.454.196 I prefill pass: mode bank layers 42 plan 12.675 ms read 4104.270 ms copy 0 ms upload 0.000 ms bytes 52055965696 MUL_MAT_ID -1.000 ms
+4.14.454.201 I remote prefill pass: layers 3 requests 3 experts 7 rows 325 late experts 0 rows 0 bytes not read 116195328 post 12.136 ms wait 0.317 ms
+4.22.984.079 I prefill pass: mode bank layers 42 plan 2.837 ms read 4130.269 ms copy 0 ms upload 0.000 ms bytes 52685766656 MUL_MAT_ID -1.000 ms
+4.22.984.085 I remote prefill pass: layers 3 requests 3 experts 7 rows 368 late experts 0 rows 0 bytes not read 116195328 post 2.083 ms wait 0.534 ms
+4.31.564.074 I prefill pass: mode bank layers 42 plan 2.212 ms read 4058.930 ms copy 0 ms upload 0.000 ms bytes 51638894592 MUL_MAT_ID -1.000 ms
+4.31.564.081 I remote prefill pass: layers 3 requests 3 experts 6 rows 292 late experts 0 rows 0 bytes not read 99876864 post 1.530 ms wait 0.354 ms
+4.36.202.274 I prefill pass: mode bank layers 42 plan 0.460 ms read 3153.870 ms copy 0 ms upload 0.000 ms bytes 41069772800 MUL_MAT_ID -1.000 ms
+4.36.202.280 I remote prefill pass: layers 3 requests 3 experts 6 rows 69 late experts 0 rows 0 bytes not read 97779712 post 0.181 ms wait 0.099 ms
+4.44.992.546 I prefill pass: mode bank layers 42 plan 2.063 ms read 4075.310 ms copy 0 ms upload 0.000 ms bytes 51763478528 MUL_MAT_ID -1.000 ms
+4.44.992.552 I remote prefill pass: layers 3 requests 3 experts 6 rows 295 late experts 0 rows 0 bytes not read 99876864 post 1.380 ms wait 0.379 ms
+4.49.676.393 I slot print_timing: id  1 | task 66 | prompt eval time =   57733.82 ms / 12790 tokens (    4.51 ms per token,   221.53 tokens per second)
+4.49.676.396 I slot print_timing: id  1 | task 66 |        eval time =    3985.49 ms /    32 tokens (  128.56 ms per token,     7.78 tokens per second)
+4.58.825.075 I prefill pass: mode bank layers 42 plan 4.043 ms read 4944.043 ms copy 0 ms upload 0.000 ms bytes 64026509312 MUL_MAT_ID -1.000 ms
+4.58.825.081 I remote prefill pass: layers 3 requests 3 experts 7 rows 477 late experts 0 rows 0 bytes not read 116195328 post 3.487 ms wait 0.557 ms
+5.06.754.698 I prefill pass: mode bank layers 42 plan 2.556 ms read 3807.394 ms copy 0 ms upload 0.000 ms bytes 48475144192 MUL_MAT_ID -1.000 ms
+5.06.754.705 I remote prefill pass: layers 3 requests 3 experts 7 rows 335 late experts 0 rows 0 bytes not read 116195328 post 1.773 ms wait 0.446 ms
+5.14.690.614 I prefill pass: mode bank layers 42 plan 1.143 ms read 3688.108 ms copy 0 ms upload 0.000 ms bytes 46895005696 MUL_MAT_ID -1.000 ms
+5.14.690.620 I remote prefill pass: layers 3 requests 3 experts 7 rows 351 late experts 0 rows 0 bytes not read 116195328 post 0.599 ms wait 0.399 ms
+5.22.853.890 I prefill pass: mode bank layers 42 plan 1.995 ms read 3747.533 ms copy 0 ms upload 0.000 ms bytes 47545450496 MUL_MAT_ID -1.000 ms
+5.22.853.897 I remote prefill pass: layers 3 requests 3 experts 7 rows 360 late experts 0 rows 0 bytes not read 116195328 post 1.421 ms wait 0.371 ms
+5.31.061.737 I prefill pass: mode bank layers 42 plan 1.129 ms read 3669.759 ms copy 0 ms upload 0.000 ms bytes 46493270016 MUL_MAT_ID -1.000 ms
+5.31.061.744 I remote prefill pass: layers 3 requests 3 experts 6 rows 283 late experts 0 rows 0 bytes not read 99876864 post 0.525 ms wait 0.323 ms
+5.35.312.440 I prefill pass: mode bank layers 42 plan 0.368 ms read 2766.220 ms copy 0 ms upload 0.000 ms bytes 35979526144 MUL_MAT_ID -1.000 ms
+5.35.312.445 I remote prefill pass: layers 3 requests 3 experts 6 rows 67 late experts 0 rows 0 bytes not read 97779712 post 0.144 ms wait 0.067 ms
+5.43.713.574 I prefill pass: mode bank layers 42 plan 1.200 ms read 3678.832 ms copy 0 ms upload 0.000 ms bytes 46667661312 MUL_MAT_ID -1.000 ms
+5.43.713.580 I remote prefill pass: layers 3 requests 3 experts 6 rows 262 late experts 0 rows 0 bytes not read 99876864 post 0.593 ms wait 0.352 ms
+5.47.252.974 I slot print_timing: id  1 | task 106 | prompt eval time =   54349.55 ms / 12790 tokens (    4.25 ms per token,   235.33 tokens per second)
+5.47.252.978 I slot print_timing: id  1 | task 106 |        eval time =    3202.37 ms /    32 tokens (  103.30 ms per token,     9.68 tokens per second)
