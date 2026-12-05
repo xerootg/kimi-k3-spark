@@ -799,10 +799,11 @@ static void run_phase(Pool * p, int phase, int ntasks) {
 // skipped (the caller fills its row). Every token a pair uses is quantised once. Then each run of consecutive pairs on
 // the same record (the engine sends a record's tokens together) is computed with the record decoded once per TT
 // tokens, in sub-runs of at most MT_SLOTS pairs; after each run, done(ctx, end) reports that the rows of pairs
-// [0, end) are final, so a server can send them while the rest computes. Pairs that are not grouped make shorter runs
+// [0, end) are final, so a server can send them while the rest computes (done returning false stops the request
+// there, e.g. when the client is gone). Pairs that are not grouped make shorter runs
 // (down to one pair each): slower, the same rows. Each pair's row equals what pool_run gives for that pair alone.
 // Allocates only when a request is larger than any before.
-typedef void (*mt_done_fn)(void * ctx, int end);
+typedef bool (*mt_done_fn)(void * ctx, int end);   // false: stop (the remaining rows are not computed)
 static void pool_run_mt(Pool * p, const float * x, int ntok, const Pair * pairs, int np, mt_done_fn done = nullptr, void * ctx = nullptr) {
     if ((int) p->mix.size() < ntok) { p->mix.resize(ntok); p->mqx.resize(size_t(ntok) * (D / 32)); }
     if (p->mih.empty()) { p->mih.resize(MT_SLOTS); p->mqh.resize(size_t(MT_SLOTS) * (F / 32)); p->stok.resize(MT_SLOTS); p->sout.resize(MT_SLOTS); p->groups.reserve(MT_SLOTS); }
@@ -814,7 +815,7 @@ static void pool_run_mt(Pool * p, const float * x, int ntok, const Pair * pairs,
     if (!p->prep.empty()) run_phase(p, PH_PREPX, (int) p->prep.size());
     int i = 0;
     while (i < np) {
-        if (!pairs[i].rec) { ++i; if (done) done(ctx, i); continue; }
+        if (!pairs[i].rec) { ++i; if (done && !done(ctx, i)) return; continue; }
         int e = i;
         while (e < np && pairs[e].rec == pairs[i].rec) ++e;
         while (i < e) {   // one sub-run of this record's run
@@ -830,7 +831,7 @@ static void pool_run_mt(Pool * p, const float * x, int ntok, const Pair * pairs,
             run_phase(p, PH_PREPH, ns);
             run_phase(p, PH_MTDN, ng * (D / 32));
         }
-        if (done) done(ctx, i);
+        if (done && !done(ctx, i)) return;
     }
 }
 
@@ -1014,7 +1015,7 @@ static int cmd_checkmt(Pool * pool, const char * recs, const Layout & L, int nca
                 std::vector<float> om(np * D, -1.0f), os(np * D, -2.0f);
                 for (size_t k = 0; k < np; ++k) pr[k].out = om.data() + k * D;
                 struct Ends { int last, bad; } ends{ 0, 0 };
-                auto on_done = [](void * c, int end) { auto * e = (Ends *) c; e->bad |= end < e->last; e->last = end; };
+                auto on_done = [](void * c, int end) { auto * e = (Ends *) c; e->bad |= end < e->last; e->last = end; return true; };
                 double t0 = now_us();
                 pool_run_mt(pool, x.data(), T, pr.data(), (int) np, on_done, &ends);
                 tm += now_us() - t0;
@@ -1174,6 +1175,7 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
                     if (q->ok && end > q->sent) q->ok = send_all(q->fd, q->rows + size_t(q->sent) * D, size_t(end - q->sent) * D * 4);
                     q->sent = end;
                     q->send_us += now_us() - ts;
+                    return q->ok;   // a failed send (client gone) stops the request between runs
                 };
                 pool_run_mt(pool, mx.data(), ntok, mpr.data(), np, on_done, &snd);
                 const double dt_us = now_us() - t0 - snd.send_us;
