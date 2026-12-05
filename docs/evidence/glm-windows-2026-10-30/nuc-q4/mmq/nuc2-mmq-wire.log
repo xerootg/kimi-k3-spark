@@ -1,4 +1,4 @@
-Sat Dec  5 06:53:51 AM UTC 2026
+Sat Dec  5 07:01:34 AM UTC 2026
 mmq wire layer 5 fr-l5-t9-k2.bin: T=9 K=2, 3 cases, 54 rows against the GB10, 0 differ, NaN row for gid 1440 ok
 mmq wire layer 5 fr-l5-t16-k3.bin: T=16 K=3, 3 cases, 144 rows against the GB10, 0 differ, NaN row for gid 1440 ok
 mmq wire layer 5 fr-l5-t64-k2.bin: T=64 K=2, 3 cases, 384 rows against the GB10, 0 differ, NaN row for gid 1440 ok
@@ -18,6 +18,6 @@ mmq wire layer 12 fr-l12-t300-k4.bin: T=300 K=4, 3 cases, 768 rows against the G
 mmq wire layer 12 fr-l12-t2048-k2.bin: T=2048 K=2, 2 cases, 256 rows against the GB10, 0 differ, NaN row for gid 3456 ok
 mmq wire layer 12 fr-l12-t2048-k8.bin: T=2048 K=8, 2 cases, 512 rows against the GB10, 0 differ, NaN row for gid 3456 ok
 f53q: prompt batches 48 (1953 tokens), 48 of them in the MMQ order
-f53q: client gone after 48 requests, 0 in the one-warp MoE order (133.38 pairs per request, compute 11294 us per request, 48 NaN rows; minor faults 20755 major 0 since start)
-Sat Dec  5 06:53:56 AM UTC 2026
+f53q: client gone after 48 requests, 0 in the one-warp MoE order (133.38 pairs per request, compute 11442 us per request, 48 NaN rows; minor faults 20756 major 0 since start)
+Sat Dec  5 07:01:39 AM UTC 2026
 wire: all rows equal

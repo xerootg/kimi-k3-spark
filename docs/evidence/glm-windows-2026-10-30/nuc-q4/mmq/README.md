@@ -8,8 +8,8 @@ GB10 reference: `tools/glm53/flash/flashrow_mmq.cpp` on the Spark, 8 records eac
 (Q5_K/Q5_K/Q6_K) and 12 (Q4_K/Q4_K/Q6_K) (the `recs8-l*.bin` of `../`), T in {9, 16, 64, 300, 2048} tokens, K in {2, 3, 4,
 8} experts per token; 18 dumps in nuc2's `~/f53q/mmq/`, checksums in `MD5SUMS` here.
 
-Binaries: `f53q-mmq` (md5 `f72f1a354592e3846571d9fa8c74a4f0`) and `f53q-mmq-redo` (`-DF53_FORCE_REDO`, md5
-`90937966b16e2196623266133ae65063`), built on the laptop from this branch with the flags in the README. The logs of `nuc2-mmq.sh` and
+Binaries: `f53q-mmq` (md5 `9ee76e9a48039eb1a3634f10f02b1d23`) and `f53q-mmq-redo` (`-DF53_FORCE_REDO`, md5
+`af2745de528fcd49ff8aedcd2ba5839f`), built on the laptop from this branch with the flags in the README. The logs of `nuc2-mmq.sh` and
 `nuc2-mmq-wire.sh` are from copies run in a side directory with the binaries renamed `f53q-mmq26` (another session was
 serving with `f53q-mmq`, which the wire script's `pkill -x` would have stopped).
 
