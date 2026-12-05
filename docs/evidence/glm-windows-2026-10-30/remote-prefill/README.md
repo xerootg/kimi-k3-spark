@@ -3,7 +3,10 @@
 Legs run with `pf-leg.sh` (archived here in its final form, which exits nonzero when a request, the answer's parse or the server fails; fork build at `~/kf/fork/build`, production env plus
 `LLAMA_EXPERT_STORE_PREFILL_TIMING=1`, a deterministic 12,790- or 3,205-token prompt, two runs of 32 tokens, md5 of
 the answer). `pf-<leg>.out` is the leg's stdout where it was captured, `pf-<leg>.server.log` the server log lines
-that matter (prefill pass, remote prefill pass, timings, errors). Addresses replaced by placeholders.
+that matter (prefill pass, remote prefill pass, timings, errors). Addresses replaced by placeholders. The script's NTOK argument (16384 or 4096) sizes the generated text in words; the
+model tokenizes it to 12,790 or 3,205 tokens, which is the count the table and the ledger use. Of the two legs that
+died, rem24 hit the illegal address in its first 2048-token ubatch and remB after a complete first ubatch pass (its
+remote prefill pass line is in the server log), on the same build; both failures are the zero-record slot pile-up.
 
 | leg | build (fork remote-prefill) | box | knobs | prompt | result |
 |---|---|---|---|---|---|
