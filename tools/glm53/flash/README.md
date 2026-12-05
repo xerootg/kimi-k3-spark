@@ -197,10 +197,15 @@ block and every element is one piece over the whole K. Otherwise 48 blocks split
 steps evenly (`b * total / 48`), a tile crossed by block boundaries is summed in pieces, the block that holds the
 tile's end writes its piece to the output, and `mul_mat_q_stream_k_fixup` adds `fix` = +0 plus the earlier blocks'
 pieces, nearest first. With the dumps' 8 channels: T = 9, 16, 64 split (128 gate/up tiles and 256 down tiles are 88 %
-of three and six waves), T = 300 and 2048 do not. With the Spark's prefill bank (`moe_cache.prefill_map`, one channel
-per expert, nch = 288) every launch is tiled: 288 x 16 and 288 x 32 tiles are multiples of 48 for any T. So which
-pieces a row gets depends on (T, nch, channel, row tile, column tile = the token's rank in its expert / J), never on
-input values; `mmq_plan` computes them.
+of three and six waves), T = 300 and 2048 do not. Evaluating the rule for every nch from 1 to 2^20 and every column
+tile count of T <= 2048 (gate/up ntx x 16 x nch tiles, down ntx x 32 x nch): **K is split only for nch <= 16**
+(37 shapes); every launch with 17 or more channels is tiled, so production launches (288 channels or thousands) sum
+each element as one piece. Which nch and channel the kernel uses depends on the engine path (`ggml_cuda_mul_mat_q` at
+the deployed fork commit): the prefill bank (`ids` from `moe_cache.prefill_map-*`) sets nch to the map's length and
+numbers tiles by map index, while the landing slot only picks the weights; above 1024 slots without the bank, the
+compacted list of used experts (nch = their count, z = position in the list; under CUDA graph capture every slot);
+otherwise src0's ne[2]. The engine sends the values its launch used. Which pieces a row gets depends on (T, nch,
+channel, row tile, column tile = the token's rank in its expert / J), never on input values; `mmq_plan` computes them.
 
 **Activations** (`quantize_mmq_q8_1`, per 32 values, fast-math division as `x * MUFU.RCP(y)`): `d_inv = 127 *
 rcp(amax)`, `q = roundf(x * d_inv)`, `d = rcp(d_inv)`. DS4 stores `half(d)` and `half(sum)`, where sum is lane 0's
@@ -239,14 +244,15 @@ As 0x4E460000 with two more header words and two more words per pair:
 | 12 | int32 | `seq` |
 | 16 | int32 | `layer` (informational) |
 | 20 | int32 | `T`: the token count of the launch the rows must match (`ne12`), 1..2^20 |
-| 24 | int32 | `nch`: its expert channels (288 with the prefill bank), 1..2^20 |
+| 24 | int32 | `nch`: the launch's expert channel count (the grid's z extent, see above), 1..2^20 |
 | 28 | int32 | 0 |
-| 32 | int32 x 4 x npairs | `(gid, tok, z, jt)`: z = the expert's channel, jt = the token's column tile (rank among the expert's tokens in token order, divided by J) |
+| 32 | int32 x 4 x npairs | `(gid, tok, z, rank)`: z = the expert's channel in that launch, 0..nch-1; rank = the token's 0-based position among the expert's tokens in token order, 0..T-1 (the server takes the column tile rank / J from its own J rule) |
 | 32 + 16 npairs | f32 x 4096 x ntok | inputs, token-major |
 
-Reply, grouping and NaN rows as 0x4E460000 (a pair whose z or jt is out of range also gets a NaN row). With nch = 288
-the launch is always tiled and z and jt do not change any row; they are carried so that other launch shapes are
-exact too.
+Reply, grouping and NaN rows as 0x4E460000 (a pair whose z or rank is out of range also gets a NaN row). A header
+whose launch the GPU itself could not run (100 x the down matrix's tiles above 2^31 - 1, the kernel's int, or tiles
+times K blocks at 2^30 or more, its assert) drops the connection. With 17 or more channels the launch is tiled and z
+and rank do not change any row; they are carried so that the small launches are exact too.
 
 ### Gates (nuc2, `docs/evidence/glm-windows-2026-10-30/nuc-q4/mmq/`)
 
@@ -280,5 +286,5 @@ tokens and no horizontal reduction or butterfly is emulated. At T = 1 it is abou
 (one token fills one of eight lanes); the GB10 never takes MMQ below 9 tokens.
 
 Open on the engine side: the Spark does not send 0x4E470000 yet. To use it, it sends the ubatch's token count as T,
-the prefill map's channel count (288) as nch, the expert as z and rank / J as jt, and computes the remote experts' rows
+its launch's channel count as nch, the expert's channel as z and each token's rank, and computes the remote experts' rows
 for the same launch it would have run.

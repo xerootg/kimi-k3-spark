@@ -32,8 +32,9 @@
 // computed with the record's weights decoded once per 16 tokens (fast_k45_mt / fast_q6_mt); every row equals the
 // single-token path's row for that pair (f53q checkmt).
 // Prompt batch in the MMQ order (what the Spark's own prefill computes above 8 tokens): int32 hdr[8] { 0x4E470000,
-// npairs, ntok, seq, layer, T, nch, 0 }, int32 (gid, tok, z, jt) x npairs, inputs; T = the launch's token count, nch =
-// its expert channel count, z = the pair's expert channel, jt = the token's column tile (rank in its expert / J).
+// npairs, ntok, seq, layer, T, nch, 0 }, int32 (gid, tok, z, rank) x npairs, inputs; T = the launch's token count, nch
+// = its expert channel count (src0 ne[2]), z = the pair's expert channel, rank = the token's 0-based position among its
+// expert's tokens in token order (the server derives the column tile rank / J).
 // Reply as 0x4E46. Order and wire: README.md "f53q MMQ order"; check: f53q checkmmq.
 //
 // usage: f53q serve <records.bin> <records.idx> <port>   (idx lines: "gid offset gate_type down_type", ggml type numbers
@@ -520,14 +521,25 @@ static int mmq_jbest(int T) {
     for (int J : Js) { if (nb <= 1) break; const int n = (T + J - 1) / J; if (n < nb) { nb = n; best = J; } }
     return best;
 }
-static bool mmq_tiled(int T, int nch, int nrows) {   // one block per tile: no K split for any tile of the launch
-    const int ntx = (T + mmq_jbest(T) - 1) / mmq_jbest(T), ntiles = ntx * (nrows / 128) * nch;
-    const int waves = (ntiles + MMQ_NSM - 1) / MMQ_NSM;
+// one block per tile: no K split for any tile of the launch. Split launches exist only for nch <= 16 (any T <= 2048,
+// checked over nch = 1 .. 2^20 against this formula); the prefill bank's thousands of channels and the staged 288 are
+// always tiled. int64 here; the GPU computes 100 * ntiles in int, so callers keep 100 * ntiles below 2^31 (mmq_launch_ok).
+static bool mmq_tiled(int T, int nch, int nrows) {
+    const int64_t ntx = (T + mmq_jbest(T) - 1) / mmq_jbest(T), ntiles = ntx * (nrows / 128) * nch;
+    const int64_t waves = (ntiles + MMQ_NSM - 1) / MMQ_NSM;
     return 100 * ntiles / (MMQ_NSM * waves) >= 90;
+}
+// launch shapes the GPU itself handles: 100 * ntiles fits its int and ntiles * K blocks < 2^30 (its assert), for the
+// larger matrix (down: 32 row tiles x 8 K blocks; gate/up: 16 x 16, the same product)
+static bool mmq_launch_ok(int T, int nch) {
+    if (T < 1 || T > (1 << 20) || nch < 1 || nch > (1 << 20)) return false;
+    const int64_t ntx = (T + mmq_jbest(T) - 1) / mmq_jbest(T), ntiles = ntx * 32 * nch;
+    return 100 * ntiles <= INT_MAX && ntiles * 8 < (int64_t(1) << 30);
 }
 static MmqPlan mmq_plan(int T, int nch, int z, int it, int jt, int nrows, int bpn) {
     MmqPlan P;
-    const int J = mmq_jbest(T), ntx = (T + J - 1) / J, ntiles = ntx * (nrows / 128) * nch;
+    const int J = mmq_jbest(T);
+    const int64_t ntx = (T + J - 1) / J, ntiles = ntx * (nrows / 128) * nch;
     if (mmq_tiled(T, nch, nrows)) { P.n = 1; P.k0[0] = 0; P.k1[0] = bpn; return P; }
     const int64_t total = int64_t(ntiles) * bpn, ti = (int64_t(it) * nch + z) * ntx + jt, t0 = ti * bpn, t1 = t0 + bpn;
     auto kbc = [&](int b) { return int64_t(b) * total / MMQ_NSM; };
@@ -1615,13 +1627,13 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
             const uint32_t magic = uint32_t(hdr[0]) & 0xffff0000u;
             if (uint32_t(hdr[0]) == MAGIC_PB || uint32_t(hdr[0]) == MAGIC_PBQ) {
                 // prompt batch: { magic, npairs, ntok, seq, layer, 0 }, (gid, tok) pairs, inputs; MMQ order:
-                // { magic, npairs, ntok, seq, layer, T, nch, 0 }, (gid, tok, z, jt) pairs, inputs
+                // { magic, npairs, ntok, seq, layer, T, nch, 0 }, (gid, tok, z, rank) pairs, inputs
                 const bool q = uint32_t(hdr[0]) == MAGIC_PBQ;
                 const int pw = q ? 4 : 2;   // int32 per pair
                 if (!recv_all(fd, hdr + 4, q ? 16 : 8, spin_us)) break;
                 const int np = hdr[1], ntok = hdr[2], lT = q ? hdr[5] : 0, lch = q ? hdr[6] : 0;
                 if (np < 1 || np > MT_PAIRS || ntok < 1 || ntok > MT_TOK) { fprintf(stderr, "f53q: bad prompt-batch header: %d pairs, %d tokens\n", np, ntok); break; }
-                if (q && (lT < 1 || lT > (1 << 20) || lch < 1 || lch > (1 << 20) || hdr[7] != 0)) { fprintf(stderr, "f53q: bad MMQ prompt-batch header: T %d, %d channels\n", lT, lch); break; }
+                if (q && (!mmq_launch_ok(lT, lch) || hdr[7] != 0)) { fprintf(stderr, "f53q: bad MMQ prompt-batch header: T %d, %d channels\n", lT, lch); break; }
                 if (plist.size() < size_t(pw) * np) plist.resize(size_t(pw) * np);
                 if (mx.size() < size_t(ntok) * D) mx.resize(size_t(ntok) * D);
                 if (mout.size() < size_t(np) * D) mout.resize(size_t(np) * D);
@@ -1630,11 +1642,12 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
                 if (!recv_all(fd, mx.data(), size_t(ntok) * D * 4, spin_us)) break;
                 const double t0 = now_us();
                 int kk = 0;
-                const int ntx = q ? (lT + mmq_jbest(lT) - 1) / mmq_jbest(lT) : 0;
+                const int lJ = q ? mmq_jbest(lT) : 1;
                 for (int i = 0; i < np; i++) {
-                    const int g = plist[pw * i], t = plist[pw * i + 1], z = q ? plist[pw * i + 2] : 0, jt = q ? plist[pw * i + 3] : 0;
+                    const int g = plist[pw * i], t = plist[pw * i + 1], z = q ? plist[pw * i + 2] : 0, rank = q ? plist[pw * i + 3] : 0;
+                    const int jt = rank / lJ;
                     float * o = mout.data() + size_t(i) * D;
-                    const bool tile_ok = !q || (z >= 0 && z < lch && jt >= 0 && jt < ntx);
+                    const bool tile_ok = !q || (z >= 0 && z < lch && rank >= 0 && rank < lT);
                     if (g >= 0 && g < NLAYER * NEXP && t >= 0 && t < ntok && by_gid[(size_t) g] && tile_ok) { mpr[i] = { by_gid[(size_t) g], lay_gid[(size_t) g], t, o, z, jt }; kk++; }
                     else { mpr[i] = { nullptr, nullptr, 0, o }; memcpy(o, nanrow.data(), D * 4); nnan++; }
                 }

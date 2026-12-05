@@ -2,8 +2,8 @@
 """Wire test of f53q's MMQ-order prompt batch (magic 0x4E470000) against a running `f53q serve`.
 
 Replays a flashrow_mmq dump (GB10 rows at prompt-batch widths): per case, the sampled tokens are the request's inputs
-and every (token, expert) of the dump is one pair (gid, tok, z = record index, jt = 0) for a T-token launch over the
-dump's 8 expert channels; pairs are grouped by gid in ascending order, as the engine sends them. One extra pair names
+and every (token, expert) of the dump is one pair (gid, tok, z = record index, rank = the token's position among that
+expert's tokens in this request, token order) for a T-token launch over the dump's 8 expert channels; pairs are grouped by gid in ascending order, as the engine sends them. One extra pair names
 a gid the server does not hold and must come back as a NaN row. Every other reply row is compared byte for byte with
 the dump's GB10 row. Standard library only.
 
@@ -37,22 +37,26 @@ off = 20
 rows = bad = 0
 for c in range(nc):
     off += 32
-    xs, pairs = [], []   # pairs: (gid, tok, z, jt, reference row bytes or None)
+    xs, pairs = [], []   # pairs: (gid, tok, z, rank, reference row bytes or None)
     for t in range(S):
         base = off + t * per_tok
         xs.append(data[base + 4:base + 4 + 4 * D])
         ids = struct.unpack_from("<%di" % K, data, base + 4 + 4 * D)
         for k, r in enumerate(ids):
             ro = base + 4 + 4 * D + 4 * K + 4 * D * k
-            pairs.append((layer * 288 + experts[r], t, r, 0, data[ro:ro + 4 * D]))
+            pairs.append((layer * 288 + experts[r], t, r, None, data[ro:ro + 4 * D]))
     off += S * per_tok
     pairs.sort(key=lambda p: p[0])   # stable: tokens ascending within an expert
+    seen = {}
+    for i, (g, t, z, _, ref) in enumerate(pairs):   # rank among the expert's tokens, 0-based, token order
+        pairs[i] = (g, t, z, seen.get(g, 0), ref)
+        seen[g] = seen.get(g, 0) + 1
     pairs.append((missing, 0, 0, 0, None))
     hdr = struct.pack("<8i", 0x4E470000, len(pairs), S, c, layer, T, NE, 0)
-    body = b"".join(struct.pack("<4i", g, t, z, jt) for g, t, z, jt, _ in pairs)
+    body = b"".join(struct.pack("<4i", g, t, z, rk) for g, t, z, rk, _ in pairs)
     s.sendall(hdr + body + b"".join(xs))
     reply = recv_exact(len(pairs) * 4 * D)
-    for i, (g, t, z, jt, ref) in enumerate(pairs):
+    for i, (g, t, z, rk, ref) in enumerate(pairs):
         row = reply[i * 4 * D:(i + 1) * 4 * D]
         if ref is None:
             if not all(math.isnan(v) for v in struct.unpack_from("<4f", row)):
