@@ -3283,11 +3283,12 @@ next morning, no restarts: Spark 17.34-17.37 tok/s (`ce2fc95752` x5) against 17.
 59.6-60.1 (`8e312d7bdd` x17) against 61.7-62.6. The node-B gap is not the image: an interleaved container A/B (old /
 new / old / new, ten rounds each, same snapshot, gold on all 44) gave 62.7-63.4 for the old image and 63.0-63.7 for
 the new one, +0.5 % (MULTI's known gain); the production pod had served thirteen hours of mixed traffic and its HBM
-tier answered 62 % of decode lookups. A long-running pod's figure is not comparable with a fresh pod's.
+tier answered 62 % of decode lookups. A long-running pod's figure is not comparable with a fresh pod's. Evidence: [q4-nuc/](evidence/glm-windows-2026-10-30/q4-nuc/)
+(`spark-ship-canary.txt`, `nodeb-canary-and-ab.txt`, `warm-recheck.txt`).
 **Q4 with both NUCs as the warm tier (2026-12-06, legs N0-N2, S4, S4N, S8N; `q4-leg.sh`, fork build, cold start).**
 Warm sets ranked from the routing trace (per layer, the experts ranked 115-178 by selections on one NUC, 179-230 on the
 other; the Spark's Q4 bank holds about 115 per layer; by the trace the bank serves 76.7 % of decode selections, the
-NUCs 14.2 % and 6.4 %, the drive 2.7 %), served by `f53q-mmq`. First pass, production settings plus the remote tier:
+NUCs 14.2 % and 6.4 %, the drive 2.7 %), served by `f53q-mmq`. Evidence: [q4-nuc/](evidence/glm-windows-2026-10-30/q4-nuc/) (`q4-legs-results.jsonl`, `q4-legs-server-lines.txt`). First pass, production settings plus the remote tier:
 decode **6.68 / 6.82 / 6.89 tok/s alone (N0) against 6.68 / 6.80 / 6.87 with both NUCs (N1)**, gold `b2e717fc3e`;
 the boxes placed ~18,000 rows at one row per request and the real lookup waited 0.026 ms per layer for them, so the
 network is not on the critical path (kernel bypass or a user-space NIC driver cannot gain anything at present).

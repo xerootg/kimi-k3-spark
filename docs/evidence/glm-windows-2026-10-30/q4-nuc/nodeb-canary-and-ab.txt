@@ -1,0 +1,74 @@
+health after 22x2s
+cold22k prompt 21851 1608.8 tok/s md5 ac764a84a9
+{"kind": "conc", "tag": "GS", "n": 1, "round": "warm", "agg_tps": 44.95, "wall_s": 5.69, "gen": 256, "per_stream_tps": [47.25], "md5": ["8e312d7bdd"], "t0": 1796530791.4686437, "t1": 1796530797.1634521}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 1, "agg_tps": 51.09, "wall_s": 5.01, "gen": 256, "per_stream_tps": [52.96], "md5": ["8e312d7bdd"], "t0": 1796530797.1638818, "t1": 1796530802.174686}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 2, "agg_tps": 53.94, "wall_s": 4.75, "gen": 256, "per_stream_tps": [55.36], "md5": ["8e312d7bdd"], "t0": 1796530802.1750655, "t1": 1796530806.9210994}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 3, "agg_tps": 56.53, "wall_s": 4.53, "gen": 256, "per_stream_tps": [58.01], "md5": ["8e312d7bdd"], "t0": 1796530806.9214308, "t1": 1796530811.4501317}
+{"kind": "depth", "tag": "GS-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 1628.77, "prefill_s": 10.08, "decode_n": 128, "decode_tps": 43.71, "md5": "145c14aa8b", "t0": 1796530811.4954174, "t1": 1796530824.5283053}
+md5 gate: PASS
+CUDA errors: 0
+lowest MemAvailable 141097 MiB; CANARY-DONE rc=0
+== abold
+health after 21x2s
+{"kind": "conc", "tag": "GS", "n": 1, "round": "warm", "agg_tps": 60.75, "wall_s": 4.21, "gen": 256, "per_stream_tps": [62.82], "md5": ["8e312d7bdd"], "t0": 1796580377.9639845, "t1": 1796580382.1782784}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 1, "agg_tps": 61.17, "wall_s": 4.18, "gen": 256, "per_stream_tps": [63.39], "md5": ["8e312d7bdd"], "t0": 1796580382.1786728, "t1": 1796580386.363521}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 2, "agg_tps": 61.57, "wall_s": 4.16, "gen": 256, "per_stream_tps": [63.07], "md5": ["8e312d7bdd"], "t0": 1796580386.3639004, "t1": 1796580390.5219853}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 3, "agg_tps": 61.77, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.29], "md5": ["8e312d7bdd"], "t0": 1796580390.5223377, "t1": 1796580394.666503}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 4, "agg_tps": 61.54, "wall_s": 4.16, "gen": 256, "per_stream_tps": [63.05], "md5": ["8e312d7bdd"], "t0": 1796580394.6668482, "t1": 1796580398.8264472}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 5, "agg_tps": 61.7, "wall_s": 4.15, "gen": 256, "per_stream_tps": [63.22], "md5": ["8e312d7bdd"], "t0": 1796580398.826859, "t1": 1796580402.976117}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 6, "agg_tps": 61.68, "wall_s": 4.15, "gen": 256, "per_stream_tps": [63.19], "md5": ["8e312d7bdd"], "t0": 1796580402.976489, "t1": 1796580407.1267602}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 7, "agg_tps": 61.65, "wall_s": 4.15, "gen": 256, "per_stream_tps": [63.18], "md5": ["8e312d7bdd"], "t0": 1796580407.1271002, "t1": 1796580411.2797592}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 8, "agg_tps": 61.78, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.31], "md5": ["8e312d7bdd"], "t0": 1796580411.2801144, "t1": 1796580415.4237018}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 9, "agg_tps": 61.59, "wall_s": 4.16, "gen": 256, "per_stream_tps": [63.11], "md5": ["8e312d7bdd"], "t0": 1796580415.4240482, "t1": 1796580419.5808003}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 10, "agg_tps": 61.84, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.37], "md5": ["8e312d7bdd"], "t0": 1796580419.5811298, "t1": 1796580423.721072}
+md5 gate: PASS
+CUDA errors: 0
+lowest MemAvailable 142927 MiB; CANARY-DONE rc=0
+== abnew
+health after 21x2s
+{"kind": "conc", "tag": "GS", "n": 1, "round": "warm", "agg_tps": 60.91, "wall_s": 4.2, "gen": 256, "per_stream_tps": [63.01], "md5": ["8e312d7bdd"], "t0": 1796580470.8799016, "t1": 1796580475.0826783}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 1, "agg_tps": 61.44, "wall_s": 4.17, "gen": 256, "per_stream_tps": [63.7], "md5": ["8e312d7bdd"], "t0": 1796580475.083048, "t1": 1796580479.2497094}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 2, "agg_tps": 61.82, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.35], "md5": ["8e312d7bdd"], "t0": 1796580479.2500796, "t1": 1796580483.3910263}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 3, "agg_tps": 62.03, "wall_s": 4.13, "gen": 256, "per_stream_tps": [63.57], "md5": ["8e312d7bdd"], "t0": 1796580483.3913813, "t1": 1796580487.5185158}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 4, "agg_tps": 61.83, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.36], "md5": ["8e312d7bdd"], "t0": 1796580487.518865, "t1": 1796580491.6591723}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 5, "agg_tps": 61.97, "wall_s": 4.13, "gen": 256, "per_stream_tps": [63.52], "md5": ["8e312d7bdd"], "t0": 1796580491.6595354, "t1": 1796580495.790356}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 6, "agg_tps": 61.95, "wall_s": 4.13, "gen": 256, "per_stream_tps": [63.48], "md5": ["8e312d7bdd"], "t0": 1796580495.790702, "t1": 1796580499.9233747}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 7, "agg_tps": 61.89, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.44], "md5": ["8e312d7bdd"], "t0": 1796580499.9237683, "t1": 1796580504.0602496}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 8, "agg_tps": 62.04, "wall_s": 4.13, "gen": 256, "per_stream_tps": [63.58], "md5": ["8e312d7bdd"], "t0": 1796580504.0606127, "t1": 1796580508.1867025}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 9, "agg_tps": 61.85, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.4], "md5": ["8e312d7bdd"], "t0": 1796580508.1870513, "t1": 1796580512.3257687}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 10, "agg_tps": 62.09, "wall_s": 4.12, "gen": 256, "per_stream_tps": [63.63], "md5": ["8e312d7bdd"], "t0": 1796580512.326095, "t1": 1796580516.449043}
+md5 gate: PASS
+CUDA errors: 0
+lowest MemAvailable 142894 MiB; CANARY-DONE rc=0
+== abold2
+health after 22x2s
+{"kind": "conc", "tag": "GS", "n": 1, "round": "warm", "agg_tps": 60.67, "wall_s": 4.22, "gen": 256, "per_stream_tps": [62.74], "md5": ["8e312d7bdd"], "t0": 1796580565.4449952, "t1": 1796580569.6643074}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 1, "agg_tps": 61.11, "wall_s": 4.19, "gen": 256, "per_stream_tps": [63.32], "md5": ["8e312d7bdd"], "t0": 1796580569.6647186, "t1": 1796580573.8541946}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 2, "agg_tps": 61.51, "wall_s": 4.16, "gen": 256, "per_stream_tps": [63.01], "md5": ["8e312d7bdd"], "t0": 1796580573.8545728, "t1": 1796580578.0167477}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 3, "agg_tps": 61.72, "wall_s": 4.15, "gen": 256, "per_stream_tps": [63.23], "md5": ["8e312d7bdd"], "t0": 1796580578.0171423, "t1": 1796580582.165141}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 4, "agg_tps": 61.48, "wall_s": 4.16, "gen": 256, "per_stream_tps": [62.98], "md5": ["8e312d7bdd"], "t0": 1796580582.1654994, "t1": 1796580586.3294482}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 5, "agg_tps": 61.66, "wall_s": 4.15, "gen": 256, "per_stream_tps": [63.18], "md5": ["8e312d7bdd"], "t0": 1796580586.3297863, "t1": 1796580590.4816673}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 6, "agg_tps": 61.59, "wall_s": 4.16, "gen": 256, "per_stream_tps": [63.11], "md5": ["8e312d7bdd"], "t0": 1796580590.482028, "t1": 1796580594.6385853}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 7, "agg_tps": 61.56, "wall_s": 4.16, "gen": 256, "per_stream_tps": [63.1], "md5": ["8e312d7bdd"], "t0": 1796580594.6389349, "t1": 1796580598.7971663}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 8, "agg_tps": 61.69, "wall_s": 4.15, "gen": 256, "per_stream_tps": [63.21], "md5": ["8e312d7bdd"], "t0": 1796580598.7975483, "t1": 1796580602.9472892}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 9, "agg_tps": 61.5, "wall_s": 4.16, "gen": 256, "per_stream_tps": [63.04], "md5": ["8e312d7bdd"], "t0": 1796580602.9476426, "t1": 1796580607.1099126}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 10, "agg_tps": 61.8, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.32], "md5": ["8e312d7bdd"], "t0": 1796580607.1102486, "t1": 1796580611.2529194}
+md5 gate: PASS
+CUDA errors: 0
+lowest MemAvailable 142851 MiB; CANARY-DONE rc=0
+== abnew2
+health after 21x2s
+{"kind": "conc", "tag": "GS", "n": 1, "round": "warm", "agg_tps": 60.91, "wall_s": 4.2, "gen": 256, "per_stream_tps": [63.0], "md5": ["8e312d7bdd"], "t0": 1796580658.8330932, "t1": 1796580663.0360403}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 1, "agg_tps": 61.43, "wall_s": 4.17, "gen": 256, "per_stream_tps": [63.68], "md5": ["8e312d7bdd"], "t0": 1796580663.0364404, "t1": 1796580667.2038167}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 2, "agg_tps": 61.8, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.32], "md5": ["8e312d7bdd"], "t0": 1796580667.204241, "t1": 1796580671.3469274}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 3, "agg_tps": 62.04, "wall_s": 4.13, "gen": 256, "per_stream_tps": [63.58], "md5": ["8e312d7bdd"], "t0": 1796580671.347278, "t1": 1796580675.4735754}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 4, "agg_tps": 61.78, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.31], "md5": ["8e312d7bdd"], "t0": 1796580675.4739275, "t1": 1796580679.6179385}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 5, "agg_tps": 61.93, "wall_s": 4.13, "gen": 256, "per_stream_tps": [63.48], "md5": ["8e312d7bdd"], "t0": 1796580679.6182842, "t1": 1796580683.7522094}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 6, "agg_tps": 61.9, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.44], "md5": ["8e312d7bdd"], "t0": 1796580683.7525954, "t1": 1796580687.8884034}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 7, "agg_tps": 61.86, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.43], "md5": ["8e312d7bdd"], "t0": 1796580687.888784, "t1": 1796580692.0268495}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 8, "agg_tps": 61.97, "wall_s": 4.13, "gen": 256, "per_stream_tps": [63.52], "md5": ["8e312d7bdd"], "t0": 1796580692.027187, "t1": 1796580696.1581986}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 9, "agg_tps": 61.79, "wall_s": 4.14, "gen": 256, "per_stream_tps": [63.34], "md5": ["8e312d7bdd"], "t0": 1796580696.1586401, "t1": 1796580700.3020012}
+{"kind": "conc", "tag": "GS", "n": 1, "round": 10, "agg_tps": 62.04, "wall_s": 4.13, "gen": 256, "per_stream_tps": [63.6], "md5": ["8e312d7bdd"], "t0": 1796580700.3023868, "t1": 1796580704.4289343}
+md5 gate: PASS
+CUDA errors: 0
+lowest MemAvailable 142941 MiB; CANARY-DONE rc=0

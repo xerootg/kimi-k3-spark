@@ -1,0 +1,60 @@
+== N0
+6.37.496.604 I fill_late: expert store: split GEMV: 40918 early lookups, 7.3 of 8 experts complete at the early lookup, 0.84 read under the early matmul (1 rows), 18175 lookups with more misses (0.77 records read at the early lookup), plan 1.088 ms, wait at the real lookup 0.60 ms, 0 early lookups without a real one
+8.35.912.585 I fill_late: expert store: 370318 lookups, hit rate 78.8%, 1204.0 GB read for decode, 545.1 GB for prefill
+8.35.912.589 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.07 ms (1.7 records, 388.76 GB/s), between fills 346.66 ms
+8.35.912.597 I fill_late: expert store: split GEMV: 44973 early lookups, 7.3 of 8 experts complete at the early lookup, 0.85 read under the early matmul (1 rows), 20827 lookups with more misses (0.84 records read at the early lookup), plan 1.169 ms, wait at the real lookup 0.61 ms, 0 early lookups without a real one
+8.52.940.997 I llama_moe_cache: ubatch <= 8: hits = 310898, misses = 84979, hit rate = 78.53%, uploaded = 1244192.12 MiB
+8.52.941.002 I llama_moe_cache: ubatch  > 8: hits = 1213, misses = 1860, hit rate = 39.47%, uploaded = 27040.12 MiB
+8.52.941.005 I llama_moe_cache: expert store: per layer fill: plan 0.00 ms, reads 0.06 ms (1.8 records, 430.42 GB/s), between fills 346.66 ms
+8.52.941.026 I llama_moe_cache: expert store: split GEMV: 48552 early lookups, 7.3 of 8 experts complete at the early lookup, 0.85 read under the early matmul (1 rows), 23086 lookups with more misses (0.89 records read at the early lookup), plan 1.231 ms, wait at the real lookup 0.61 ms, 0 early lookups without a real one
+8.53.381.980 I host bank hooks: early=48552/59787.912ms real=48971/77579.002ms post=42/143.521ms idle_sleeps=4089602 lean=1
+== N1
+4.40.939.882 I fill_late: expert store: remote box 1 (<nuc>, up): 7723 posts, 1.00 rows per post, 7648 rows placed, 75 requests short (75 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.69 p90 0.88 p99 2.16 ms (7648 replies); 1 connects, 0 drops (0 stale)
+4.57.747.131 I llama_moe_cache: ubatch <= 8: hits = 294033, misses = 82035, hit rate = 78.19%, uploaded = 1201349.06 MiB
+4.57.747.135 I llama_moe_cache: ubatch  > 8: hits = 1222, misses = 1851, hit rate = 39.77%, uploaded = 26910.69 MiB
+4.57.747.137 I llama_moe_cache: expert store: per layer fill: plan 0.00 ms, reads 0.15 ms (1.7 records, 177.29 GB/s), between fills 5.92 ms
+4.57.747.145 I llama_moe_cache: expert store: split GEMV: 48174 early lookups, 7.0 of 8 experts complete at the early lookup, 0.58 read under the early matmul (1 rows), 28129 lookups with more misses (1.03 records read at the early lookup), plan 1.340 ms, wait at the real lookup 0.36 ms, 0 early lookups without a real one
+4.57.747.146 I llama_moe_cache: expert store: remote experts: 19916 layers with candidates, 107 of them read some locally; wait at the real lookup 0.027 ms per layer with candidates
+4.57.747.452 I llama_moe_cache: expert store: remote box 0 (<nuc>, up): 11575 posts, 1.00 rows per post, 11553 rows placed, 22 requests short (22 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.56 p90 0.66 p99 1.04 ms (11553 replies); 1 connects, 0 drops (0 stale)
+4.57.747.636 I llama_moe_cache: expert store: remote box 1 (<nuc>, up): 8341 posts, 1.00 rows per post, 8256 rows placed, 85 requests short (85 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.69 p90 0.89 p99 2.16 ms (8256 replies); 1 connects, 0 drops (0 stale)
+4.57.934.657 I host bank hooks: early=48174/64583.649ms real=48971/68422.565ms post=252/243.823ms idle_sleeps=907673 lean=1
+== N2
+4.58.924.135 I fill_late: expert store: remote box 1 (<nuc>, up): 8062 posts, 64.04 rows per post, 516184 rows placed, 102 requests short (102 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.68 p90 0.87 p99 2.12 ms (7624 replies); 1 connects, 0 drops (0 stale)
+5.15.756.510 I llama_moe_cache: ubatch <= 8: hits = 294032, misses = 82064, hit rate = 78.18%, uploaded = 1201773.81 MiB
+5.15.756.516 I llama_moe_cache: ubatch  > 8: hits = 1222, misses = 1851, hit rate = 39.77%, uploaded = 26910.69 MiB
+5.15.756.517 I llama_moe_cache: expert store: per layer fill: plan 0.00 ms, reads 0.15 ms (1.7 records, 176.81 GB/s), between fills 6.59 ms
+5.15.756.526 I llama_moe_cache: expert store: split GEMV: 48174 early lookups, 7.0 of 8 experts complete at the early lookup, 0.58 read under the early matmul (1 rows), 28150 lookups with more misses (1.03 records read at the early lookup), plan 1.340 ms, wait at the real lookup 0.36 ms, 0 early lookups without a real one
+5.15.756.527 I llama_moe_cache: expert store: remote experts: 19919 layers with candidates, 138 of them read some locally; wait at the real lookup 0.030 ms per layer with candidates
+5.15.756.844 I llama_moe_cache: expert store: remote box 0 (<nuc>, up): 11911 posts, 38.79 rows per post, 462016 rows placed, 25 requests short (25 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.57 p90 0.67 p99 1.05 ms (11550 replies); 1 connects, 0 drops (0 stale)
+5.15.757.019 I llama_moe_cache: expert store: remote box 1 (<nuc>, up): 8680 posts, 59.55 rows per post, 516791 rows placed, 113 requests short (113 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.68 p90 0.87 p99 2.14 ms (8231 replies); 1 connects, 0 drops (0 stale)
+5.15.920.200 I host bank hooks: early=48174/64587.787ms real=48971/86041.528ms post=252/217.285ms idle_sleeps=914241 lean=1
+== S4
+2.57.375.391 I fill_late: expert store: split GEMV: 40918 early lookups, 6.6 of 8 experts complete at the early lookup, 1.57 read under the early matmul (4 rows), 1061 lookups with more misses (0.03 records read at the early lookup), plan 0.061 ms, wait at the real lookup 1.46 ms, 0 early lookups without a real one
+4.39.036.543 I fill_late: expert store: 370318 lookups, hit rate 78.8%, 1204.3 GB read for decode, 545.1 GB for prefill
+4.39.036.547 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.06 ms (1.7 records, 430.09 GB/s), between fills 7.91 ms
+4.39.036.555 I fill_late: expert store: split GEMV: 44973 early lookups, 6.5 of 8 experts complete at the early lookup, 1.64 read under the early matmul (4 rows), 1614 lookups with more misses (0.05 records read at the early lookup), plan 0.081 ms, wait at the real lookup 1.54 ms, 0 early lookups without a real one
+4.55.920.108 I llama_moe_cache: ubatch <= 8: hits = 310883, misses = 84994, hit rate = 78.53%, uploaded = 1244469.38 MiB
+4.55.920.112 I llama_moe_cache: ubatch  > 8: hits = 1213, misses = 1860, hit rate = 39.47%, uploaded = 27040.12 MiB
+4.55.920.114 I llama_moe_cache: expert store: per layer fill: plan 0.00 ms, reads 0.06 ms (1.8 records, 476.17 GB/s), between fills 7.91 ms
+4.55.920.123 I llama_moe_cache: expert store: split GEMV: 48552 early lookups, 6.5 of 8 experts complete at the early lookup, 1.68 read under the early matmul (4 rows), 2108 lookups with more misses (0.06 records read at the early lookup), plan 0.098 ms, wait at the real lookup 1.58 ms, 0 early lookups without a real one
+4.56.409.013 I host bank hooks: early=48552/4773.230ms real=48971/122947.473ms post=42/82.514ms idle_sleeps=1029470 lean=1
+== S4N
+4.03.721.489 I fill_late: expert store: remote box 1 (<nuc>, up): 29975 posts, 1.46 rows per post, 42993 rows placed, 480 requests short (768 rows read locally, 1 partial replies, 0 NaN rows), 0 unsent, 1 breaker trips; RTT p50 0.73 p90 1.29 p99 2.22 ms (16384 replies); 1 connects, 0 drops (0 stale)
+4.17.459.358 I llama_moe_cache: ubatch <= 8: hits = 244947, misses = 40423, hit rate = 85.83%, uploaded = 591351.25 MiB
+4.17.459.362 I llama_moe_cache: ubatch  > 8: hits = 1190, misses = 1883, hit rate = 38.72%, uploaded = 27372.56 MiB
+4.17.459.364 I llama_moe_cache: expert store: per layer fill: plan 0.00 ms, reads 0.14 ms (0.9 records, 93.90 GB/s), between fills 6.68 ms
+4.17.459.372 I llama_moe_cache: expert store: split GEMV: 48174 early lookups, 5.1 of 8 experts complete at the early lookup, 0.54 read under the early matmul (4 rows), 7016 lookups with more misses (0.20 records read at the early lookup), plan 0.273 ms, wait at the real lookup 0.50 ms, 0 early lookups without a real one
+4.17.459.373 I llama_moe_cache: expert store: remote experts: 46860 layers with candidates, 674 of them read some locally; wait at the real lookup 0.202 ms per layer with candidates
+4.17.459.808 I llama_moe_cache: expert store: remote box 0 (<nuc>, up): 38503 posts, 1.66 rows per post, 63573 rows placed, 125 requests short (232 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.70 p90 1.08 p99 1.50 ms (16384 replies); 1 connects, 0 drops (0 stale)
+4.17.460.195 I llama_moe_cache: expert store: remote box 1 (<nuc>, up): 32586 posts, 1.47 rows per post, 46934 rows placed, 549 requests short (881 rows read locally, 2 partial replies, 0 NaN rows), 0 unsent, 1 breaker trips; RTT p50 0.74 p90 1.31 p99 2.31 ms (16384 replies); 1 connects, 0 drops (0 stale)
+4.17.948.904 I host bank hooks: early=48174/13182.793ms real=48971/83943.647ms post=252/225.605ms idle_sleeps=954213 lean=1
+== S8N
+3.56.242.076 I fill_late: expert store: remote box 1 (<nuc>, up): 33469 posts, 1.68 rows per post, 55231 rows placed, 482 requests short (968 rows read locally, 7 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.85 p90 1.42 p99 2.30 ms (16384 replies); 1 connects, 0 drops (0 stale)
+4.07.880.744 I llama_moe_cache: ubatch <= 8: hits = 231659, misses = 25509, hit rate = 90.08%, uploaded = 373396.56 MiB
+4.07.880.749 I llama_moe_cache: ubatch  > 8: hits = 1195, misses = 1878, hit rate = 38.89%, uploaded = 27299.00 MiB
+4.07.880.751 I llama_moe_cache: expert store: per layer fill: plan 0.00 ms, reads 0.14 ms (0.6 records, 60.91 GB/s), between fills 5.69 ms
+4.07.880.759 I llama_moe_cache: expert store: split GEMV: 48174 early lookups, 4.7 of 8 experts complete at the early lookup, 0.42 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.008 ms, wait at the real lookup 0.40 ms, 0 early lookups without a real one
+4.07.880.760 I llama_moe_cache: expert store: remote experts: 47236 layers with candidates, 668 of them read some locally; wait at the real lookup 0.341 ms per layer with candidates
+4.07.881.218 I llama_moe_cache: expert store: remote box 0 (<nuc>, up): 40873 posts, 1.92 rows per post, 78316 rows placed, 131 requests short (289 rows read locally, 3 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.74 p90 1.20 p99 1.69 ms (16384 replies); 1 connects, 0 drops (0 stale)
+4.07.881.602 I llama_moe_cache: expert store: remote box 1 (<nuc>, up): 36375 posts, 1.69 rows per post, 60393 rows placed, 540 requests short (1094 rows read locally, 8 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.86 p90 1.47 p99 2.34 ms (16384 replies); 1 connects, 0 drops (0 stale)
+4.08.283.059 I host bank hooks: early=48174/404.185ms real=48971/86078.856ms post=252/129.400ms idle_sleeps=989137 lean=1

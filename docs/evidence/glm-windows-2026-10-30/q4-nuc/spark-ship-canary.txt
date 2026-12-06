@@ -1,0 +1,10 @@
+health after 14x2s
+cold22k prompt 21851 314.9 tok/s md5 ac764a84a9
+CUDA0 lines: 7
+{"kind": "conc", "tag": "C80", "n": 1, "round": "warm", "agg_tps": 15.62, "wall_s": 16.39, "gen": 256, "per_stream_tps": [15.93], "md5": ["ce2fc95752"], "t0": 1796521090.5575943, "t1": 1796521106.943832}
+{"kind": "conc", "tag": "C80", "n": 1, "round": 1, "agg_tps": 16.89, "wall_s": 15.16, "gen": 256, "per_stream_tps": [17.22], "md5": ["ce2fc95752"], "t0": 1796521106.9441369, "t1": 1796521122.099255}
+{"kind": "conc", "tag": "C80", "n": 1, "round": 2, "agg_tps": 17.03, "wall_s": 15.04, "gen": 256, "per_stream_tps": [17.37], "md5": ["ce2fc95752"], "t0": 1796521122.0995686, "t1": 1796521137.1355548}
+{"kind": "conc", "tag": "C80", "n": 1, "round": 3, "agg_tps": 17.05, "wall_s": 15.02, "gen": 256, "per_stream_tps": [17.39], "md5": ["ce2fc95752"], "t0": 1796521137.1358376, "t1": 1796521152.1513689}
+{"kind": "depth", "tag": "C80-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 346.9, "prefill_s": 47.32, "decode_n": 128, "decode_tps": 14.4, "md5": "145c14aa8b", "t0": 1796521152.1830966, "t1": 1796521208.3706887}
+md5 gate: PASS
+lowest MemAvailable 20960 MiB; CANARY-DONE
