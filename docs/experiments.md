@@ -3274,3 +3274,43 @@ Q2, no remote tier), right after a 22,021-token prompt finished prefill and a co
 error: an illegal memory access was encountered` in `ggml_backend_cuda_synchronize` from `update_slots`; the pod
 restarted (exit 133) and served again. Long prompts are the coding use case; this is the next bug to chase (the server
 log before the restart is in the pod's previous-container log).
+**State-ids rollout and the warm recheck (2026-12-05/06).** Fork main `d7fdbf2` (xerootg/llama.cpp#6: the fused GDN and
+conv-state paths read the recurrent state ids after ggml-alloc had freed them at the last recurrent layer; the GDN read
+crashed production on a cold 22,021-token prompt, the conv-state read was latent) pinned in #29 and rolled to both GLM
+servers with `GGML_CUDA_FUSE_GDN_STATE_MULTI=1` back on, each after a container canary on its own box that starts with
+the cold crash prompt (answer md5 `ac764a84a9` on both), then the gold fixtures. Warm recheck through the Services the
+next morning, no restarts: Spark 17.34-17.37 tok/s (`ce2fc95752` x5) against 17.48-17.50 before; node-B plateau
+59.6-60.1 (`8e312d7bdd` x17) against 61.7-62.6. The node-B gap is not the image: an interleaved container A/B (old /
+new / old / new, ten rounds each, same snapshot, gold on all 44) gave 62.7-63.4 for the old image and 63.0-63.7 for
+the new one, +0.5 % (MULTI's known gain); the production pod had served thirteen hours of mixed traffic and its HBM
+tier answered 62 % of decode lookups. A long-running pod's figure is not comparable with a fresh pod's. Evidence: [q4-nuc/](evidence/glm-windows-2026-10-30/q4-nuc/)
+(`spark-ship-canary.txt`, `nodeb-canary-and-ab.txt`, `warm-recheck.txt`).
+**Q4 with both NUCs as the warm tier (2026-12-06, legs N0-N2, S4, S4N, S8N; `q4-leg.sh`, fork build, cold start).**
+Warm sets ranked from the routing trace (per layer, the experts ranked 115-178 by selections on one NUC, 179-230 on the
+other; the Spark's Q4 bank holds about 115 per layer; by the trace the bank serves 76.7 % of decode selections, the
+NUCs 14.2 % and 6.4 %, the drive 2.7 %), served by `f53q-mmq`. Evidence: [q4-nuc/](evidence/glm-windows-2026-10-30/q4-nuc/) (`q4-legs-results.jsonl`, `q4-legs-server-lines.txt`). First pass, production settings plus the remote tier:
+decode **6.68 / 6.82 / 6.89 tok/s alone (N0) against 6.68 / 6.80 / 6.87 with both NUCs (N1)**, gold `b2e717fc3e`;
+the boxes placed ~18,000 rows at one row per request and the real lookup waited 0.026 ms per layer for them, so the
+network is not on the critical path (kernel bypass or a user-space NIC driver cannot gain anything at present).
+Remote prefill at 16 experts per box per layer (N2) made the 16k prompt slower (161 against 199 tok/s): the boxes
+become the bottleneck. The stall is the split GEMV's late budget: `LLAMA_EXPERT_STORE_SPLIT_LATE=1` (production, tuned
+on Q2) lets one miss per layer load under the early matmul; at Q4 (~1.6 misses per layer) the others are read
+synchronously in the early lookup (plan 1.23 ms) plus 0.61 ms at the real lookup, about 80 ms of a 147 ms token, and
+the same budget caps the remote rows. SPLIT_LATE=4 alone (S4): 6.78 / 6.90 / 6.94, gold. With both NUCs and
+`LLAMA_EXPERT_STORE_REMOTE_ROWS=8`: SPLIT_LATE=4 (S4N) 8.72 / 8.38 / 8.66, and **SPLIT_LATE=8 (S8N) 9.03 / 9.10 / 9.05
+tok/s, decode after 16k 4.7 -> 7.3**, stall down to 0.008 ms plan and 0.40 ms wait per layer. **Not exact:** with more
+than one remote row per request the answer md5 differs from gold and varies between rounds. The NUC rows at one token
+per step are exact against new GB10 dumps (T = 1, all three type mixes, 0 rows differ in the one-warp order), so the
+fault is in the multi-row or short-reply path. **Fixed the same day (xerootg/llama.cpp#7, merge `101633f`):** when
+some rows of a request did not arrive, the single-token fallback planned only the missing experts, and the LFU cache
+protects only the experts in the current plan, so that plan could evict an expert this layer's late matmul had just
+been handed but not yet run; the late matmul then read another expert's weights. It needs a fallback and a local miss
+in the same layer, impossible with SPLIT_LATE=1 (why N1 and production stayed gold); the NUC server was not involved.
+Shown on the unfixed build with a new `LLAMA_EXPERT_STORE_REMOTE_DISCARD=1` (every reply dropped, every row computed
+on the Spark: md5 varies, 57 late-matmul slots lost) and a 300 us deadline (512 lost). The fallback plan now names the
+layer's local experts too (already resident, no extra reads), and the remote summary line counts lost slots. After the
+fix every leg is gold on every round (`b2e717fc3e`, 16k `145c14aa8b`, 0 slots lost): **SPLIT_LATE=8 with both NUCs and
+REMOTE_ROWS=8, three legs, 9.00-9.08 / 9.04-9.11 / 8.91-9.10 tok/s**; the same with a 300 us deadline (about a quarter
+of layers fall back) 7.30-7.45; DISCARD 5.81-5.93; SPLIT_LATE=1 with the NUCs 6.64-6.85; the Spark alone 6.88-7.08.
+**Q4 single-stream decode with the NUCs: 6.9 -> 9.1 tok/s, bit-exact.** Not yet in production (the image pins the fork
+before #7; production serves Q2).
