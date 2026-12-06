@@ -4519,23 +4519,23 @@ warning: 120	../sysdeps/unix/syscall-template.S: No such file or directory
 #10 0x0000f59d8f28f640 in cuLaunchKernelEx () from /lib/aarch64-linux-gnu/libcuda.so.1
 #11 0x0000f59da2f871e0 in ?? () from /usr/local/cuda/targets/sbsa-linux/lib/libcudart.so.13
 #12 0x0000f59da2fdd4e4 in cudaLaunchKernelExC () from /usr/local/cuda/targets/sbsa-linux/lib/libcudart.so.13
-#13 0x0000f59d98a9e188 in quantize_row_q8_1_cuda(float const*, int const*, void*, ggml_type, long, long, long, long, long, long, long, long, CUstream_st*) () from /home/xero/nt/e121/bin/libggml-cuda.so
-#14 0x0000f59d98a87d9c in ggml_cuda_mul_mat_vec_q(ggml_backend_cuda_context&, ggml_tensor const*, ggml_tensor const*, ggml_tensor const*, ggml_tensor*, ggml_cuda_mm_fusion_args_host const*) () from /home/xero/nt/e121/bin/libggml-cuda.so
-#15 0x0000f59d98963d1c in ggml_cuda_mul_mat(ggml_backend_cuda_context&, ggml_tensor const*, ggml_tensor const*, ggml_tensor*) () from /home/xero/nt/e121/bin/libggml-cuda.so
-#16 0x0000f59d98965d20 in ggml_cuda_compute_forward(ggml_backend_cuda_context&, ggml_tensor*) () from /home/xero/nt/e121/bin/libggml-cuda.so
-#17 0x0000f59d9896c16c in ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context*, ggml_cgraph*, bool, bool, void const*) () from /home/xero/nt/e121/bin/libggml-cuda.so
-#18 0x0000f59d9896ed3c in ggml_backend_cuda_graph_compute(ggml_backend*, ggml_cgraph*) () from /home/xero/nt/e121/bin/libggml-cuda.so
-#19 0x0000f59da41e078c in ggml_backend_sched_graph_compute_async () from /home/xero/nt/e121/bin/libggml-base.so.0
-#20 0x0000f59da44ba49c in llama_context::graph_compute(ggml_cgraph*, bool) () from /home/xero/nt/e121/bin/libllama.so.0
-#21 0x0000f59da44bed88 in llama_context::process_ubatch(llama_ubatch const&, llm_graph_type, llama_memory_context_i*, ggml_status&) () from /home/xero/nt/e121/bin/libllama.so.0
-#22 0x0000f59da44ca6a8 in llama_context::decode(llama_batch_ext const&) () from /home/xero/nt/e121/bin/libllama.so.0
-#23 0x0000f59da52fbe0c in std::_Function_handler<void (), server_context_impl::decode(int&, int)::{lambda()#1}>::_M_invoke(std::_Any_data const&) () from /home/xero/nt/e121/bin/libllama-server-impl.so
-#24 0x0000f59da52b9988 in server_queue::yield_to_queue(std::function<void ()>&&) () from /home/xero/nt/e121/bin/libllama-server-impl.so
-#25 0x0000f59da530ebf8 in server_context_impl::decode(int&, int) () from /home/xero/nt/e121/bin/libllama-server-impl.so
-#26 0x0000f59da532573c in server_context_impl::update_slots() () from /home/xero/nt/e121/bin/libllama-server-impl.so
-#27 0x0000f59da52bac60 in server_queue::start_loop(long) () from /home/xero/nt/e121/bin/libllama-server-impl.so
-#28 0x0000f59da52670bc in llama_server(common_params&, int, char**, server_child&) () from /home/xero/nt/e121/bin/libllama-server-impl.so
-#29 0x0000f59da5268998 in llama_server(int, char**) () from /home/xero/nt/e121/bin/libllama-server-impl.so
+#13 0x0000f59d98a9e188 in quantize_row_q8_1_cuda(float const*, int const*, void*, ggml_type, long, long, long, long, long, long, long, long, CUstream_st*) () from ~/nt/e121/bin/libggml-cuda.so
+#14 0x0000f59d98a87d9c in ggml_cuda_mul_mat_vec_q(ggml_backend_cuda_context&, ggml_tensor const*, ggml_tensor const*, ggml_tensor const*, ggml_tensor*, ggml_cuda_mm_fusion_args_host const*) () from ~/nt/e121/bin/libggml-cuda.so
+#15 0x0000f59d98963d1c in ggml_cuda_mul_mat(ggml_backend_cuda_context&, ggml_tensor const*, ggml_tensor const*, ggml_tensor*) () from ~/nt/e121/bin/libggml-cuda.so
+#16 0x0000f59d98965d20 in ggml_cuda_compute_forward(ggml_backend_cuda_context&, ggml_tensor*) () from ~/nt/e121/bin/libggml-cuda.so
+#17 0x0000f59d9896c16c in ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context*, ggml_cgraph*, bool, bool, void const*) () from ~/nt/e121/bin/libggml-cuda.so
+#18 0x0000f59d9896ed3c in ggml_backend_cuda_graph_compute(ggml_backend*, ggml_cgraph*) () from ~/nt/e121/bin/libggml-cuda.so
+#19 0x0000f59da41e078c in ggml_backend_sched_graph_compute_async () from ~/nt/e121/bin/libggml-base.so.0
+#20 0x0000f59da44ba49c in llama_context::graph_compute(ggml_cgraph*, bool) () from ~/nt/e121/bin/libllama.so.0
+#21 0x0000f59da44bed88 in llama_context::process_ubatch(llama_ubatch const&, llm_graph_type, llama_memory_context_i*, ggml_status&) () from ~/nt/e121/bin/libllama.so.0
+#22 0x0000f59da44ca6a8 in llama_context::decode(llama_batch_ext const&) () from ~/nt/e121/bin/libllama.so.0
+#23 0x0000f59da52fbe0c in std::_Function_handler<void (), server_context_impl::decode(int&, int)::{lambda()#1}>::_M_invoke(std::_Any_data const&) () from ~/nt/e121/bin/libllama-server-impl.so
+#24 0x0000f59da52b9988 in server_queue::yield_to_queue(std::function<void ()>&&) () from ~/nt/e121/bin/libllama-server-impl.so
+#25 0x0000f59da530ebf8 in server_context_impl::decode(int&, int) () from ~/nt/e121/bin/libllama-server-impl.so
+#26 0x0000f59da532573c in server_context_impl::update_slots() () from ~/nt/e121/bin/libllama-server-impl.so
+#27 0x0000f59da52bac60 in server_queue::start_loop(long) () from ~/nt/e121/bin/libllama-server-impl.so
+#28 0x0000f59da52670bc in llama_server(common_params&, int, char**, server_child&) () from ~/nt/e121/bin/libllama-server-impl.so
+#29 0x0000f59da5268998 in llama_server(int, char**) () from ~/nt/e121/bin/libllama-server-impl.so
 #30 0x0000f59da4d584c4 in __libc_start_call_main (main=main@entry=0xac1ac57d0f40 <main>, argc=argc@entry=46, argv=argv@entry=0xffffcd6626a8) at ../sysdeps/nptl/libc_start_call_main.h:58
 warning: 58	../sysdeps/nptl/libc_start_call_main.h: No such file or directory
 #31 0x0000f59da4d58598 in __libc_start_main_impl (main=0xac1ac57d0f40 <main>, argc=46, argv=0xffffcd6626a8, init=<optimized out>, fini=<optimized out>, rtld_fini=<optimized out>, stack_end=<optimized out>) at ../csu/libc-start.c:360

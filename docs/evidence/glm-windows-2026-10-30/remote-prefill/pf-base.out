@@ -14,6 +14,6 @@ RUN 2 prompt 12790 tok 236.5 tok/s prompt_ms 54079 decode 9.83 tok/s md5 ac764a8
 2.19.944.136 I prefill pass: mode bank layers 42 plan 0.721 ms read 3668.470 ms copy 0 ms upload 0.000 ms bytes 46577942528 MUL_MAT_ID -1.000 ms
 2.24.187.471 I prefill pass: mode bank layers 42 plan 0.275 ms read 2772.707 ms copy 0 ms upload 0.000 ms bytes 36062101504 MUL_MAT_ID -1.000 ms
 2.32.563.843 I prefill pass: mode bank layers 42 plan 0.670 ms read 3677.852 ms copy 0 ms upload 0.000 ms bytes 46752333824 MUL_MAT_ID -1.000 ms
-/home/xero/kf/win/pf-leg.sh: line 35: 2892181 Segmentation fault      (core dumped) env $PROD_ENV $EXTRA $BIN $ARGS > $OUT/server-$TAG.log 2>&1
+~/kf/win/pf-leg.sh: line 35: 2892181 Segmentation fault      (core dumped) env $PROD_ENV $EXTRA $BIN $ARGS > $OUT/server-$TAG.log 2>&1
 1.38.693.744 I fill_late: expert store: 34613 lookups, hit rate 77.3%, 120.8 GB read for decode, 371.3 GB for prefill
 lowest MemAvailable 18042 MiB; PF-LEG-DONE base 21:44:08

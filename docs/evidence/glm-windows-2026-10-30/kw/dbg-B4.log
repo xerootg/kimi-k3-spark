@@ -3,5 +3,5 @@
 LEG-FAIL B4 died
 0.12.568.437 W load_tensors: madvise(MADV_PAGEOUT) failed for 4 of 4 mappings: Cannot allocate memory
 1.22.789.116 E run_staged: expert store: device bank: copying a record of 10878976 bytes to the device failed
-/home/xero/kf/src/src/llama-moe-cache.cpp:4959: expert store: read failed for layer 11: Success
+~/kf/src/src/llama-moe-cache.cpp:4959: expert store: read failed for layer 11: Success
 lowest MemAvailable 14709 MiB; KW-LEG-DONE B4 19:20:03

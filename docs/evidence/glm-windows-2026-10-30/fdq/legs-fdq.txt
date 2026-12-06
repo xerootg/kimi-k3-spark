@@ -112,7 +112,7 @@ CMake Warning:
     FETCHCONTENT_FULLY_DISCONNECTED
 
 
--- Build files have been written to: /home/xero/llama-k3-fdq/build-fdq
+-- Build files have been written to: ~/llama-k3-fdq/build-fdq
 [  1%] Building C object ggml/src/CMakeFiles/ggml-base.dir/ggml.c.o
 [  1%] Building CXX object vendor/hash/CMakeFiles/vendor-hash.dir/hash.cpp.o
 [  1%] Building CXX object ggml/src/CMakeFiles/ggml-base.dir/ggml-backend.cpp.o
@@ -121,7 +121,7 @@ CMake Warning:
 [  1%] Provisioning UI assets
 [  1%] Building CXX object common/CMakeFiles/llama-common-base.dir/build-info.cpp.o
 [  1%] Building CXX object vendor/cpp-httplib/CMakeFiles/cpp-httplib.dir/httplib.cpp.o
-CMake Warning at /home/xero/llama-k3-fdq/scripts/ui-assets.cmake:584 (message):
+CMake Warning at ~/llama-k3-fdq/scripts/ui-assets.cmake:584 (message):
   UI: no assets available - building without an embedded UI.  In a
   disconnected environment, download the pre-built UI from a llama.cpp
   release at https://github.com/ggml-org/llama.cpp/releases and extract to

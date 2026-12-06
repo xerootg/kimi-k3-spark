@@ -132,7 +132,7 @@ Changes:
   Stage test forces mode 2 even if the caller exported another exact mode.
 
 Local gates (from checkout root):
-  MUFU_DIR=/home/xero/glm53-work/mufu ./tools/glm53/test-parallel.sh
+  MUFU_DIR=~/glm53-work/mufu ./tools/glm53/test-parallel.sh
   L75: 32 cases, 256 expert rows; differing words g/u/h/dn=0/0/0/0
   quantizer: 67584 real-MUFU blocks, scalar/subgroup bit-identical PASS
   PASS: 96 CUDA dump cases, all recorded ids, all g/u/h/dn words bit-identical with real MUFU tables
@@ -140,7 +140,7 @@ Local gates (from checkout root):
   Exit 0; no compiler diagnostics (includes the production kernels).
   ./tools/glm53/test-parallel-sycl.sh
   permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
-  tools/glm53/test-parallel/test-parallel-sycl /home/xero/glm53-work/mufu tools/glm53/records evidence/cuda-dumps
+  tools/glm53/test-parallel/test-parallel-sycl ~/glm53-work/mufu tools/glm53/records evidence/cuda-dumps
   error: No device of requested type 'info::device_type::gpu' available.
   bash -n tools/glm53/test-parallel-sycl.sh; git diff --check
   Exit 0; no output.
@@ -192,7 +192,7 @@ Changes:
   dumps; previously only x/ids/dn/kind were copied, leaving stage inputs absent.
 
 Local tests, from checkout root:
-  MUFU_DIR=/home/xero/glm53-work/mufu ./tools/glm53/test-parallel.sh
+  MUFU_DIR=~/glm53-work/mufu ./tools/glm53/test-parallel.sh
 Last lines (tools/glm53/test-parallel/cpu-fix.log):
   L75: 32 cases, 256 expert rows; differing words g/u/h/dn=0/0/0/0
   quantizer: 67584 real-MUFU blocks, scalar/subgroup bit-identical PASS
@@ -200,7 +200,7 @@ Last lines (tools/glm53/test-parallel/cpu-fix.log):
 Binary16 check passed all expansions, signed rounding boundaries and 1000000
 random FP32 inputs against native CPU half conversion (including NaN payloads).
 
-  SYCL_CXX=/opt/intel/oneapi/compiler/latest/bin/icpx ./tools/glm53/test-parallel-sycl.sh --inside /home/xero/glm53-work/mufu tools/glm53/records evidence/cuda-dumps
+  SYCL_CXX=/opt/intel/oneapi/compiler/latest/bin/icpx ./tools/glm53/test-parallel-sycl.sh --inside ~/glm53-work/mufu tools/glm53/records evidence/cuda-dumps
 Build succeeds; runtime exits 1. Last output (sycl-fix.log):
   error: No device of requested type 'info::device_type::gpu' available.
   ./tools/glm53/test-parallel-sycl.sh

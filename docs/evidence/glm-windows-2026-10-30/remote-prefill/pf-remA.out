@@ -1,4 +1,4 @@
-=== LEG remA extra=[LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:47391 LLAMA_EXPERT_STORE_REMOTE_SET=/home/xero/nd/q4/wire.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_PREFILL=0] ntok=4096 21:47:00
+=== LEG remA extra=[LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:47391 LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/q4/wire.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_PREFILL=0] ntok=4096 21:47:00
 READY remA after 24s
 RUN 1 prompt 3205 tok 195.7 tok/s prompt_ms 16379 decode 8.0 tok/s md5 ac764a84a9
 RUN 2 prompt 3205 tok 209.3 tok/s prompt_ms 15310 decode 9.86 tok/s md5 ac764a84a9
@@ -14,6 +14,6 @@ RUN 2 prompt 3205 tok 209.3 tok/s prompt_ms 15310 decode 9.86 tok/s md5 ac764a84
 0.56.177.424 I fill_late: expert store: remote box 0 (<nuc2-ip>:47391, up): 3 posts, 1.33 rows per post, 4 rows placed, 0 requests short (0 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.98 p90 0
 1.03.490.505 I prefill pass: mode bank layers 42 plan 0.348 ms read 4626.563 ms copy 0 ms upload 0.000 ms bytes 60505915392 MUL_MAT_ID -1.000 ms
 1.11.259.970 I prefill pass: mode bank layers 42 plan 0.608 ms read 3777.364 ms copy 0 ms upload 0.000 ms bytes 48451289088 MUL_MAT_ID -1.000 ms
-/home/xero/kf/win/pf-leg.sh: line 35: 2896634 Segmentation fault      (core dumped) env $PROD_ENV $EXTRA $BIN $ARGS > $OUT/server-$TAG.log 2>&1
+~/kf/win/pf-leg.sh: line 35: 2896634 Segmentation fault      (core dumped) env $PROD_ENV $EXTRA $BIN $ARGS > $OUT/server-$TAG.log 2>&1
 0.56.177.395 I fill_late: expert store: 34501 lookups, hit rate 77.3%, 120.3 GB read for decode, 117.8 GB for prefill
 lowest MemAvailable 18256 MiB; PF-LEG-DONE remA 21:48:19

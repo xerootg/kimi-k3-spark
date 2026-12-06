@@ -17,8 +17,8 @@ import time
 import urllib.request
 
 STORE = '/srv/glm-5.3/store/glm53-q2-v2.k3xs'
-BUNDLE = '/home/xero/k3-bitexact/sycl/lib'
-MUFU = '/home/xero/glm53-mufu'
+BUNDLE = os.path.expanduser('~/k3-bitexact/sycl/lib')
+MUFU = os.path.expanduser('~/glm53-mufu')
 
 def run(*cmd, **kw):
     return sp.run(cmd, check=True, **kw)
@@ -215,7 +215,7 @@ def probe(a, w):
             print(f'k={k} n=200 p50={times[99]:.3f} ms p99={times[197]:.3f} ms gids={gids[:k]}')
 
 def build(w):
-    tree = Path('/home/xero/llama-k3-bs')
+    tree = Path.home() / 'llama-k3-bs'
     source = tree / 'llama/src/llama-moe-cache.cpp'
     if not source.exists():
         source = tree / 'src/llama-moe-cache.cpp'
@@ -268,7 +268,7 @@ def ab(a, w):
             env.update(LLAMA_EXPERT_STORE_REMOTE=f'{a.ip}:{a.port}', LLAMA_EXPERT_STORE_REMOTE_SET=str(w / 'remote.set'),
                        LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US='2500', LLAMA_EXPERT_STORE_REMOTE_ROWS=str(a.rows),
                        LLAMA_EXPERT_STORE_REMOTE_DMA_LATENCY='0')
-        cmd = ['/home/xero/llama-k3-bs/build/bin/llama-server', '-m', 'models/GLM-5.3-UD-Q2_K_XL-00001-of-00007.gguf',
+        cmd = [str(Path.home() / 'llama-k3-bs/build/bin/llama-server'), '-m', 'models/GLM-5.3-UD-Q2_K_XL-00001-of-00007.gguf',
                '--host', '127.0.0.1', '--port', '18080', '--ctx-size', '65536', '--parallel', '1',
                '--batch-size', '2048', '--ubatch-size', '512', '-ngl', '999', '--n-cpu-moe', '999',
                '--moe-cache-mib', '80000', '--cache-ram', '0', '--threads', '8', '--threads-batch', '20',
