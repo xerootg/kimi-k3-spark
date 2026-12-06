@@ -478,9 +478,9 @@
 0.54.085.093 I slot print_timing: id  1 | task 2 |    graphs reused =        125
 0.54.085.094 I slot print_timing: id  1 | task 2 |   graph reallocs =          4    /     5        (same size) / (changed size)
 0.54.085.219 I slot      release: id  1 | task 2 | stop processing: n_tokens = 4240, truncated = 0
-/home/xero/llama-k3-ek/ggml/src/ggml-cuda/ggml-cuda.cu:116: CUDA error
+~/llama-k3-ek/ggml/src/ggml-cuda/ggml-cuda.cu:116: CUDA error
 0.54.197.852 E CUDA error: an illegal memory access was encountered
-0.54.197.855 E   current device: 0, in function ggml_cuda_kernel_launch at /home/xero/llama-k3-ek/ggml/src/ggml-cuda/common.cuh:1804
+0.54.197.855 E   current device: 0, in function ggml_cuda_kernel_launch at ~/llama-k3-ek/ggml/src/ggml-cuda/common.cuh:1804
 0.54.197.855 E   cudaLaunchKernelEx(&pdl_cfg.cfg, kernel, std::forward<Args>(args)... )
 [New LWP 245082]
 [New LWP 245065]
@@ -532,26 +532,26 @@ Using host libthread_db library "/lib/aarch64-linux-gnu/libthread_db.so.1".
 warning: 30	../sysdeps/unix/sysv/linux/wait4.c: No such file or directory
 #0  0x0000efc679647a34 in __GI___wait4 (pid=245521, stat_loc=0x0, options=0, usage=0x0) at ../sysdeps/unix/sysv/linux/wait4.c:30
 30	in ../sysdeps/unix/sysv/linux/wait4.c
-#1  0x0000efc6789e34b4 in ggml_print_backtrace () from /home/xero/llama-k3-ek/build-ek/bin/libggml-base.so.0
-#2  0x0000efc6789e365c in ggml_abort () from /home/xero/llama-k3-ek/build-ek/bin/libggml-base.so.0
-#3  0x0000efc674b7a70c in ggml_cuda_error(char const*, char const*, char const*, int, char const*) () from /home/xero/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
-#4  0x0000efc674b474f8 in void ggml_cuda_kernel_launch<void (*)(float const*, float const*, float const*, float const*, float const*, float const*, float*, float*, long, long, long, long, long, long, long, long, long, long, long, long, uint3, uint3, float, long, int, int const*, long), float const*&, float const*&, float const*&, float const*&, float const*&, float const*&, float*&, float*&, long&, long&, long&, long&, long&, long&, long&, long&, long&, long&, long&, long&, uint3 const&, uint3 const&, float&, long&, int&, int const*&, long&>(void (*)(float const*, float const*, float const*, float const*, float const*, float const*, float*, float*, long, long, long, long, long, long, long, long, long, long, long, long, uint3, uint3, float, long, int, int const*, long), ggml_cuda_kernel_launch_params const&, float const*&, float const*&, float const*&, float const*&, float const*&, float const*&, float*&, float*&, long&, long&, long&, long&, long&, long&, long&, long&, long&, long&, long&, long&, uint3 const&, uint3 const&, float&, long&, int&, int const*&, long&) [clone .part.0] () from /home/xero/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
-#5  0x0000efc674b4a0d4 in ggml_cuda_op_gated_delta_net_impl(ggml_backend_cuda_context&, ggml_tensor*, ggml_cuda_gated_delta_net_fused_cache const*) () from /home/xero/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
-#6  0x0000efc674b4ab9c in ggml_cuda_op_gated_delta_net_fused_cache(ggml_backend_cuda_context&, ggml_tensor*, ggml_cuda_gated_delta_net_fused_cache) () from /home/xero/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
-#7  0x0000efc674b828e0 in ggml_cuda_try_fuse(ggml_backend_cuda_context*, ggml_cgraph*, int) () from /home/xero/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
-#8  0x0000efc674b98a18 in ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context*, ggml_cgraph*, bool, bool, void const*) () from /home/xero/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
-#9  0x0000efc674b9b64c in ggml_backend_cuda_graph_compute(ggml_backend*, ggml_cgraph*) () from /home/xero/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
-#10 0x0000efc678a0074c in ggml_backend_sched_graph_compute_async () from /home/xero/llama-k3-ek/build-ek/bin/libggml-base.so.0
-#11 0x0000efc678cda70c in llama_context::graph_compute(ggml_cgraph*, bool) () from /home/xero/llama-k3-ek/build-ek/bin/libllama.so.0
-#12 0x0000efc678cde674 in llama_context::process_ubatch(llama_ubatch const&, llm_graph_type, llama_memory_context_i*, ggml_status&) () from /home/xero/llama-k3-ek/build-ek/bin/libllama.so.0
-#13 0x0000efc678ce7c68 in llama_context::decode(llama_batch_ext const&) () from /home/xero/llama-k3-ek/build-ek/bin/libllama.so.0
-#14 0x0000efc679b3defc in std::_Function_handler<void (), server_context_impl::decode(int&, int)::{lambda()#1}>::_M_invoke(std::_Any_data const&) () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
-#15 0x0000efc679aff8f8 in server_queue::yield_to_queue(std::function<void ()>&&) () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
-#16 0x0000efc679b4f9b8 in server_context_impl::decode(int&, int) () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
-#17 0x0000efc679b61c8c in server_context_impl::update_slots() () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
-#18 0x0000efc679b00630 in server_queue::start_loop(long) () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
-#19 0x0000efc679aae014 in llama_server(common_params&, int, char**, server_child&) () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
-#20 0x0000efc679aaf878 in llama_server(int, char**) () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#1  0x0000efc6789e34b4 in ggml_print_backtrace () from ~/llama-k3-ek/build-ek/bin/libggml-base.so.0
+#2  0x0000efc6789e365c in ggml_abort () from ~/llama-k3-ek/build-ek/bin/libggml-base.so.0
+#3  0x0000efc674b7a70c in ggml_cuda_error(char const*, char const*, char const*, int, char const*) () from ~/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
+#4  0x0000efc674b474f8 in void ggml_cuda_kernel_launch<void (*)(float const*, float const*, float const*, float const*, float const*, float const*, float*, float*, long, long, long, long, long, long, long, long, long, long, long, long, uint3, uint3, float, long, int, int const*, long), float const*&, float const*&, float const*&, float const*&, float const*&, float const*&, float*&, float*&, long&, long&, long&, long&, long&, long&, long&, long&, long&, long&, long&, long&, uint3 const&, uint3 const&, float&, long&, int&, int const*&, long&>(void (*)(float const*, float const*, float const*, float const*, float const*, float const*, float*, float*, long, long, long, long, long, long, long, long, long, long, long, long, uint3, uint3, float, long, int, int const*, long), ggml_cuda_kernel_launch_params const&, float const*&, float const*&, float const*&, float const*&, float const*&, float const*&, float*&, float*&, long&, long&, long&, long&, long&, long&, long&, long&, long&, long&, long&, long&, uint3 const&, uint3 const&, float&, long&, int&, int const*&, long&) [clone .part.0] () from ~/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
+#5  0x0000efc674b4a0d4 in ggml_cuda_op_gated_delta_net_impl(ggml_backend_cuda_context&, ggml_tensor*, ggml_cuda_gated_delta_net_fused_cache const*) () from ~/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
+#6  0x0000efc674b4ab9c in ggml_cuda_op_gated_delta_net_fused_cache(ggml_backend_cuda_context&, ggml_tensor*, ggml_cuda_gated_delta_net_fused_cache) () from ~/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
+#7  0x0000efc674b828e0 in ggml_cuda_try_fuse(ggml_backend_cuda_context*, ggml_cgraph*, int) () from ~/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
+#8  0x0000efc674b98a18 in ggml_cuda_graph_evaluate_and_capture(ggml_backend_cuda_context*, ggml_cgraph*, bool, bool, void const*) () from ~/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
+#9  0x0000efc674b9b64c in ggml_backend_cuda_graph_compute(ggml_backend*, ggml_cgraph*) () from ~/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
+#10 0x0000efc678a0074c in ggml_backend_sched_graph_compute_async () from ~/llama-k3-ek/build-ek/bin/libggml-base.so.0
+#11 0x0000efc678cda70c in llama_context::graph_compute(ggml_cgraph*, bool) () from ~/llama-k3-ek/build-ek/bin/libllama.so.0
+#12 0x0000efc678cde674 in llama_context::process_ubatch(llama_ubatch const&, llm_graph_type, llama_memory_context_i*, ggml_status&) () from ~/llama-k3-ek/build-ek/bin/libllama.so.0
+#13 0x0000efc678ce7c68 in llama_context::decode(llama_batch_ext const&) () from ~/llama-k3-ek/build-ek/bin/libllama.so.0
+#14 0x0000efc679b3defc in std::_Function_handler<void (), server_context_impl::decode(int&, int)::{lambda()#1}>::_M_invoke(std::_Any_data const&) () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#15 0x0000efc679aff8f8 in server_queue::yield_to_queue(std::function<void ()>&&) () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#16 0x0000efc679b4f9b8 in server_context_impl::decode(int&, int) () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#17 0x0000efc679b61c8c in server_context_impl::update_slots() () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#18 0x0000efc679b00630 in server_queue::start_loop(long) () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#19 0x0000efc679aae014 in llama_server(common_params&, int, char**, server_child&) () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#20 0x0000efc679aaf878 in llama_server(int, char**) () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
 #21 0x0000efc6795984c4 in __libc_start_call_main (main=main@entry=0xb6aa89241100 <main>, argc=argc@entry=40, argv=argv@entry=0xffffeeb27fd8) at ../sysdeps/nptl/libc_start_call_main.h:58
 warning: 58	../sysdeps/nptl/libc_start_call_main.h: No such file or directory
 #22 0x0000efc679598598 in __libc_start_main_impl (main=0xb6aa89241100 <main>, argc=40, argv=0xffffeeb27fd8, init=<optimized out>, fini=<optimized out>, rtld_fini=<optimized out>, stack_end=<optimized out>) at ../csu/libc-start.c:360

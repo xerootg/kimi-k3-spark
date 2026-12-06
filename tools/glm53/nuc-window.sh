@@ -6,7 +6,7 @@ SPARK=${SPARK:-xero@${SPARK_IP:?set SPARK_IP}}
 NUC=${NUC:-xero@${NUC2_IP:?set NUC2_IP}}
 NUC_IP=${NUC_IP:-${NUC2_IP:?set NUC2_IP}}
 PORT=${PORT:-19600}
-WORK=${WORK:-/home/xero/glm53-nuc-window}
+WORK=${WORK:-glm53-nuc-window}  # relative: resolved in the NUC's home (ssh and scp start there)
 SPWORK=${SPWORK:-/srv/glm-5.3/nuc-window}
 IMAGE=${IMAGE:-intel/deep-learning-essentials:2026.1.1-devel-ubuntu24.04}
 G53X=${G53X:-$HOME/glm53-work/g53x}
@@ -85,7 +85,7 @@ stage)
   sort -u "$tmp/paths" -o "$tmp/paths"
   while IFS= read -r lib; do
     name=${lib##*/}
-    if ! remote "$NUC" test -e "/home/xero/k3-bitexact/sycl/lib/$name" && ! remote "$NUC" test -e "$WORK/lib/$name"; then
+    if ! remote "$NUC" test -e "k3-bitexact/sycl/lib/$name" && ! remote "$NUC" test -e "$WORK/lib/$name"; then
       # docker cp follows library symlinks; only runtime files cross the WAN.
       cid=$(docker create --network none "$IMAGE")
       docker cp -L "$cid:$lib" "$tmp/$name"; docker rm "$cid" >/dev/null

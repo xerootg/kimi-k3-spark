@@ -33,7 +33,7 @@ WIN-ND0-DONE
 === win-nd1.out
 === LEG M4 02:59:34 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1
 WATCHDOG kill M4 3954 MiB
-/home/xero/nd/ndlib.sh: line 21: 2343107 Killed                  env $ENV "$@" LLAMA_EXPERT_STORE_SNAPSHOT=$PWD/snapshot/nd-$tag.k3sn $BIN $ARGS --parallel $par > $OUT/server-$tag.log 2>&1
+~/nd/ndlib.sh: line 21: 2343107 Killed                  env $ENV "$@" LLAMA_EXPERT_STORE_SNAPSHOT=$PWD/snapshot/nd-$tag.k3sn $BIN $ARGS --parallel $par > $OUT/server-$tag.log 2>&1
 LEG-FAIL M4 died
 WATCHDOG kill M4 3954 MiB
 MEMORY lowest MemAvailable MiB 5559
@@ -49,7 +49,7 @@ READY R0 after 30s
 {"kind": "multi", "tag": "R0", "n": 4, "round": 1, "agg_tps": 22.2, "wall_s": 46.12, "gen": 1024, "per_stream_tps": [6.1, 6.1, 6.06, 6.06], "md5": ["c224a987bd", "3c40ee010a", "b3d66de4c5", "b30c3a98cf"], "t0": 1794046533.7708597, "t1": 1794046579.893717}
 {"kind": "multi", "tag": "R0", "n": 4, "round": 2, "agg_tps": 22.74, "wall_s": 45.02, "gen": 1024, "per_stream_tps": [5.93, 5.93, 5.89, 5.93], "md5": ["1ff67f69e5", "4ddbc56eaa", "09e9d640b4", "13ffdf14ba"], "t0": 1794046579.894234, "t1": 1794046624.9175038}
 {"kind": "multi", "tag": "R0", "n": 4, "round": 3, "agg_tps": 24.17, "wall_s": 42.36, "gen": 1024, "per_stream_tps": [6.32, 6.32, 6.32, 6.27], "md5": ["c224a987bd", "3c40ee010a", "0ab8ae6d6a", "f034854184"], "t0": 1794046624.9180546, "t1": 1794046667.2782533}
-=== LEG R1 03:17:52 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=/home/xero/nd/nuc2.set,/home/xero/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=4,3 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000
+=== LEG R1 03:17:52 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/nuc2.set,~/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=4,3 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000
 READY R1 after 28s
 {"kind": "solo", "tag": "R1", "p": 0, "decode_tps": 16.1, "gen": 256, "md5": "d8b2a26bf6", "t0": 1794046700.4461079, "t1": 1794046716.786913}
 {"kind": "multi", "tag": "R1", "n": 2, "round": "warm", "agg_tps": 12.54, "wall_s": 40.83, "gen": 512, "per_stream_tps": [6.41, 6.45], "md5": ["8d3cf17b08", "3549d9730b"], "t0": 1794046716.8167362, "t1": 1794046757.6440716}
@@ -87,14 +87,14 @@ READY F1 after 28s
 === LEG F2 03:50:41 parallel 4 env: LLAMA_EXPERT_STORE_SPLIT_COLS=1
 READY F2 after 28s
 {"kind": "solo", "tag": "F2", "p": 0, "decode_tps": 16.13, "gen": 256, "md5": "d8b2a26bf6", "t0": 1794048669.4390988, "t1": 1794048685.7404797}
-=== LEG F3 03:51:31 parallel 1 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=/home/xero/nd/nuc2.set,/home/xero/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=4,3 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000
+=== LEG F3 03:51:31 parallel 1 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/nuc2.set,~/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=4,3 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000
 READY F3 after 28s
 {"kind": "solo", "tag": "F3", "p": 0, "decode_tps": 16.4, "gen": 256, "md5": "d8b2a26bf6", "t0": 1794048719.8732562, "t1": 1794048735.887095}
 {"kind": "depth", "tag": "F3-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 346.72, "prefill_s": 47.34, "decode_n": 128, "decode_tps": 15.68, "md5": "145c14aa8b", "t0": 1794048735.9328036, "t1": 1794048791.404153}
 MEMORY lowest MemAvailable MiB 5804
 WIN-ND3-DONE
 === win-nd4.out
-=== LEG D1 03:27:01 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=/home/xero/nd/nuc2.set,/home/xero/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=2,1 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000 LLAMA_EXPERT_STORE_REMOTE_DISCARD=1 LLAMA_EXPERT_STORE_REMOTE_TRIP=1000000
+=== LEG D1 03:27:01 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/nuc2.set,~/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=2,1 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000 LLAMA_EXPERT_STORE_REMOTE_DISCARD=1 LLAMA_EXPERT_STORE_REMOTE_TRIP=1000000
 READY D1 after 30s
 {"kind": "multi", "tag": "D1", "n": 2, "round": "warm", "agg_tps": 10.03, "wall_s": 51.06, "gen": 512, "per_stream_tps": [5.66, 5.66], "md5": ["f15acd114b", "e26c5838f9"], "t0": 1794047250.9181833, "t1": 1794047301.9825208}
 {"kind": "multi", "tag": "D1", "n": 2, "round": 1, "agg_tps": 13.13, "wall_s": 38.99, "gen": 512, "per_stream_tps": [6.72, 6.72], "md5": ["f15acd114b", "e26c5838f9"], "t0": 1794047301.982972, "t1": 1794047340.9766304}
@@ -105,7 +105,7 @@ READY D1 after 30s
 3.35.396.785 I llama_moe_cache: expert store: remote BATCHED box 1: 0 rows placed = 0.00% of the routed pairs
 3.35.397.507 I llama_moe_cache: expert store: remote box 0 (<nuc2-ip>:19700, up): 29991 posts, 1.99 rows per post, 0 rows placed, 29991 requests short (59668 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 1.32 p90 1.46 p99 2.26 ms (16384 replies); 1 connects, 0 drops (0 stale)
 3.35.397.845 I llama_moe_cache: expert store: remote box 1 (<nuc3-ip>:19700, up): 27984 posts, 1.00 rows per post, 0 rows placed, 27984 requests short (27984 rows read locally, 0 partial replies, 0 NaN rows), 0 unsent, 0 breaker trips; RTT p50 0.85 p90 0.99 p99 2.48 ms (16384 replies); 1 connects, 0 drops (0 stale)
-=== LEG A1 03:30:43 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=/home/xero/nd/nuc2.set,/home/xero/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=4,3 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000 LLAMA_EXPERT_STORE_REMOTE_ADAPT=1
+=== LEG A1 03:30:43 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/nuc2.set,~/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=4,3 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000 LLAMA_EXPERT_STORE_REMOTE_ADAPT=1
 READY A1 after 28s
 {"kind": "multi", "tag": "A1", "n": 2, "round": "warm", "agg_tps": 18.02, "wall_s": 28.41, "gen": 512, "per_stream_tps": [9.38, 9.31], "md5": ["a27595b4a7", "4015ec2e7c"], "t0": 1794047470.642578, "t1": 1794047499.0489063}
 {"kind": "multi", "tag": "A1", "n": 2, "round": 1, "agg_tps": 18.49, "wall_s": 27.7, "gen": 512, "per_stream_tps": [9.5, 9.5], "md5": ["f15acd114b", "e26c5838f9"], "t0": 1794047499.0493138, "t1": 1794047526.7447283}
@@ -141,7 +141,7 @@ READY R0 after 26s
 5.14.167.684 I llama_moe_cache: ubatch <= 8: hits = 2009456, misses = 64759, hit rate = 96.88%, uploaded = 518606.88 MiB
 5.14.167.687 I llama_moe_cache: ubatch  > 8: hits = 49147, misses = 3354, hit rate = 93.61%, uploaded = 26585.12 MiB
 5.14.167.693 I llama_moe_cache: expert store: memory valve: host MemAvailable 25.30 GB (lowest 22.72, reserve 6.44), 0 host slots released (0.00 GB); 0 releases, 0 re-arms, 0 PSI wake-ups
-=== LEG A2 03:41:49 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=/home/xero/nd/nuc2.set,/home/xero/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_SPIN_US=5000 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=4,3 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000 LLAMA_EXPERT_STORE_REMOTE_ADAPT=1
+=== LEG A2 03:41:49 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/nuc2.set,~/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_SPIN_US=5000 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=4,3 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000 LLAMA_EXPERT_STORE_REMOTE_ADAPT=1
 READY A2 after 28s
 {"kind": "solo", "tag": "A2", "p": 0, "decode_tps": 16.28, "gen": 256, "md5": "d8b2a26bf6", "t0": 1794048136.1407495, "t1": 1794048152.2259681}
 {"kind": "multi", "tag": "A2", "n": 2, "round": "warm", "agg_tps": 18.33, "wall_s": 27.93, "gen": 512, "per_stream_tps": [9.44, 9.5], "md5": ["8d3cf17b08", "3549d9730b"], "t0": 1794048152.2555182, "t1": 1794048180.1888099}
@@ -163,7 +163,7 @@ READY A2 after 28s
 MEMORY lowest MemAvailable MiB 21671
 WIN-ND5-DONE
 === win-nd6.out
-=== LEG V 03:54:55 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=/home/xero/nd/nuc2.set,/home/xero/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_SPIN_US=5000 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=4,3 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000 LLAMA_EXPERT_STORE_REMOTE_ADAPT=1 LLAMA_EXPERT_STORE_REMOTE_DUMP=/srv/glm-5.3-flash/legs-nd6/V.dump LLAMA_EXPERT_STORE_REMOTE_DUMP_N=32768
+=== LEG V 03:54:55 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/nuc2.set,~/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_SPIN_US=5000 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=4,3 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000 LLAMA_EXPERT_STORE_REMOTE_ADAPT=1 LLAMA_EXPERT_STORE_REMOTE_DUMP=/srv/glm-5.3-flash/legs-nd6/V.dump LLAMA_EXPERT_STORE_REMOTE_DUMP_N=32768
 READY V after 26s
 {"kind": "solo", "tag": "V", "p": 0, "decode_tps": 16.48, "gen": 256, "md5": "d8b2a26bf6", "t0": 1794048921.7602262, "t1": 1794048937.6515708}
 {"kind": "multi", "tag": "V", "n": 2, "round": "warm", "agg_tps": 18.49, "wall_s": 27.69, "gen": 512, "per_stream_tps": [9.52, 9.59], "md5": ["8d3cf17b08", "3549d9730b"], "t0": 1794048937.6808717, "t1": 1794048965.3678162}
@@ -187,7 +187,7 @@ READY I0 after 30s
 {"kind": "multi", "tag": "I0", "n": 4, "round": 3, "agg_tps": 24.81, "wall_s": 41.27, "gen": 1024, "per_stream_tps": [6.4, 6.48, 6.34, 6.27], "md5": ["9cb753b35c", "31e3dd535b", "eee7aaf665", "28064cfa66"], "t0": 1794049187.905618, "t1": 1794049229.1728082}
 {"kind": "multi", "tag": "I0", "n": 2, "round": "warm", "agg_tps": 17.96, "wall_s": 28.52, "gen": 512, "per_stream_tps": [9.08, 9.24], "md5": ["fa6ae2a90c", "23b57afd49"], "t0": 1794049229.2032871, "t1": 1794049257.7187717}
 {"kind": "multi", "tag": "I0", "n": 2, "round": 1, "agg_tps": 19.03, "wall_s": 26.91, "gen": 512, "per_stream_tps": [9.62, 9.8], "md5": ["fa6ae2a90c", "23b57afd49"], "t0": 1794049257.7191193, "t1": 1794049284.6241648}
-=== LEG I1 04:01:29 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_PREFILL_ISOLATE=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=/home/xero/nd/nuc2.set,/home/xero/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_SPIN_US=5000 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=4,3 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000 LLAMA_EXPERT_STORE_REMOTE_ADAPT=1 LLAMA_EXPERT_STORE_REMOTE_MAX_WAIT_US=100
+=== LEG I1 04:01:29 parallel 4 env: GGML_CUDA_MMVQ_EXACT_COLS=1 LLAMA_EXPERT_STORE_SPLIT_COLS=1 LLAMA_PREFILL_ISOLATE=1 LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:19700,<nuc3-ip>:19700 LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/nuc2.set,~/nd/nuc3.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_SPIN_US=5000 LLAMA_EXPERT_STORE_REMOTE_BOX_ROWS=4,3 LLAMA_EXPERT_STORE_REMOTE_DEADLINE_US=3000 LLAMA_EXPERT_STORE_REMOTE_ADAPT=1 LLAMA_EXPERT_STORE_REMOTE_MAX_WAIT_US=100
 READY I1 after 26s
 {"kind": "multi", "tag": "I1", "n": 4, "round": "warm", "agg_tps": 24.63, "wall_s": 41.58, "gen": 1024, "per_stream_tps": [6.32, 6.4, 6.49, 6.26], "md5": ["9cb753b35c", "31e3dd535b", "eee7aaf665", "28064cfa66"], "t0": 1794049315.9441552, "t1": 1794049357.5197332}
 {"kind": "multi", "tag": "I1", "n": 4, "round": 1, "agg_tps": 25.17, "wall_s": 40.68, "gen": 1024, "per_stream_tps": [6.42, 6.5, 6.57, 6.36], "md5": ["9cb753b35c", "31e3dd535b", "eee7aaf665", "28064cfa66"], "t0": 1794049357.5201583, "t1": 1794049398.200173}

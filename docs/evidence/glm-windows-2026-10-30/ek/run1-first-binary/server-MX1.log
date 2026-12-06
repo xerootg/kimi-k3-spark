@@ -507,9 +507,9 @@
 1.32.053.553 I slot print_timing: id  1 | task 2 |   graph reallocs =          8    /     5        (same size) / (changed size)
 1.32.053.956 I slot      release: id  1 | task 2 | stop processing: n_tokens = 16541, truncated = 0
 1.32.157.942 E CUDA error: an illegal memory access was encountered
-1.32.157.946 E   current device: 0, in function ggml_backend_cuda_synchronize at /home/xero/llama-k3-ek/ggml/src/ggml-cuda/ggml-cuda.cu:3969
+1.32.157.946 E   current device: 0, in function ggml_backend_cuda_synchronize at ~/llama-k3-ek/ggml/src/ggml-cuda/ggml-cuda.cu:3969
 1.32.157.946 E   cudaStreamSynchronize(cuda_ctx->stream())
-/home/xero/llama-k3-ek/ggml/src/ggml-cuda/ggml-cuda.cu:116: CUDA error
+~/llama-k3-ek/ggml/src/ggml-cuda/ggml-cuda.cu:116: CUDA error
 [New LWP 243450]
 [New LWP 243449]
 [New LWP 243448]
@@ -579,18 +579,18 @@ Using host libthread_db library "/lib/aarch64-linux-gnu/libthread_db.so.1".
 warning: 30	../sysdeps/unix/sysv/linux/wait4.c: No such file or directory
 #0  0x0000f7eec3727a34 in __GI___wait4 (pid=243610, stat_loc=0x0, options=0, usage=0x0) at ../sysdeps/unix/sysv/linux/wait4.c:30
 30	in ../sysdeps/unix/sysv/linux/wait4.c
-#1  0x0000f7eec2ac34b4 in ggml_print_backtrace () from /home/xero/llama-k3-ek/build-ek/bin/libggml-base.so.0
-#2  0x0000f7eec2ac365c in ggml_abort () from /home/xero/llama-k3-ek/build-ek/bin/libggml-base.so.0
-#3  0x0000f7eebec5a70c in ggml_cuda_error(char const*, char const*, char const*, int, char const*) () from /home/xero/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
-#4  0x0000f7eebec5ec88 in ggml_backend_cuda_synchronize(ggml_backend*) () from /home/xero/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
-#5  0x0000f7eec2adcdcc in ggml_backend_sched_synchronize () from /home/xero/llama-k3-ek/build-ek/bin/libggml-base.so.0
-#6  0x0000f7eec2db7bdc in llama_context::synchronize() () from /home/xero/llama-k3-ek/build-ek/bin/libllama.so.0
-#7  0x0000f7eec3bdf8f8 in server_queue::yield_to_queue(std::function<void ()>&&) () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
-#8  0x0000f7eec3c2f9b8 in server_context_impl::decode(int&, int) () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
-#9  0x0000f7eec3c41c8c in server_context_impl::update_slots() () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
-#10 0x0000f7eec3be0630 in server_queue::start_loop(long) () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
-#11 0x0000f7eec3b8e014 in llama_server(common_params&, int, char**, server_child&) () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
-#12 0x0000f7eec3b8f878 in llama_server(int, char**) () from /home/xero/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#1  0x0000f7eec2ac34b4 in ggml_print_backtrace () from ~/llama-k3-ek/build-ek/bin/libggml-base.so.0
+#2  0x0000f7eec2ac365c in ggml_abort () from ~/llama-k3-ek/build-ek/bin/libggml-base.so.0
+#3  0x0000f7eebec5a70c in ggml_cuda_error(char const*, char const*, char const*, int, char const*) () from ~/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
+#4  0x0000f7eebec5ec88 in ggml_backend_cuda_synchronize(ggml_backend*) () from ~/llama-k3-ek/build-ek/bin/libggml-cuda.so.0
+#5  0x0000f7eec2adcdcc in ggml_backend_sched_synchronize () from ~/llama-k3-ek/build-ek/bin/libggml-base.so.0
+#6  0x0000f7eec2db7bdc in llama_context::synchronize() () from ~/llama-k3-ek/build-ek/bin/libllama.so.0
+#7  0x0000f7eec3bdf8f8 in server_queue::yield_to_queue(std::function<void ()>&&) () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#8  0x0000f7eec3c2f9b8 in server_context_impl::decode(int&, int) () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#9  0x0000f7eec3c41c8c in server_context_impl::update_slots() () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#10 0x0000f7eec3be0630 in server_queue::start_loop(long) () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#11 0x0000f7eec3b8e014 in llama_server(common_params&, int, char**, server_child&) () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
+#12 0x0000f7eec3b8f878 in llama_server(int, char**) () from ~/llama-k3-ek/build-ek/bin/libllama-server-impl.so
 #13 0x0000f7eec36784c4 in __libc_start_call_main (main=main@entry=0xcaa827f41100 <main>, argc=argc@entry=40, argv=argv@entry=0xffffcf804458) at ../sysdeps/nptl/libc_start_call_main.h:58
 warning: 58	../sysdeps/nptl/libc_start_call_main.h: No such file or directory
 #14 0x0000f7eec3678598 in __libc_start_main_impl (main=0xcaa827f41100 <main>, argc=40, argv=0xffffcf804458, init=<optimized out>, fini=<optimized out>, rtld_fini=<optimized out>, stack_end=<optimized out>) at ../csu/libc-start.c:360

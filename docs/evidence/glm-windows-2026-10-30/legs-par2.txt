@@ -1,4 +1,4 @@
-reusing /home/xero/llama-k3-par2
+reusing ~/llama-k3-par2
 0008 ctree patch already applied
 -- llama.cpp version: 0.7.0-dev
 CMAKE_BUILD_TYPE=Release
@@ -42,7 +42,7 @@ Call Stack (most recent call first):
 -- Generating embedded license file for target: llama-app
 -- Configuring done (1.7s)
 -- Generating done (0.1s)
--- Build files have been written to: /home/xero/llama-k3-par2/build-par2
+-- Build files have been written to: ~/llama-k3-par2/build-par2
 [  0%] Building CXX object vendor/cpp-httplib/CMakeFiles/cpp-httplib.dir/httplib.cpp.o
 [  0%] Building CXX object vendor/hash/CMakeFiles/vendor-hash.dir/hash.cpp.o
 [  0%] Building C object vendor/hash/CMakeFiles/vendor-hash.dir/sha256/sha256.c.o
@@ -66,7 +66,7 @@ Call Stack (most recent call first):
 -- UI: archive verified and extracted
 -- UI: HF download succeeded, stamp updated (ggml-org/llama-ui|b0, resolved: latest)
 [  3%] Building CXX object ggml/src/CMakeFiles/ggml-base.dir/gguf.cpp.o
--- UI: gzip compression applied (/home/xero/llama-k3-par2/build-par2/tools/ui/ui-gzip/_gzip)
+-- UI: gzip compression applied (~/llama-k3-par2/build-par2/tools/ui/ui-gzip/_gzip)
 [  4%] Linking CXX static library libvendor-hash.a
 [  4%] Built target vendor-hash
 [  4%] Linking CXX shared library ../../bin/libggml-base.so

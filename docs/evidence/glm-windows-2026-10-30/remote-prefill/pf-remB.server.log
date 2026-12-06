@@ -6,5 +6,5 @@
 0.35.766.249 I slot print_timing: id  0 | task 0 |        eval time =    9565.94 ms /    64 tokens (  151.84 ms per token,     6.59 tokens per second)
 0.43.459.148 I prefill pass: mode bank layers 42 plan 11.263 ms read 4937.938 ms copy 0 ms upload 0.000 ms bytes 64482050048 MUL_MAT_ID -1.000 ms
 0.43.459.154 I remote prefill pass: layers 3 requests 3 experts 7 rows 260 late experts 0 rows 0 bytes not read 116195328 post 10.829 ms wait 0.311 ms
-/home/xero/kf/fork/ggml/src/ggml-cuda/ggml-cuda.cu:116: CUDA error
+~/kf/fork/ggml/src/ggml-cuda/ggml-cuda.cu:116: CUDA error
 0.45.896.622 E CUDA error: an illegal memory access was encountered

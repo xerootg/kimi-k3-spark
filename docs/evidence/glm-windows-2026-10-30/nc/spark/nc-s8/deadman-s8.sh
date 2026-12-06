@@ -22,5 +22,5 @@ ssh -o ConnectTimeout=20 xero@${SPARK_IP:?set SPARK_IP} 'cd /srv/glm-5.3-flash/l
   sleep 3; rm -f runner.pid leg.pid server.pid /srv/glm-5.3-flash/keys-nc/classes.txt /srv/glm-5.3-flash/keys-nc/key-cc.txt /srv/glm-5.3-flash/snapshot/nc-S*.k3sn
   pgrep -af "[l]lama-server -m " || echo "no llama-server left"' < /dev/null >> $LOG 2>&1
 bash $PROD up >> $LOG 2>&1
-cd /home/xero/repos/argo-things && python3 $SP/coord-append54.py "NOTE (deadman of the bisection agent, automatic): Spark window nc-s8 passed its hard deadline; the test processes were stopped by pid and glm53-spark was scaled back to 1. Result of the restore: $(tail -4 $LOG | tr '\n' ' ' | cut -c1-400). Treat the nc-s8 Spark CLAIM as RELEASED." >> $LOG 2>&1
+cd ~/repos/argo-things && python3 $SP/coord-append54.py "NOTE (deadman of the bisection agent, automatic): Spark window nc-s8 passed its hard deadline; the test processes were stopped by pid and glm53-spark was scaled back to 1. Result of the restore: $(tail -4 $LOG | tr '\n' ' ' | cut -c1-400). Treat the nc-s8 Spark CLAIM as RELEASED." >> $LOG 2>&1
 echo "$(date -u +%T) deadman done" >> $LOG

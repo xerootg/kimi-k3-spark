@@ -1,26 +1,26 @@
-/home/xero/win2/gb10-bankread-bench.cu(497): warning #549-D: variable "e" is used before its value is set
+~/win2/gb10-bankread-bench.cu(497): warning #549-D: variable "e" is used before its value is set
               do { cudaError_t e=(cudaMemcpyAsync(ring+s*RECORD,host+e*RECORD,RECORD,cudaMemcpyHostToDevice,copy)); if(e!=cudaSuccess) { fprintf(
                                                                      ^
 
 Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
 
-/home/xero/win2/gb10-bankread-bench.cu(497): warning #549-D: variable "e" is used before its value is set
+~/win2/gb10-bankread-bench.cu(497): warning #549-D: variable "e" is used before its value is set
               do { cudaError_t e=(cudaMemcpyAsync(ring+s*RECORD,host+e*RECORD,RECORD,cudaMemcpyHostToDevice,copy)); if(e!=cudaSuccess) { fprintf(
                                                                      ^
 
 Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
 
-/home/xero/win2/gb10-bankread-bench.cu(412): warning #177-D: variable "N" was declared but never referenced
+~/win2/gb10-bankread-bench.cu(412): warning #177-D: variable "N" was declared but never referenced
       constexpr int K=IQ3?2048:6144, N=IQ3?6144:2048, NB=K/256;
                                      ^
 
-/home/xero/win2/gb10-bankread-bench.cu(497): warning #549-D: variable "e" is used before its value is set
+~/win2/gb10-bankread-bench.cu(497): warning #549-D: variable "e" is used before its value is set
               do { cudaError_t e=(cudaMemcpyAsync(ring+s*RECORD,host+e*RECORD,RECORD,cudaMemcpyHostToDevice,copy)); if(e!=cudaSuccess) { fprintf(
                                                                      ^
 
 Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
 
-/home/xero/win2/gb10-bankread-bench.cu(412): warning #177-D: variable "N" was declared but never referenced
+~/win2/gb10-bankread-bench.cu(412): warning #177-D: variable "N" was declared but never referenced
       constexpr int K=IQ3?2048:6144, N=IQ3?6144:2048, NB=K/256;
                                      ^
 

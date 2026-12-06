@@ -1,4 +1,4 @@
-=== LEG remB extra=[LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:47391 LLAMA_EXPERT_STORE_REMOTE_SET=/home/xero/nd/q4/wire.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_PREFILL=8] ntok=4096 21:48:19
+=== LEG remB extra=[LLAMA_EXPERT_STORE_REMOTE=<nuc2-ip>:47391 LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/q4/wire.set LLAMA_EXPERT_STORE_REMOTE_COLS=1 LLAMA_EXPERT_STORE_REMOTE_PREFILL=8] ntok=4096 21:48:19
 READY remB after 24s
 Traceback (most recent call last):
   File "<string>", line 1, in <module>
@@ -37,5 +37,5 @@ json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
 0.21.896.048 I expert store: remote box 0: connected to <nuc2-ip>:47391
 0.43.459.148 I prefill pass: mode bank layers 42 plan 11.263 ms read 4937.938 ms copy 0 ms upload 0.000 ms bytes 64482050048 MUL_MAT_ID -1.000 ms
 0.43.459.154 I remote prefill pass: layers 3 requests 3 experts 7 rows 260 late experts 0 rows 0 bytes not read 116195328 post 10.829 ms wait 0.311 ms
-/home/xero/kf/win/pf-leg.sh: line 35: 2897529 Aborted                 (core dumped) env $PROD_ENV $EXTRA $BIN $ARGS > $OUT/server-$TAG.log 2>&1
+~/kf/win/pf-leg.sh: line 35: 2897529 Aborted                 (core dumped) env $PROD_ENV $EXTRA $BIN $ARGS > $OUT/server-$TAG.log 2>&1
 lowest MemAvailable 17830 MiB; PF-LEG-DONE remB 21:49:08
