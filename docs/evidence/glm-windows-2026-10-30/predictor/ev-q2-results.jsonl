@@ -1,0 +1,15 @@
+{"kind": "conc", "tag": "QB", "n": 1, "round": "warm", "agg_tps": 12.32, "wall_s": 20.78, "gen": 256, "per_stream_tps": [13.18], "md5": ["ce2fc95752"], "t0": 1796667912.0825856, "t1": 1796667932.8608613}
+{"kind": "conc", "tag": "QB", "n": 1, "round": 1, "agg_tps": 16.99, "wall_s": 15.07, "gen": 256, "per_stream_tps": [17.33], "md5": ["ce2fc95752"], "t0": 1796667932.8611364, "t1": 1796667947.9322371}
+{"kind": "conc", "tag": "QB", "n": 1, "round": 2, "agg_tps": 17.02, "wall_s": 15.04, "gen": 256, "per_stream_tps": [17.37], "md5": ["ce2fc95752"], "t0": 1796667947.932468, "t1": 1796667962.9743805}
+{"kind": "conc", "tag": "QB", "n": 1, "round": 3, "agg_tps": 17.03, "wall_s": 15.03, "gen": 256, "per_stream_tps": [17.38], "md5": ["ce2fc95752"], "t0": 1796667962.9746022, "t1": 1796667978.0078106}
+{"kind": "depth", "tag": "QB-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 347.16, "prefill_s": 47.28, "decode_n": 128, "decode_tps": 14.36, "md5": "145c14aa8b", "t0": 1796667978.0388982, "t1": 1796668034.2157671}
+{"kind": "conc", "tag": "QD", "n": 1, "round": "warm", "agg_tps": 12.38, "wall_s": 20.68, "gen": 256, "per_stream_tps": [13.24], "md5": ["ce2fc95752"], "t0": 1796668058.5598595, "t1": 1796668079.2387533}
+{"kind": "conc", "tag": "QD", "n": 1, "round": 1, "agg_tps": 16.96, "wall_s": 15.09, "gen": 256, "per_stream_tps": [17.3], "md5": ["ce2fc95752"], "t0": 1796668079.2390954, "t1": 1796668094.3336194}
+{"kind": "conc", "tag": "QD", "n": 1, "round": 2, "agg_tps": 17.02, "wall_s": 15.04, "gen": 256, "per_stream_tps": [17.37], "md5": ["ce2fc95752"], "t0": 1796668094.3339455, "t1": 1796668109.3769739}
+{"kind": "conc", "tag": "QD", "n": 1, "round": 3, "agg_tps": 17.02, "wall_s": 15.04, "gen": 256, "per_stream_tps": [17.37], "md5": ["ce2fc95752"], "t0": 1796668109.3772674, "t1": 1796668124.415135}
+{"kind": "depth", "tag": "QD-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 344.47, "prefill_s": 47.65, "decode_n": 128, "decode_tps": 14.36, "md5": "145c14aa8b", "t0": 1796668124.4475722, "t1": 1796668180.994941}
+{"kind": "conc", "tag": "QS", "n": 1, "round": "warm", "agg_tps": 12.75, "wall_s": 20.08, "gen": 256, "per_stream_tps": [13.67], "md5": ["ce2fc95752"], "t0": 1796668206.5593882, "t1": 1796668226.6377394}
+{"kind": "conc", "tag": "QS", "n": 1, "round": 1, "agg_tps": 17.17, "wall_s": 14.91, "gen": 256, "per_stream_tps": [17.53], "md5": ["ce2fc95752"], "t0": 1796668226.6380758, "t1": 1796668241.5479763}
+{"kind": "conc", "tag": "QS", "n": 1, "round": 2, "agg_tps": 17.2, "wall_s": 14.88, "gen": 256, "per_stream_tps": [17.55], "md5": ["ce2fc95752"], "t0": 1796668241.5482621, "t1": 1796668256.4316878}
+{"kind": "conc", "tag": "QS", "n": 1, "round": 3, "agg_tps": 17.21, "wall_s": 14.88, "gen": 256, "per_stream_tps": [17.56], "md5": ["ce2fc95752"], "t0": 1796668256.4319952, "t1": 1796668271.3077}
+{"kind": "depth", "tag": "QS-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 345.16, "prefill_s": 47.55, "decode_n": 128, "decode_tps": 14.82, "md5": "145c14aa8b", "t0": 1796668271.3407311, "t1": 1796668327.5135133}
