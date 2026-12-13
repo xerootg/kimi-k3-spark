@@ -206,6 +206,55 @@ class RepackExpertsTests(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("power of two and at least 4096 bytes", result.stderr)
 
+    def test_gateless_expert_layers_and_incomplete_rejection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            gguf = Path(directory) / "ergo.gguf"
+            refs = write_shard(
+                gguf,
+                [
+                    {"name": "blk.0.ffn_up_exps.weight", "type": 8, "n_expert": 2, "seed": 3},
+                    {"name": "blk.0.ffn_down_exps.weight", "type": 12, "n_expert": 2, "seed": 9},
+                ],
+                "ergo",
+            )
+            out = Path(directory) / "store"
+            result = run_script(str(gguf), out, "--stride-align", "8192", "--verify", "4")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("gate none 0 B", result.stdout)
+
+            data = out.read_bytes()
+            _, version, n_layers, n_expert, _, entry_size, index_offset, _ = HEADER.unpack_from(data)
+            self.assertEqual((version, n_layers, n_expert), (2, 1, 2))
+            layer, gate_ty, up_ty, down_ty, gate_size, up_size, down_size, record_size, base, stride = (
+                ENTRY_V2.unpack_from(data, index_offset)
+            )
+            self.assertEqual((layer, gate_ty, up_ty, down_ty, gate_size), (0, 0, 8, 12, 0))
+            up_payload, up_sz = refs["blk.0.ffn_up_exps.weight"][2], refs["blk.0.ffn_up_exps.weight"][3]
+            dn_payload, dn_sz = refs["blk.0.ffn_down_exps.weight"][2], refs["blk.0.ffn_down_exps.weight"][3]
+            self.assertEqual((up_sz, dn_sz), (up_size, down_size))
+            for expert in range(n_expert):
+                slot = base + expert * stride
+                expected = (
+                    up_payload[expert * up_sz:(expert + 1) * up_sz]
+                    + dn_payload[expert * dn_sz:(expert + 1) * dn_sz]
+                )
+                self.assertEqual(data[slot:slot + len(expected)], expected)
+                self.assertEqual(data[slot + len(expected):slot + record_size],
+                                 b"\0" * (record_size - len(expected)))
+
+            bad_gguf = Path(directory) / "bad.gguf"
+            write_shard(
+                bad_gguf,
+                [
+                    {"name": "blk.0.ffn_gate_exps.weight", "type": 8, "n_expert": 2, "seed": 1},
+                    {"name": "blk.0.ffn_up_exps.weight", "type": 8, "n_expert": 2, "seed": 2},
+                ],
+                "ergo",
+            )
+            bad_result = run_script(str(bad_gguf), Path(directory) / "bad_store", "--index-only")
+            self.assertNotEqual(bad_result.returncode, 0)
+            self.assertIn("incomplete expert set", bad_result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

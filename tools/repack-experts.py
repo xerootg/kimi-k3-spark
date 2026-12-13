@@ -29,6 +29,7 @@ Layout (little-endian, all offsets absolute in the store file):
     base_offset + e * stride in v2. The v2 stride rounds record_size up to
     align; all layer base offsets are align-aligned.
     gate bytes at 0, up bytes at gate_size, down bytes at gate_size + up_size,
+      (gateless experts, up and down only, e.g. Ergo: gate_size 0 and gate_type 0)
       zero padding to record_size, then (in v2) zero padding to stride. Rows
       are packed exactly as in the GGUF.
 
@@ -170,15 +171,17 @@ def build_index(shards, stride_align=ALIGN):
     entries = []
     for il in sorted(layers):
         t = layers[il]
-        if set(t) != {"gate", "up", "down"}:
+        if set(t) == {"up", "down"}:
+            t["gate"] = None  # gateless experts: an empty gate part
+        elif set(t) != {"gate", "up", "down"}:
             raise SystemExit(f"layer {il}: incomplete expert set {sorted(t)}")
-        n_expert = {t[w][1][2] for w in t}
+        n_expert = {t[w][1][2] for w in t if t[w] is not None}
         if len(n_expert) != 1:
             raise SystemExit(f"layer {il}: expert counts differ {n_expert}")
         n_expert = n_expert.pop()
-        sizes = {w: t[w][4] // n_expert for w in t}
+        sizes = {w: (t[w][4] // n_expert if t[w] is not None else 0) for w in t}
         for w in t:
-            if t[w][4] % n_expert:
+            if t[w] is not None and t[w][4] % n_expert:
                 raise SystemExit(f"layer {il} {w}: bytes not divisible by n_expert")
         total = sizes["gate"] + sizes["up"] + sizes["down"]
         record = round_up(total, ALIGN)
@@ -211,7 +214,7 @@ def write_header_index(fd, entries, n_expert, index_offset, records_offset, stri
                                     index_offset, records_offset)
     for i, e in enumerate(entries):
         p = index_offset + i * ENTRY.size
-        fields = (e["layer"], e["gate"][2], e["up"][2], e["down"][2],
+        fields = (e["layer"], e["gate"][2] if e["gate"] is not None else 0, e["up"][2], e["down"][2],
                   e["gate_size"], e["up_size"], e["down_size"],
                   e["record_size"], e["base_offset"])
         if version == 2:
@@ -243,7 +246,8 @@ def main():
     for e in entries[:3] + entries[-1:]:
         stride = e.get("stride", e["record_size"])
         stride_text = f", stride {stride} B" if stride != e["record_size"] else ""
-        print(f"  blk.{e['layer']:2d}: gate {TYPE_NAMES.get(e['gate'][2], e['gate'][2])} {e['gate_size']} B, "
+        gt = TYPE_NAMES.get(e['gate'][2], e['gate'][2]) if e['gate'] is not None else "none"
+        print(f"  blk.{e['layer']:2d}: gate {gt} {e['gate_size']} B, "
               f"up {TYPE_NAMES.get(e['up'][2], e['up'][2])} {e['up_size']} B, "
               f"down {TYPE_NAMES.get(e['down'][2], e['down'][2])} {e['down_size']} B -> record {e['record_size']} B"
               f"{stride_text}")
@@ -279,7 +283,8 @@ def main():
         mv[rs:stride] = b"\0" * (stride - rs)
         tl = time.time()
         for x in range(n_expert):
-            os.preadv(fds[g[0]], [mv[0:gs]], g[3] + x * gs)
+            if gs:
+                os.preadv(fds[g[0]], [mv[0:gs]], g[3] + x * gs)
             os.preadv(fds[u[0]], [mv[gs:gs + us]], u[3] + x * us)
             os.preadv(fds[d[0]], [mv[gs + us:gs + us + ds]], d[3] + x * ds)
             n = os.pwrite(out, mv[0:stride], e["base_offset"] + x * stride)
@@ -309,6 +314,8 @@ def main():
             for w in ("gate", "up", "down"):
                 t = e[w]
                 sz = e[w + "_size"]
+                if sz == 0:
+                    continue
                 ref = os.pread(fds[t[0]], sz, t[3] + x * sz)
                 if rec[pos:pos + sz] != ref:
                     bad += 1
