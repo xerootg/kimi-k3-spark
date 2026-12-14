@@ -289,3 +289,35 @@ tokens and no horizontal reduction or butterfly is emulated. At T = 1 it is abou
 Open on the engine side: the Spark does not send 0x4E470000 yet. To use it, it sends the ubatch's token count as T,
 its launch's channel count as nch, the expert's channel as z and each token's rank, and computes the remote experts' rows
 for the same launch it would have run.
+
+## f53q KT trellis types: IQ3_KT and IQ4_KT (2026-12-13)
+
+`f53q.cpp` and `mkown_q4.py` now also serve the `IQ3_KT` (`154`) and `IQ4_KT` (`155`) trellis weight types used by the
+Pass A weight compiler (`docs/WEIGHT_COMPILER.md`): `UD-IQ3_KT` (`154/154`, `9,863,168` B/record), `UD-IQ3_4_KT`
+(`154/155`, `10,780,672` B/record), and `UD-IQ4_KT` (`155/155`, `12,615,680` B/record).
+
+- **Shared C decoder (`tools/glm53/kt_trellis.h`):** Self-contained plain C99 / C++17 / CUDA header implementing the
+  procedural `0xCBAC1FED` 32-bit LCG unpack and exact 32-weight scaled `int32` dot (`I = sumi * ls` for `IQ3_KT` with
+  per-row `1.01f` factor; `I = sumi * (ls - 64)` for `IQ4_KT`). Unlike K-quants, each KT row carries a 4-byte `fp32`
+  row scale followed by contiguous `256`-weight superblocks (`100` B for `154`, `128` B for `155`).
+- **AVX2 & AVX-VNNI row kernels (`f53q.cpp`):** Vectorizes 8 lanes of the `0xCBAC1FED` LCG in parallel (`_mm256_mullo_epi32`)
+  across single-token (`4-warp` `0x4E440000` and `1-warp MoE` `0x4E450000`), multi-token decode-once (`0x4E460000`),
+  and MMQ (`0x4E470000`) paths, with a pure-AVX2 fallback when `-mavxvnni` is not enabled.
+- **CUDA exactness harness (`kt_cuda_harness.cu`):** Compiles `../kt_trellis.h` inside `__device__` kernels under
+  `--ftz=true --prec-div=true --prec-sqrt=true`, reproducing the exact 8-virtual-thread MMVQ (`4-warp` and `1-warp`)
+  and MMQ stream-k reduction trees.
+
+### Gates & measurements (real `blk.5` `UD-IQ3_4_KT-imat` and `UD-IQ3_KT-imat` slices, 8 experts)
+
+- **CUDA vs x86 (`kt_cuda_harness rowdigest` vs `test_kt rowdigest`, both pure-AVX2 and AVX-VNNI):** exact 64-bit
+  output digest match across all `8` experts' `gate`/`up`/`down` rows in `4-warp`, `1-warp MoE`, and `MMQ` (`154/155`
+  `0xa57a108700986898`, `154/154` `0x98f066b8a4b2967d`, `0` differing values), plus `0` differing values in
+  `kt_cuda_harness selftest`.
+- **Offline CI (`tools/glm53/flash/test_kt.sh`, wired into `.github/workflows/g53cs-test.yml`):** strict C99 header
+  compile, Gate A invariants, Gate B AVX2/AVX-VNNI/`-DF53_FORCE_REDO` row exactness vs scalar ref (including subnormal
+  and NaN redo triggers), and Gate C full 3-matrix `Pool` exactness with `0` steady-state allocations.
+- **Real `F53_MUFU` `f53q` checks:** `check` (`4-warp` & `1-warp`, `128` rows each) `0` differing values; `checkmt`
+  (`T in {2, 7, 16, 57, 64, 150}`, both orders) `0` differing bytes across `5,862` rows each for `154/155` and `154/154`.
+- **`154/155` decode-once speedup (`bench` / `benchmt` on 12 AVX-VNNI threads):** `bench moe k=8 ntok=1` `1,196 us/pair`
+  (`9.02 GB/s`); `benchmt` at `T = 64` reaches `4,408 tokens/s/record` (`6.25x` speedup over single-token) in MoE order
+  and `5,657 tokens/s/record` (`8.16x` speedup) in MMQ order.

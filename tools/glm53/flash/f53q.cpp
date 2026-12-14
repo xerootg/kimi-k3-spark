@@ -1,11 +1,15 @@
-// f53q: CUDA-exact CPU server for GLM-5.3-Flash UD-Q4_K_XL routed experts, the K-quant sibling of f53s.cpp (which
-// serves the UD-Q2_K_XL types IQ2_XS / IQ3_XXS). Same wire protocol, same pool, same SwiGLU; the row kernels and the
-// record layout are new.
+// f53q: CUDA-exact CPU server for GLM-5.3-Flash routed experts, supporting both UD-Q4_K_XL (Q4_K / Q5_K / Q6_K) and
+// KT trellis checkpoints (IQ3_KT 154 / IQ4_KT 155, shared C header ../kt_trellis.h). Same wire protocol, same pool,
+// same SwiGLU; the row kernels and record layouts handle both families.
 //
 // Expert layers of UD-Q4_K_XL (read from the GGUF tensor table): gate/up 4096 -> 2048, down 2048 -> 4096, 288 experts,
 //   layers 3-10, 13-43, 45: gate Q4_K, up Q4_K, down Q5_K   (record 15,204,352 bytes)
 //   layer 11:               gate Q5_K, up Q5_K, down Q6_K   (record 18,415,616 bytes)
 //   layers 12, 44:          gate Q4_K, up Q4_K, down Q6_K   (record 16,318,464 bytes)
+// Expert layers of KT trellis checkpoints (unrotated, Q8_0 spine, byte-aligned gate|up|down):
+//   UD-IQ3_KT (154/154):    gate IQ3_KT, up IQ3_KT, down IQ3_KT  (record  9,863,168 bytes)
+//   UD-IQ3_4_KT (154/155):  gate IQ3_KT, up IQ3_KT, down IQ4_KT  (record 10,780,672 bytes)
+//   UD-IQ4_KT (155/155):    gate IQ4_KT, up IQ4_KT, down IQ4_KT  (record 12,615,680 bytes)
 // Layers 0-2 are dense; the GGUF has no MTP layer. Every expert layer is covered.
 //
 // Arithmetic: the production GB10 path. quantize_q8_1(x); mmvq rows with vec_dot_q4_K_q8_1 / vec_dot_q5_K_q8_1 /
@@ -38,7 +42,8 @@
 // Reply as 0x4E46. Order and wire: README.md "f53q MMQ order"; check: f53q checkmmq.
 //
 // usage: f53q serve <records.bin> <records.idx> <port>   (idx lines: "gid offset gate_type down_type", ggml type numbers
-//                                                          12 Q4_K, 13 Q5_K, 14 Q6_K; record = gate|up|down)
+//                                                          12 Q4_K, 13 Q5_K, 14 Q6_K, 154 IQ3_KT, 155 IQ4_KT;
+//                                                          record = gate|up|down)
 //        f53q check <recs8.bin> <gate_type> <down_type> <flashrow.bin>   (8 records, the flashrow_q4 cases)
 //        f53q bench <recs8.bin> <gate_type> <down_type> <k> <ntok> <reps>
 //        f53q checkmt <recs8.bin> <gate_type> <down_type> [cases]   (multi-token against single-token, both orders)
@@ -51,6 +56,7 @@
 //      F53_ORDER=mmq (benchmt in the MMQ order), F53_ROW=ref (check/bench with the scalar reference rows instead of
 //      the AVX2/VNNI ones)
 #include "../g53exact.h"
+#include "../kt_trellis.h"
 #include <algorithm>
 #include <arpa/inet.h>
 #include <atomic>
@@ -84,17 +90,23 @@ static constexpr uint32_t MAGIC = 0x4E440000u, MAGIC_MOE = 0x4E450000u;
 static constexpr uint32_t MAGIC_PB = 0x4E460000u;   // prompt batch (one-warp MoE order), header int32[6], see README
 static constexpr uint32_t MAGIC_PBQ = 0x4E470000u;  // prompt batch in the GB10 MMQ order, header int32[8], see README
 static constexpr float LIMIT = 10.0f;
-enum { Q4K = 12, Q5K = 13, Q6K = 14 };
-static constexpr size_t kbytes(int ty) { return ty == Q4K ? 144 : ty == Q5K ? 176 : ty == Q6K ? 210 : 0; }
+enum { Q4K = 12, Q5K = 13, Q6K = 14, IQ3KT = KT_IQ3, IQ4KT = KT_IQ4 };
+static constexpr bool is_kt(int ty) { return ty == IQ3KT || ty == IQ4KT; }
+static constexpr size_t kbytes(int ty) {
+    return ty == Q4K ? 144 : ty == Q5K ? 176 : ty == Q6K ? 210 : ty == IQ3KT ? 100 : ty == IQ4KT ? 128 : 0;
+}
+static constexpr size_t row_bytes(int ty, int nb) { return (is_kt(ty) ? 4 : 0) + size_t(nb) * kbytes(ty); }
 struct Layout {
     int gt = 0, dt = 0;   // gate/up type, down type
     size_t gsz = 0, dsz = 0, rec = 0;
 };
 static bool make_layout(int gt, int dt, Layout & l) {
-    if ((gt != Q4K && gt != Q5K) || (dt != Q5K && dt != Q6K)) return false;
+    const bool ok_k  = (gt == Q4K || gt == Q5K) && (dt == Q5K || dt == Q6K);
+    const bool ok_kt = is_kt(gt) && is_kt(dt);
+    if (!ok_k && !ok_kt) return false;
     l.gt = gt; l.dt = dt;
-    l.gsz = size_t(F) * NBG * kbytes(gt);
-    l.dsz = size_t(D) * NBD * kbytes(dt);
+    l.gsz = size_t(F) * row_bytes(gt, NBG);
+    l.dsz = size_t(D) * row_bytes(dt, NBD);
     l.rec = 2 * l.gsz + l.dsz;
     return true;
 }
@@ -160,8 +172,39 @@ static void ref_dot_q6(const uint8_t * blk, const Q8 * y, int t, float & d, floa
     }
     d = half(ld16(blk + 208));
 }
-// one output row: nwarps 4 (four-warp kernel) or 1 (one-warp MoE kernel); blocks per iteration = 2 * nwarps
+static inline float kt_row_scale(int ty, const uint8_t * row) {
+    const float d = kt_ldf32(row);
+    return ty == IQ3KT ? mul(d, KT_IQ3_FACTOR) : ftz(d);
+}
+// one output row: nwarps 4 (four-warp kernel) or 1 (one-warp MoE kernel)
+// K-quants: 16 virtual threads per block, blocks per iteration = 2 * nwarps.
+// KT trellis: 8 virtual threads per block (32-weight sub-blocks), blocks per iteration = 4 * nwarps.
 static float ref_row(int ty, const uint8_t * row, int nb, const Q8 * y, int nwarps) {
+    if (is_kt(ty)) {
+        const float rw = kt_row_scale(ty, row);
+        const uint8_t * blks = row + 4;
+        const size_t bb = kbytes(ty);
+        const int bpi = 4 * nwarps;
+        float lane[32];
+        for (int l = 0; l < 32; l++) {
+            float acc = 0.0f;
+            for (int w = 0; w < nwarps; w++) {
+                const int tid = 32 * w + l;
+                float tmp = 0.0f;
+                for (int kbx = tid / 8; kbx < nb; kbx += bpi) {
+                    const int j = tid % 8;
+                    const Q8 & yb = y[8 * kbx + j];
+                    const int32_t I = kt_dot32_scaled(ty, blks + bb * kbx, j, yb.q);
+                    tmp = fma(mul(rw, half(yb.d)), float(I), tmp);
+                }
+                acc = w == 0 ? tmp : add(acc, tmp);
+            }
+            lane[l] = acc;
+        }
+        for (int off = 16; off; off >>= 1)
+            for (int l = 0; l < off; l++) lane[l] = add(lane[l], lane[l + off]);
+        return lane[0];
+    }
     const int bpi = 2 * nwarps;
     float lane[32];
     for (int l = 0; l < 32; l++) {
@@ -192,9 +235,11 @@ struct alignas(64) RowInput {
     __m256 dk[NBG][4];       // Q4/Q5: d8 per lane
     __m256i sk[NBG][4];      // Q4/Q5: sum of the lane's 8 y (dot2)
     __m256 dsk[NBG][4];      // Q4/Q5: d8 * sk, exact in float (11-bit half times |sk| <= 1016), for the multi-token rows
-    __m256i y6[NBG][8];      // Q6: the q8 block of sub-block s as it is
+    __m256i y6[NBG][8];      // Q6 / KT: the q8 block of sub-block s as it is
     __m256 d6[NBG][4];       // Q6: d8 per lane
     __m256i s6[NBG][4];      // Q6: 32 * sum of the lane's 8 y (the -32 of every weight)
+    __m256 dkt[NBG];         // KT: half(y[s].d) for sub-blocks s = 0..7
+    __m256i c128[NBG];       // KT: 128 * sum(y[s].q[0..31]) for sub-blocks s = 0..7
 };
 static void prepare(RowInput & dst, const Q8 * src, int nb) {
     static const int pk[4][2] = { { 0, 2 }, { 1, 3 }, { 4, 6 }, { 5, 7 } }, p6[4][2] = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 7 } };
@@ -224,7 +269,17 @@ static void prepare(RowInput & dst, const Q8 * src, int nb) {
             dst.d6[b][v] = _mm256_load_ps(d6);
             dst.s6[b][v] = _mm256_load_si256((const __m256i *) s6);
         }
-        for (int s = 0; s < 8; ++s) dst.y6[b][s] = _mm256_loadu_si256((const __m256i *) y[s].q);
+        alignas(32) float dkt[8];
+        alignas(32) int ckt[8];
+        for (int s = 0; s < 8; ++s) {
+            dst.y6[b][s] = _mm256_loadu_si256((const __m256i *) y[s].q);
+            int sum = 0;
+            for (int k = 0; k < 32; ++k) sum += y[s].q[k];
+            dkt[s] = half(y[s].d);
+            ckt[s] = 128 * sum;
+        }
+        dst.dkt[b] = _mm256_load_ps(dkt);
+        dst.c128[b] = _mm256_load_si256((const __m256i *) ckt);
     }
 }
 static __m256 clean(__m256 x) {
@@ -233,7 +288,21 @@ static __m256 clean(__m256 x) {
     u = _mm256_blendv_epi8(u, _mm256_and_si256(u, _mm256_set1_epi32(int(0x80000000))), sub);
     return _mm256_castsi256_ps(_mm256_blendv_epi8(u, _mm256_set1_epi32(0x7fffffff), _mm256_cmpgt_epi32(a, _mm256_set1_epi32(0x7f800000))));
 }
-static inline __m256i dpb(__m256i acc, __m256i a, __m256i b) { return _mm256_dpbusd_avx_epi32(acc, a, b); }
+static inline __m256i dpb(__m256i acc, __m256i a, __m256i b) {
+#ifdef __AVXVNNI__
+    return _mm256_dpbusd_avx_epi32(acc, a, b);
+#else
+    const __m256i one = _mm256_set1_epi16(1);
+    const __m256i lo = _mm256_madd_epi16(
+        _mm256_mullo_epi16(_mm256_cvtepu8_epi16(_mm256_castsi256_si128(a)), _mm256_cvtepi8_epi16(_mm256_castsi256_si128(b))), one);
+    const __m256i hi = _mm256_madd_epi16(
+        _mm256_mullo_epi16(_mm256_cvtepu8_epi16(_mm256_extracti128_si256(a, 1)), _mm256_cvtepi8_epi16(_mm256_extracti128_si256(b, 1))), one);
+    const __m256i p = _mm256_set_m128i(
+        _mm_hadd_epi32(_mm256_castsi256_si128(hi), _mm256_extracti128_si256(hi, 1)),
+        _mm_hadd_epi32(_mm256_castsi256_si128(lo), _mm256_extracti128_si256(lo, 1)));
+    return _mm256_add_epi32(acc, p);
+#endif
+}
 // acc[g][h]: block group g = b % ng, h = lo/hi slot vector. ng = 8: four warps (thread 16g + t, warp w holds groups
 // 2w, 2w+1); ng = 2: one warp (lane 16g + t). Lanes 0-7, 8-15 = group 2w lo, hi; 16-23, 24-31 = group 2w+1.
 // cl<true> is clean; cl<false> leaves the value alone (the "unchecked" rows, see row_task)
@@ -354,6 +423,110 @@ template <int nb, int ng, bool C> static float fast_q6(const uint8_t * r, const 
         }
     }
     return reduce_k<ng, C>(acc);
+}
+// ---- KT trellis AVX2 / AVX-VNNI superblock unpack and row kernels ----
+static inline __m256i kt_byte_sum32(__m256i m) {
+    const __m256i ones8 = _mm256_set1_epi8(1);
+#ifdef __AVXVNNI__
+    return _mm256_dpbusd_avx_epi32(_mm256_setzero_si256(), m, ones8);
+#else
+    return _mm256_madd_epi16(_mm256_maddubs_epi16(m, ones8), _mm256_set1_epi16(1));
+#endif
+}
+// Unpack all 8 x 32-weight sub-blocks of one 256-weight KT superblock into unsigned biased bytes U[s] = uint8_t(w + 128)
+// and exact int32 sub-block scales scv[0..7].
+template <int ty> static inline void kt_unpack_sb(const uint8_t * blk, __m256i U[8], __m256i & scv) {
+    const __m256i ka = _mm256_set1_epi32((int) KT_LCG_A), km = _mm256_set1_epi32((int) KT_LCG_MASK);
+    if constexpr (ty == IQ3KT) {
+        const __m128i sc4 = _mm_cvtsi32_si128((int) kt_ld32(blk));
+        const __m128i m0f = _mm_set1_epi8(0x0f);
+        const __m128i lo = _mm_and_si128(sc4, m0f);
+        const __m128i hi = _mm_and_si128(_mm_srli_epi16(sc4, 4), m0f);
+        scv = _mm256_cvtepu8_epi32(_mm_unpacklo_epi32(lo, hi));
+        const __m256i QH = _mm256_loadu_si256((const __m256i *) (blk + 68));
+        const __m256i off = _mm256_set1_epi32(4096), c126 = _mm256_set1_epi32(126);
+        const __m256i ones = _mm256_set1_epi8(1), bias = _mm256_set1_epi8(char(0x80));
+        for (int p = 0; p < 4; ++p) {
+            __m256i val = _mm256_add_epi32(_mm256_cvtepu16_epi32(_mm_loadu_si128((const __m128i *) (blk + 4 + 16 * p))), off);
+            __m256i mag[8];
+#pragma GCC unroll 8
+            for (int s = 0; s < 8; ++s) {
+                val = _mm256_mullo_epi32(val, ka);
+                mag[s] = _mm256_abs_epi32(_mm256_sub_epi32(kt_byte_sum32(_mm256_and_si256(val, km)), c126));
+            }
+            const __m256i A = _mm256_or_si256(_mm256_or_si256(mag[0], _mm256_slli_epi32(mag[1], 8)),
+                                             _mm256_or_si256(_mm256_slli_epi32(mag[2], 16), _mm256_slli_epi32(mag[3], 24)));
+            const __m256i B = _mm256_or_si256(_mm256_or_si256(mag[4], _mm256_slli_epi32(mag[5], 8)),
+                                             _mm256_or_si256(_mm256_slli_epi32(mag[6], 16), _mm256_slli_epi32(mag[7], 24)));
+            const __m256i Tlo = _mm256_unpacklo_epi32(A, B), Thi = _mm256_unpackhi_epi32(A, B);
+            const __m256i Ma = _mm256_permute2x128_si256(Tlo, Thi, 0x20);
+            const __m256i Mb = _mm256_permute2x128_si256(Tlo, Thi, 0x31);
+            const __m256i mba = _mm256_set1_epi8(char(1u << (2 * p)));
+            const __m256i mbb = _mm256_set1_epi8(char(1u << (2 * p + 1)));
+            const __m256i ctrla = _mm256_or_si256(_mm256_cmpeq_epi8(_mm256_and_si256(QH, mba), mba), ones);
+            const __m256i ctrlb = _mm256_or_si256(_mm256_cmpeq_epi8(_mm256_and_si256(QH, mbb), mbb), ones);
+            U[2 * p + 0] = _mm256_xor_si256(_mm256_sign_epi8(Ma, ctrla), bias);
+            U[2 * p + 1] = _mm256_xor_si256(_mm256_sign_epi8(Mb, ctrlb), bias);
+        }
+    } else {
+        const __m256i shvec = _mm256_loadu_si256((const __m256i *) blk);
+        scv = _mm256_sub_epi32(_mm256_srli_epi32(_mm256_and_si256(shvec, _mm256_set1_epi32(0xff)), 1), _mm256_set1_epi32(64));
+        const __m256i shifts = _mm256_setr_epi32(8, 11, 14, 17, 20, 23, 26, 29);
+        const __m256i m_sh = _mm256_set1_epi32(7 << 12), m_qh = _mm256_set1_epi32(0xf00), bias2 = _mm256_set1_epi32(2);
+        for (int s = 0; s < 8; ++s) {
+            const uint32_t shw = kt_ld32(blk + 4 * s);
+            const __m256i v_ql = _mm256_cvtepu8_epi32(_mm_loadl_epi64((const __m128i *) (blk + 32 + 8 * s)));
+            const __m256i v_qh = _mm256_cvtepu8_epi32(_mm_loadl_epi64((const __m128i *) (blk + 96 + 8 * (s & 3))));
+            const __m256i qh_part = _mm256_and_si256(s < 4 ? _mm256_slli_epi32(v_qh, 8) : _mm256_slli_epi32(v_qh, 4), m_qh);
+            const __m256i sh_part = _mm256_and_si256(_mm256_slli_epi32(_mm256_srlv_epi32(_mm256_set1_epi32((int) shw), shifts), 12), m_sh);
+            const __m256i idx0 = _mm256_set1_epi32((int) (((shw & 1u) << 15) + 4096u));
+            __m256i val = _mm256_add_epi32(_mm256_add_epi32(v_ql, qh_part), _mm256_add_epi32(sh_part, idx0));
+            val = _mm256_mullo_epi32(val, ka); const __m256i u0 = _mm256_add_epi32(kt_byte_sum32(_mm256_and_si256(val, km)), bias2);
+            val = _mm256_mullo_epi32(val, ka); const __m256i u1 = _mm256_add_epi32(kt_byte_sum32(_mm256_and_si256(val, km)), bias2);
+            val = _mm256_mullo_epi32(val, ka); const __m256i u2 = _mm256_add_epi32(kt_byte_sum32(_mm256_and_si256(val, km)), bias2);
+            val = _mm256_mullo_epi32(val, ka); const __m256i u3 = _mm256_add_epi32(kt_byte_sum32(_mm256_and_si256(val, km)), bias2);
+            U[s] = _mm256_or_si256(_mm256_or_si256(u0, _mm256_slli_epi32(u1, 8)),
+                                  _mm256_or_si256(_mm256_slli_epi32(u2, 16), _mm256_slli_epi32(u3, 24)));
+        }
+    }
+}
+template <int ng, bool C> static inline float reduce_kt(const __m256 * p) {
+    __m256 lane[4];
+    if constexpr (ng == 16) {
+        for (int i = 0; i < 4; ++i)
+            lane[i] = cl<C>(_mm256_add_ps(cl<C>(_mm256_add_ps(cl<C>(_mm256_add_ps(p[i], p[i + 4])), p[i + 8])), p[i + 12]));
+    } else {
+        for (int i = 0; i < 4; ++i) lane[i] = p[i];
+    }
+    const __m256 a = cl<C>(_mm256_add_ps(lane[0], lane[2]));   // xor 16
+    const __m256 c = cl<C>(_mm256_add_ps(lane[1], lane[3]));
+    __m256 v = cl<C>(_mm256_add_ps(a, c));                     // xor 8
+    v = cl<C>(_mm256_add_ps(v, _mm256_permute2f128_ps(v, v, 1))); // xor 4
+    v = cl<C>(_mm256_add_ps(v, _mm256_permute_ps(v, 0x4e)));      // xor 2
+    v = cl<C>(_mm256_add_ps(v, _mm256_permute_ps(v, 0xb1)));      // xor 1
+    return _mm_cvtss_f32(_mm256_castps256_ps128(v));
+}
+template <int ty, int nb, int ng, bool C> static float fast_kt(const uint8_t * r, const RowInput * y) {
+    __m256 acc[ng];
+    for (auto & a : acc) a = _mm256_setzero_ps();
+    const __m256 rw = _mm256_set1_ps(kt_row_scale(ty, r));
+    const __m256i zero = _mm256_setzero_si256();
+    const uint8_t * blks = r + 4;
+    for (int b = 0; b < nb; ++b) {
+        __m256i U[8], scv;
+        kt_unpack_sb<ty>(blks + b * kbytes(ty), U, scv);
+        __m256i v[8];
+#pragma GCC unroll 8
+        for (int s = 0; s < 8; ++s) v[s] = dpb(zero, U[s], y->y6[b][s]);
+        const __m256i h01 = _mm256_hadd_epi32(v[0], v[1]), h23 = _mm256_hadd_epi32(v[2], v[3]);
+        const __m256i h45 = _mm256_hadd_epi32(v[4], v[5]), h67 = _mm256_hadd_epi32(v[6], v[7]);
+        const __m256i g0 = _mm256_hadd_epi32(h01, h23), g1 = _mm256_hadd_epi32(h45, h67);
+        const __m256i dot = _mm256_add_epi32(_mm256_permute2x128_si256(g0, g1, 0x20), _mm256_permute2x128_si256(g0, g1, 0x31));
+        const __m256i I = _mm256_mullo_epi32(_mm256_sub_epi32(dot, y->c128[b]), scv);
+        const __m256 d = cl<C>(_mm256_mul_ps(rw, y->dkt[b]));
+        acc[b % ng] = cl<C>(_mm256_fmadd_ps(d, _mm256_cvtepi32_ps(I), acc[b % ng]));
+    }
+    return reduce_kt<ng, C>(acc);
 }
 // ---- multi-token rows: R weight rows against nt tokens. Per block, the R rows' weights are decoded once (nibbles,
 // high bits, scales, mins, d, dmin); then for every token its block inputs are loaded once and, for each of the R
@@ -494,6 +667,38 @@ template <int nb, int ng, bool C> static void fast_q6_mt(const uint8_t * r, size
         for (int t = 0; t < tn; ++t) for (int k = 0; k < MR; ++k) out[32 * (t0 + t) + k] = reduce_k<ng, C>(acc[t][k]);
     }
 }
+template <int ty, int nb, int ng, bool C> static void fast_kt_mt(const uint8_t * r, size_t rb, const RowInput * const * ys, int nt, float * out) {
+    const __m256i zero = _mm256_setzero_si256();
+    __m256 rw[MR];
+    for (int k = 0; k < MR; ++k) rw[k] = _mm256_set1_ps(kt_row_scale(ty, r + k * rb));
+    for (int t0 = 0; t0 < nt; t0 += TQ) {
+        const int tn = std::min(TQ, nt - t0);
+        __m256 acc[TQ][MR][ng];
+        for (int t = 0; t < tn; ++t) for (int k = 0; k < MR; ++k) for (int g = 0; g < ng; ++g) acc[t][k][g] = _mm256_setzero_ps();
+        for (int b = 0; b < nb; ++b) {
+            __m256i U[MR][8], scv[MR];
+            for (int k = 0; k < MR; ++k) kt_unpack_sb<ty>(r + k * rb + 4 + b * kbytes(ty), U[k], scv[k]);
+            for (int t = 0; t < tn; ++t) {
+                const RowInput * y = ys[t0 + t];
+                const __m256 dkt = y->dkt[b];
+                const __m256i c128 = y->c128[b];
+                for (int k = 0; k < MR; ++k) {
+                    __m256i v[8];
+#pragma GCC unroll 8
+                    for (int s = 0; s < 8; ++s) v[s] = dpb(zero, U[k][s], y->y6[b][s]);
+                    const __m256i h01 = _mm256_hadd_epi32(v[0], v[1]), h23 = _mm256_hadd_epi32(v[2], v[3]);
+                    const __m256i h45 = _mm256_hadd_epi32(v[4], v[5]), h67 = _mm256_hadd_epi32(v[6], v[7]);
+                    const __m256i g0 = _mm256_hadd_epi32(h01, h23), g1 = _mm256_hadd_epi32(h45, h67);
+                    const __m256i dot = _mm256_add_epi32(_mm256_permute2x128_si256(g0, g1, 0x20), _mm256_permute2x128_si256(g0, g1, 0x31));
+                    const __m256i I = _mm256_mullo_epi32(_mm256_sub_epi32(dot, c128), scv[k]);
+                    const __m256 d = cl<C>(_mm256_mul_ps(rw[k], dkt));
+                    acc[t][k][b % ng] = cl<C>(_mm256_fmadd_ps(d, _mm256_cvtepi32_ps(I), acc[t][k][b % ng]));
+                }
+            }
+        }
+        for (int t = 0; t < tn; ++t) for (int k = 0; k < MR; ++k) out[32 * (t0 + t) + k] = reduce_kt<ng, C>(acc[t][k]);
+    }
+}
 // ---- MMQ order: the GB10's prompt-batch kernels (ggml_cuda_mul_mat_q, MUL_MAT_ID above MMVQ_MAX_BATCH_SIZE tokens).
 // On sm_121 the K-quants take the Turing+ int8 MMA path with the Ampere tile table: 128 rows per tile (I), J columns
 // (tokens of one expert) per tile with J the smallest of 8, 16, 24, 32, 40, 48, 64, 80, 96, 112, 128 that gives the
@@ -610,6 +815,19 @@ static void mmq_decode(int ty, const uint8_t * b, MmqSB & s) {
 }
 static float ref_mmq_piece(int ty, const uint8_t * row, const YM * y, int k0, int k1) {
     float sum = 0.f;
+    if (is_kt(ty)) {
+        const float rw = kt_row_scale(ty, row);
+        const uint8_t * blks = row + 4;
+        const size_t bb = kbytes(ty);
+        for (int kb = k0; kb < k1; ++kb) {
+            for (int j = 0; j < 8; ++j) {
+                const YM & yy = y[8 * kb + j];
+                const int32_t I = kt_dot32_scaled(ty, blks + bb * kb, j, yy.q);
+                sum = fma(mul(rw, yy.d), float(I), sum);
+            }
+        }
+        return sum;
+    }
     MmqSB s;
     for (int kb = k0; kb < k1; ++kb) {
         mmq_decode(ty, row + kbytes(ty) * kb, s);
@@ -674,6 +892,37 @@ static inline __m256i bc32(const uint8_t * p) { int32_t v; memcpy(&v, p, 4); ret
 template <int ty, int NV> static void mmq_piece(const uint8_t * r, size_t rb, const MmqIn * in, int k0, int k1, __m256 (*acc)[2]) {
     const __m256i m4 = _mm256_set1_epi8(0x0f), m30 = _mm256_set1_epi8(0x30), zero = _mm256_setzero_si256();
     for (int k = 0; k < MR; ++k) for (int v = 0; v < NV; ++v) acc[k][v] = _mm256_setzero_ps();
+    if constexpr (is_kt(ty)) {
+        __m256 rw[MR];
+        for (int k = 0; k < MR; ++k) rw[k] = _mm256_set1_ps(kt_row_scale(ty, r + k * rb));
+        for (int kb = k0; kb < k1; ++kb) {
+            alignas(32) uint8_t Ubytes[MR][8][32];
+            alignas(32) int32_t sc[MR][8];
+            for (int k = 0; k < MR; ++k) {
+                __m256i U[8], scv;
+                kt_unpack_sb<ty>(r + k * rb + 4 + size_t(kb) * kbytes(ty), U, scv);
+                _mm256_store_si256((__m256i *) sc[k], scv);
+                for (int j = 0; j < 8; ++j) _mm256_store_si256((__m256i *) Ubytes[k][j], U[j]);
+            }
+            for (int j = 0; j < 8; ++j) {
+                const int s = 8 * kb + j;
+                for (int k = 0; k < MR; ++k) {
+                    __m256i w[8];
+                    for (int g = 0; g < 8; ++g) w[g] = bc32(Ubytes[k][j] + 4 * g);
+                    const __m256i sv = _mm256_set1_epi32(sc[k][j]);
+                    for (int v = 0; v < NV; ++v) {
+                        const MmqIn & y = in[v];
+                        __m256i c = dpb(dpb(dpb(dpb(zero, w[0], y.q[s][0]), w[1], y.q[s][1]), w[2], y.q[s][2]), w[3], y.q[s][3]);
+                        c = dpb(dpb(dpb(dpb(c, w[4], y.q[s][4]), w[5], y.q[s][5]), w[6], y.q[s][6]), w[7], y.q[s][7]);
+                        const __m256i c128 = _mm256_slli_epi32(_mm256_add_epi32(y.c32[s][0], y.c32[s][1]), 2);
+                        const __m256i I = _mm256_mullo_epi32(_mm256_sub_epi32(c, c128), sv);
+                        acc[k][v] = _mm256_fmadd_ps(_mm256_mul_ps(rw[k], y.df[s]), _mm256_cvtepi32_ps(I), acc[k][v]);
+                    }
+                }
+            }
+        }
+        return;
+    }
     for (int kb = k0; kb < k1; ++kb) {
         alignas(32) uint8_t W[MR][256];
         float dmx[MR][8], dmy[MR][8], d6[MR];
@@ -768,7 +1017,9 @@ template <int ty, int NV> static void mmq_rows(const uint8_t * r, size_t rb, con
 template <int NV> static void mmq_rows_ty(int ty, const uint8_t * r, size_t rb, const MmqIn * in, const MmqPlan & P, __m256 (*out)[2]) {
     if (ty == Q4K) mmq_rows<Q4K, NV>(r, rb, in, P, out);
     else if (ty == Q5K) mmq_rows<Q5K, NV>(r, rb, in, P, out);
-    else mmq_rows<Q6K, NV>(r, rb, in, P, out);
+    else if (ty == Q6K) mmq_rows<Q6K, NV>(r, rb, in, P, out);
+    else if (ty == IQ3KT) mmq_rows<IQ3KT, NV>(r, rb, in, P, out);
+    else mmq_rows<IQ4KT, NV>(r, rb, in, P, out);
 }
 
 static std::atomic<long> unchecked_redo{ 0 };   // row tasks the check sent back to the cleaned rows
@@ -779,11 +1030,15 @@ static const bool always_clean = getenv("F53_ROW") && strcmp(getenv("F53_ROW"), 
 // gate/up rows (K = 4096) and down rows (K = 2048); C: clean after every op
 template <bool C> static inline float row_gu(int ty, const uint8_t * r, const RowInput * y, bool moe) {
     if (ty == Q4K) return moe ? fast_k45<Q4K, NBG, 2, C>(r, y) : fast_k45<Q4K, NBG, 8, C>(r, y);
-    return moe ? fast_k45<Q5K, NBG, 2, C>(r, y) : fast_k45<Q5K, NBG, 8, C>(r, y);
+    if (ty == Q5K) return moe ? fast_k45<Q5K, NBG, 2, C>(r, y) : fast_k45<Q5K, NBG, 8, C>(r, y);
+    if (ty == IQ3KT) return moe ? fast_kt<IQ3KT, NBG, 4, C>(r, y) : fast_kt<IQ3KT, NBG, 16, C>(r, y);
+    return moe ? fast_kt<IQ4KT, NBG, 4, C>(r, y) : fast_kt<IQ4KT, NBG, 16, C>(r, y);
 }
 template <bool C> static inline float row_dn(int ty, const uint8_t * r, const RowInput * y, bool moe) {
     if (ty == Q5K) return moe ? fast_k45<Q5K, NBD, 2, C>(r, y) : fast_k45<Q5K, NBD, 8, C>(r, y);
-    return moe ? fast_q6<NBD, 2, C>(r, y) : fast_q6<NBD, 8, C>(r, y);
+    if (ty == Q6K) return moe ? fast_q6<NBD, 2, C>(r, y) : fast_q6<NBD, 8, C>(r, y);
+    if (ty == IQ3KT) return moe ? fast_kt<IQ3KT, NBD, 4, C>(r, y) : fast_kt<IQ3KT, NBD, 16, C>(r, y);
+    return moe ? fast_kt<IQ4KT, NBD, 4, C>(r, y) : fast_kt<IQ4KT, NBD, 16, C>(r, y);
 }
 // n rows of one matrix (row bytes rb, K = 4096 if gu else 2048) into out[0..n). Default: the rows without the clean()
 // after every op, then the check that every one of those cleans would have been the identity: clean(x) != x only
@@ -815,11 +1070,15 @@ static inline void row_task(bool gu, int ty, const uint8_t * r, size_t rb, int n
 }
 template <bool C> static inline void row_gu_mt(int ty, const uint8_t * r, size_t rb, const RowInput * const * ys, int nt, bool moe, float * out) {
     if (ty == Q4K) { if (moe) fast_k45_mt<Q4K, NBG, 2, C>(r, rb, ys, nt, out); else fast_k45_mt<Q4K, NBG, 8, C>(r, rb, ys, nt, out); return; }
-    if (moe) fast_k45_mt<Q5K, NBG, 2, C>(r, rb, ys, nt, out); else fast_k45_mt<Q5K, NBG, 8, C>(r, rb, ys, nt, out);
+    if (ty == Q5K) { if (moe) fast_k45_mt<Q5K, NBG, 2, C>(r, rb, ys, nt, out); else fast_k45_mt<Q5K, NBG, 8, C>(r, rb, ys, nt, out); return; }
+    if (ty == IQ3KT) { if (moe) fast_kt_mt<IQ3KT, NBG, 4, C>(r, rb, ys, nt, out); else fast_kt_mt<IQ3KT, NBG, 16, C>(r, rb, ys, nt, out); return; }
+    if (moe) fast_kt_mt<IQ4KT, NBG, 4, C>(r, rb, ys, nt, out); else fast_kt_mt<IQ4KT, NBG, 16, C>(r, rb, ys, nt, out);
 }
 template <bool C> static inline void row_dn_mt(int ty, const uint8_t * r, size_t rb, const RowInput * const * ys, int nt, bool moe, float * out) {
     if (ty == Q5K) { if (moe) fast_k45_mt<Q5K, NBD, 2, C>(r, rb, ys, nt, out); else fast_k45_mt<Q5K, NBD, 8, C>(r, rb, ys, nt, out); return; }
-    if (moe) fast_q6_mt<NBD, 2, C>(r, rb, ys, nt, out); else fast_q6_mt<NBD, 8, C>(r, rb, ys, nt, out);
+    if (ty == Q6K) { if (moe) fast_q6_mt<NBD, 2, C>(r, rb, ys, nt, out); else fast_q6_mt<NBD, 8, C>(r, rb, ys, nt, out); return; }
+    if (ty == IQ3KT) { if (moe) fast_kt_mt<IQ3KT, NBD, 4, C>(r, rb, ys, nt, out); else fast_kt_mt<IQ3KT, NBD, 16, C>(r, rb, ys, nt, out); return; }
+    if (moe) fast_kt_mt<IQ4KT, NBD, 4, C>(r, rb, ys, nt, out); else fast_kt_mt<IQ4KT, NBD, 16, C>(r, rb, ys, nt, out);
 }
 // row_task for nt tokens: n rows (n <= 32, a multiple of MR), out[t * 32 + i]. The same unchecked-then-verify scheme over all n * nt values.
 static inline void row_task_mt(bool gu, int ty, const uint8_t * r, size_t rb, int n, const RowInput * const * ys, const Q8 * const * qs, int nt, bool moe, float * out) {
@@ -1020,7 +1279,7 @@ static void work_mmq(Pool * p, int n) {
     MmqPlan plans[TT];
     if (p->phase == PH_MTGU) {
         const int c = n / ngr;
-        const size_t rb = NBG * kbytes(L.gt);
+        const size_t rb = row_bytes(L.gt, NBG);
         for (int t = 0; t < G.n; ++t) {
             ys[t] = &p->ymx[size_t(p->stok[G.s0 + t]) * (D / 32)];
             plans[t] = mmq_plan(p->mmq_T, p->mmq_nch, p->sz[G.s0 + t], start / 128, p->sjt[G.s0 + t], F, NBG);
@@ -1035,7 +1294,7 @@ static void work_mmq(Pool * p, int n) {
             quant_mmq(h, p->ymh[size_t(G.s0 + t) * (F / 32) + c], p->mt);
         }
     } else {   // PH_MTDN
-        const size_t rb = NBD * kbytes(L.dt);
+        const size_t rb = row_bytes(L.dt, NBD);
         for (int t = 0; t < G.n; ++t) {
             ys[t] = &p->ymh[size_t(G.s0 + t) * (F / 32)];
             plans[t] = mmq_plan(p->mmq_T, p->mmq_nch, p->sz[G.s0 + t], start / 128, p->sjt[G.s0 + t], D, NBD);
@@ -1063,7 +1322,7 @@ static void work_mt(Pool * p) {
             const Layout & L = *G.lay;
             const RowInput * ys[TT]; const Q8 * qs[TT];
             for (int t = 0; t < G.n; ++t) { const int tok = p->stok[G.s0 + t]; ys[t] = &p->mix[tok]; qs[t] = &p->mqx[size_t(tok) * (D / 32)]; }
-            const size_t rb = NBG * kbytes(L.gt);
+            const size_t rb = row_bytes(L.gt, NBG);
             alignas(32) float g[TT * 32], u[TT * 32];
             if (G.n == 1) {   // one token: the single-token rows (nothing to amortise)
                 row_task(true, L.gt, G.rec + size_t(start) * rb, rb, 32, ys[0], qs[0], moe, g);
@@ -1085,7 +1344,7 @@ static void work_mt(Pool * p) {
             const Layout & L = *G.lay;
             const RowInput * ys[TT]; const Q8 * qs[TT];
             for (int t = 0; t < G.n; ++t) { ys[t] = &p->mih[G.s0 + t]; qs[t] = &p->mqh[size_t(G.s0 + t) * (F / 32)]; }
-            const size_t rb = NBD * kbytes(L.dt);
+            const size_t rb = row_bytes(L.dt, NBD);
             alignas(32) float o[TT * 32];
             if (G.n == 1) row_task(false, L.dt, G.rec + 2 * L.gsz + size_t(start) * rb, rb, 32, ys[0], qs[0], moe, o);
             else row_task_mt(false, L.dt, G.rec + 2 * L.gsz + size_t(start) * rb, rb, 32, ys, qs, G.n, moe, o);
@@ -1102,14 +1361,14 @@ static void work(Pool * p) {
         const Layout & L = *v.lay;
         const bool moe = p->moe;
         if (!p->phase) {
-            const size_t rb = NBG * kbytes(L.gt);
+            const size_t rb = row_bytes(L.gt, NBG);
             float g[32], u[32];
             row_task(true, L.gt, v.rec + size_t(start) * rb, rb, 32, &p->ix[v.tok], p->qx[v.tok], moe, g);
             row_task(true, L.gt, v.rec + L.gsz + size_t(start) * rb, rb, 32, &p->ix[v.tok], p->qx[v.tok], moe, u);
             for (int i = 0; i < 32; i++) p->h[e][start + i] = swiglu_clamp(g[i], u[i], p->mt);
             quant(p->h[e] + start, p->qh[e][start / 32], p->mt);
         } else {
-            const size_t rb = NBD * kbytes(L.dt);
+            const size_t rb = row_bytes(L.dt, NBD);
             row_task(false, L.dt, v.rec + 2 * L.gsz + size_t(start) * rb, rb, 32, &p->ih[e], p->qh[e], moe, v.out + start);
         }
     }
@@ -1130,14 +1389,14 @@ static Pool * pool_create(const mufu_tables & mt, const std::vector<int> & cpus,
             if (cpu >= 0) { cpu_set_t s; CPU_ZERO(&s); CPU_SET(cpu, &s); pthread_setaffinity_np(pthread_self(), sizeof s, &s); }
             prefault_stack();
             {   // touch every row kernel once (code pages, before the first request)
-                static RowInput in{}; uint8_t raw[16 * 210]{};
+                static RowInput in{}; uint8_t raw[4 + 16 * 210]{};
                 volatile float r = 0;
-                for (int ty : { Q4K, Q5K }) for (bool m : { false, true }) { r = row_gu<false>(ty, raw, &in, m); r = row_gu<true>(ty, raw, &in, m); }
-                for (int ty : { Q5K, Q6K }) for (bool m : { false, true }) { r = row_dn<false>(ty, raw, &in, m); r = row_dn<true>(ty, raw, &in, m); }
+                for (int ty : { Q4K, Q5K, IQ3KT, IQ4KT }) for (bool m : { false, true }) { r = row_gu<false>(ty, raw, &in, m); r = row_gu<true>(ty, raw, &in, m); }
+                for (int ty : { Q5K, Q6K, IQ3KT, IQ4KT }) for (bool m : { false, true }) { r = row_dn<false>(ty, raw, &in, m); r = row_dn<true>(ty, raw, &in, m); }
                 const RowInput * ys[1] = { &in };
                 float o[32];
-                for (int ty : { Q4K, Q5K }) for (bool m : { false, true }) { row_gu_mt<false>(ty, raw, 0, ys, 1, m, o); row_gu_mt<true>(ty, raw, 0, ys, 1, m, o); }
-                for (int ty : { Q5K, Q6K }) for (bool m : { false, true }) { row_dn_mt<false>(ty, raw, 0, ys, 1, m, o); row_dn_mt<true>(ty, raw, 0, ys, 1, m, o); }
+                for (int ty : { Q4K, Q5K, IQ3KT, IQ4KT }) for (bool m : { false, true }) { row_gu_mt<false>(ty, raw, 0, ys, 1, m, o); row_gu_mt<true>(ty, raw, 0, ys, 1, m, o); }
+                for (int ty : { Q5K, Q6K, IQ3KT, IQ4KT }) for (bool m : { false, true }) { row_dn_mt<false>(ty, raw, 0, ys, 1, m, o); row_dn_mt<true>(ty, raw, 0, ys, 1, m, o); }
                 (void) r;
             }
             errno = 0;
@@ -1273,7 +1532,7 @@ static uint8_t * read_file(const char * path, size_t & n) {
     return p;
 }
 static bool layout_arg(const char * g, const char * d, Layout & L) {
-    if (!make_layout(atoi(g), atoi(d), L)) { fprintf(stderr, "unsupported types %s/%s (gate/up 12|13, down 13|14)\n", g, d); return false; }
+    if (!make_layout(atoi(g), atoi(d), L)) { fprintf(stderr, "unsupported types %s/%s (K: 12|13 / 13|14; KT: 154|155 / 154|155)\n", g, d); return false; }
     return true;
 }
 
@@ -1597,8 +1856,10 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
         const bool ok = want > 0 && mlock(R, want) == 0;
         fprintf(stderr, "f53q: locked %.1f of %.1f GB of records (memlock limit %.1f GB)\n", ok ? want / 1e9 : 0.0, nr / 1e9, lim / 1e9);
     }
-    static Layout lays[3];
+    static Layout lays[7];
     make_layout(Q4K, Q5K, lays[0]); make_layout(Q5K, Q6K, lays[1]); make_layout(Q4K, Q6K, lays[2]);
+    make_layout(IQ3KT, IQ3KT, lays[3]); make_layout(IQ3KT, IQ4KT, lays[4]);
+    make_layout(IQ4KT, IQ4KT, lays[5]); make_layout(IQ4KT, IQ3KT, lays[6]);
     std::vector<const uint8_t *> by_gid(size_t(NLAYER) * NEXP, nullptr);
     std::vector<const Layout *> lay_gid(size_t(NLAYER) * NEXP, nullptr);
     FILE * f = fopen(idx, "r");

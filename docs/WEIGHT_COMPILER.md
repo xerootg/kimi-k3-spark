@@ -1,7 +1,8 @@
 # Weight compiler: a two-pass weight preprocessing design
 
-Status: agreed design, written section by section with the owner (2026-12-11 to 2026-12-13). The node-B trellis
-baseline that this design builds on is recorded at the end.
+Status: agreed design, written section by section with the owner (2026-12-11 to 2026-12-13), amended 2026-12-13 after
+the Pass A 2x2 quality ablation on `node-B` to drop Hadamard rotation. The 10-model `node-B` baseline and 2x2 ablation
+that back this design are recorded at the end.
 
 ## Why
 
@@ -12,20 +13,23 @@ token over bus speed. Every past lever that kept the bytes fixed (device bank, p
 exhausted or rejected with evidence. The remaining lever is fewer bytes at the same quality, and a layout that lets
 each box read those bytes at its own ceiling.
 
-Two facts from rate-distortion theory set the target. Block-scaled weights are near-Gaussian (a bell with fat tails).
-For a Gaussian source the minimum error at R bits per weight is sigma^2 * 2^(-2R). Scalar uniform quantization
-(what Q4_K is) sits about 0.6 bits above that floor at 4 bits. Trellis-coded quantization (QTIP, ik_llama.cpp's
-`IQ*_KT`) closes most of the gap with an integer-only decoder that needs no codebook in memory. Rotating each weight
-matrix by a random-sign Hadamard before quantizing removes the fat tails, so the coder works on a clean bell.
+Two facts from rate-distortion theory and hardware measurement set the target. Block-scaled weights are near-Gaussian
+(a bell with fat tails). For a Gaussian source the minimum error at R bits per weight is sigma^2 * 2^(-2R). Scalar uniform
+quantization (what Q4_K is) sits about 0.6 bits above that floor at 4 bits. Trellis-coded quantization (QTIP, ik_llama.cpp's
+`IQ*_KT`) closes most of the gap with a procedural integer-only LCG decoder (`0xCBAC1FED`) that needs no codebook in
+memory. Meanwhile, full-row Walsh-Hadamard rotation was tested directly in a 2x2 ablation on `node-B` and dropped:
+`IQ3_KT` and `IQ4_KT` already bound weight outliers per 32-weight sub-block with local integer scales (`ls`) inside each
+256-weight superblock, whereas a 2048-wide Walsh-Hadamard flattens `ffn_down_exps`'s post-SwiGLU `28.3x` channel
+importance concentration down to `1.5x`, blunting `imatrix` bit allocation and raising KLD at both 3.29 and 3.58 bpw.
 
 ## Section 1: the split (agreed)
 
 Two passes with different jobs.
 
-**Pass A, "compile"** (offline, hours, once per model and bit budget). The lossy part: rotation, importance
-weighting, quantization. It decides the *values*. It is hardware-independent on purpose: a weight's decoded value must
-be the same bits on every box, or the Spark and the NUC tier disagree. Output: one canonical compact store (a
-bitstream per expert plus metadata) and a reference hash per expert row.
+**Pass A, "compile"** (offline, hours, once per model and bit budget). The lossy part: importance weighting and
+quantization with per-tensor-class bit budgets. It decides the *values*. It is hardware-independent on purpose: a
+weight's decoded value must be the same bits on every box, or the Spark and the NUC tier disagree. Output: one canonical
+compact store (a bitstream per expert plus metadata) and a reference hash per expert row.
 
 **Pass B, "link"** (load time, seconds to a minute, per box, cached). Lossless re-layout for the target: tier
 placement from the routing trace (device bank, host bank, remote CPU tier, NVMe), record stride and alignment per
@@ -47,36 +51,51 @@ embeddings), a target quality (maximum KL divergence against Q8_0 on a held-out 
 
 **Steps per weight matrix.**
 
-1. **Rotate.** Multiply on the input side by a fixed random-sign Hadamard. The seed is stored in the metadata. This
-   flattens outliers into a clean bell. The inverse is applied to activations at runtime: once per layer per token on
-   the shared `gate/up` input (where the GLM graph already has this op and the plain-experts fast path must learn
-   it), plus per active expert on the 2048-wide SwiGLU activation before `down_exps` (see Section 4). Exact: an
-   integer sign pattern, same bits everywhere.
-2. **Scale.** Per block of 256 weights, one fp16 scale, as K-quants do. This keeps the "exponent" per block.
-3. **Quantize.** A pluggable coder behind one interface: `encode(block) -> bits`, `decode(bits) -> ints`. First
-   coders: Q4_K-style uniform (today's baseline, zero risk) and trellis (QTIP / KT bitshift trellis, integer LCG,
-   2 to 4 bits). Later: lattice, ternary. Error is importance-weighted so the coder spends bits where calibration says
-   they matter (the imatrix mechanism, already standard).
-4. **Verify.** Decode every block back, hash the integer rows, store one hash per expert. This is the exactness
-   contract that Pass B and every kernel (CUDA, x86, SYCL, fabric) must match.
+1. **Scale.** `IQ3_KT` (`154`) and `IQ4_KT` (`155`) store one per-row `fp32` scale (`row_d`) followed by `ncols / 256`
+   contiguous 256-weight superblocks (`100` B for `IQ3_KT`, `128` B for `IQ4_KT`), each carrying eight 32-weight sub-block
+   integer scales (`ls` in `0..15` for `IQ3_KT`, `ls - 64` in `-64..63` for `IQ4_KT`). K-quants store per-256-weight `fp16`
+   `d`/`dmin` plus 6-bit sub-block scales.
+2. **Quantize.** A pluggable coder behind one interface: `encode(block) -> bits`, `decode(bits) -> ints`. First
+   coders: Q4_K-style uniform (today's baseline, zero risk) and procedural-LCG trellis (`IQ3_KT` / `IQ4_KT`, `0xCBAC1FED`
+   multiplicative LCG with unrotated calibration `imatrix` weighting). Later: lattice, ternary. Error is importance-weighted
+   so the coder spends bits where calibration says they matter (`ffn_down_exps` post-SwiGLU activations show `28.3x` median
+   peak-to-mean channel energy concentration on `blk.10`).
+3. **Verify.** Decode every block back through the shared C header (`tools/glm53/kt_trellis.h`), compute deterministic 64-bit
+   hashes over `row_d` bits, sub-block scales, and decoded `int8` weights (`kt_fnv1a64_row`), and store one hash per
+   expert/row. This is the exactness contract that Pass B and every kernel (CUDA, x86, SYCL, fabric) must match.
 
-**Output.** One store file: a header (architecture, coders used, rotation seeds, hashes), then one contiguous record
-per expert, `gate | up | down`, byte-aligned, no padding (byte strides measured +10.3 %, the 512 KiB stride measured
--1.7 %). Plus a routing-trace slot, empty until measured.
+**Output.** One store file: a header (architecture, coders used, hashes), then one contiguous record per expert,
+`gate | up | down`, byte-aligned, no padding (byte strides measured `+10.3 %`, the 512 KiB stride measured `-1.7 %`).
+Plus a routing-trace slot, empty until measured. For GLM-5.3-Flash (`4096 -> 2048 -> 4096`), `IQ*_KT` record sizes are
+`9,863,168` B (`154/154`, `UD-IQ3_KT-imat`), `10,780,672` B (`154/155`, `UD-IQ3_4_KT-imat`), and `12,615,680` B
+(`155/155`, `UD-IQ4_KT-imat`).
+
+**Why not Hadamard rotation (measured, 2026-12-13).** Before abandoning rotation, pre-flight math checks on a 4-layer
+`glm5-next` slice verified the rotation path itself was exact: `F16` with `4096/2048` random-sign Walsh-Hadamard
+rotations matched unrotated `F16` (`Mean KLD 0.000050 +- 0.000006`, `Median 0.000029`; negative control with inverse
+disabled gave `0.125846`), and rotated on-the-fly `imatrix` weights matched direct `imatrix` on pre-rotated weights with
+`cos = 1.00000000` (`rel_err = 8.96e-05` on `ffn_down_exps`). Yet in full-model WikiText-2 runs (2x2 table below),
+full-row Hadamard *hurt* KLD at both bit budgets (`0.1751 -> 0.1917` at 3.29 bpw and `0.1499 -> 0.1531` at 3.58 bpw).
+Measuring the calibration `imatrix` on `blk.10` explained why: `2048`-wide Walsh-Hadamard smeared `ffn_down_exps`'s
+post-SwiGLU `28.3x` median channel peak-to-mean ratio down to `1.5x` (`3.0x -> 2.8x` on `ffn_up_exps`), removing the
+importance gradient `imatrix` relies on while `IQ*_KT`'s 32-weight local scale already bounds weight outliers. Dropping
+Hadamard wins on both quality and runtime simplicity (zero 12-stage or 11-stage FWHT butterfly kernels needed).
 
 **Budget per tensor class, not per model.** Attention and the shared expert are read every token on every box; give
-them 6 to 8 bits, the cost is small. Routed experts are about 95 % of the bytes; 3-bit trellis there is where the win
-lives. The compile tool prints a bytes-per-token estimate so the decode cost is visible before quantizing.
+them 6 to 8 bits (`Q8_0`/`F32` spine = `9.16 GiB`), the cost is small. Routed experts are about 95 % of the bytes;
+splitting `4-bit IQ4_KT` on `ffn_down_exps` and `3-bit IQ3_KT` on `gate/up` (`UD-IQ3_4_KT-imat`, `130.6 GiB` loaded,
+`3.58` bpw) is where the quality-per-byte frontier sits. The compile tool prints a bytes-per-token estimate so the decode
+cost is visible before quantizing.
 
-**Reuse.** Trellis encode and decode from ik_llama.cpp (MIT), rotation from QuaRot. The node-B baseline below
-confirms 3-bit trellis with a `Q8_0`/`F32` spine and motivates separate bit budgets for `ffn_down_exps` versus
-`gate/up`.
+**Reuse.** Trellis encode and decode from ik_llama.cpp (MIT), without rotation. The node-B 2x2 ablation below confirms
+split `4-bit IQ4_KT` on `ffn_down_exps` + `3-bit IQ3_KT` on `gate/up` with `Q8_0`/`F32` spine beats whole-model 4-bit
+`IQ4_KT` on Median KLD and Top-1 while saving `17.5 GiB`.
 
 **Languages (C header + Rust CLI; the fork does not sync back upstream, so upstream style is not a constraint).**
-The decoder is one header of C (shift, add, multiply, 16-entry lookup) compiled unchanged into the CUDA kernels, the
-x86 tier, SYCL and the host tools. One source for every target is how exactness is kept by construction. The compile
-and link tools (file I/O, hashing, trace parsing, layout) are Rust, calling that header over FFI. Nothing of this
-needs to live in llama.cpp's own source tree beyond the kernels that read the store.
+The decoder is one dependency-free C99 / C++17 / CUDA header (`tools/glm53/kt_trellis.h`: shifts, adds, `0xCBAC1FED`
+32-bit LCG multiplies, zero lookup tables in memory) compiled unchanged into CUDA kernels, x86 `f53q`, SYCL, Arm, and
+host verification tools. One source for every target is how exactness is kept by construction. The compile and link
+tools (file I/O, hashing, trace parsing, layout) can call that header directly over C ABI / FFI.
 
 **Why not deduplicate.** Measured on 2 GB of Flash UD-Q4_K_XL expert bytes (2026-12-11): 0.0 % duplicate blocks at
 16, 32, 144 (one Q4_K block) and 4096 byte granularity. Quantized weights are already near their entropy; a
@@ -87,9 +106,9 @@ which fights streaming. Trellis coding is vector quantization with a procedural 
 
 ## Section 3: Pass B, the link (agreed)
 
-**Input.** Pass A's portable store (`.k3obj`: header, rotation seeds, contiguous `gate | up | down` expert
-bitstreams, per-expert row hashes, optional routing-trace slot) plus the node's tier config (device bank budget,
-host hugepage RAM budget, remote CPU worker endpoints and RAM budgets, local NVMe cache directory).
+**Input.** Pass A's portable store (`.k3obj`: header, contiguous `gate | up | down` expert bitstreams, per-expert row
+hashes, optional routing-trace slot) plus the node's tier config (device bank budget, host hugepage RAM budget, remote
+CPU worker endpoints and RAM budgets, local NVMe cache directory).
 
 1. **Startup hardware probe (`< 5 s`, cached per hardware + kernel fingerprint).** Measures actual box rates rather
    than spec sheets:
@@ -137,52 +156,65 @@ its `link_key` is stale.
 
 1. **Two-stage exactness contract (free integer dot, fixed float tree).** Following `f53s` and `f53q`, each expert
    row splits into two parts:
-   - **Integer decode and `int8` dot (`sumi`):** Unpacking quantized weights via the shared C header
-     (`decode(bits) -> int8`: 32-bit shift, LCG multiply-add, 16-entry LUT) and dotting each 32-weight sub-block
-     against `q8_1` `int8` activations is exact associative integer arithmetic. Every target computes `sumi` using
-     its fastest native instruction (`__dp4a` on CUDA, 256-bit `vpdpbusd` plus `gf2p8affineqb` on NUC
-     AVX2/AVX-VNNI/GFNI, `zmm` VNNI on AVX-512 servers, `vdotq_s32` on Arm NEON, `dp4a` on SYCL, DSP trees on FPGA).
-   - **Float scale, clamped SwiGLU, and reduction:** Floating-point ops reproduce the primary GPU (`GB10`) sequence
-     statement for statement: FTZ on every `fadd`/`fmul`/`fma`, `-ffp-contract=off` on host compilers, verified
-     `F53_MUFU` (`rcp`/`ex2`) tables for `swiglu_clamp(limit 10)` and `quantize_q8_1`, and the reduction tree
-     selected by the wire protocol's launch-order magic (`0x4E440000` four-warp decode, `0x4E450000`/`0x4E460000`
-     one-warp batch-invariant MoE, `0x4E470000` MMQ prefill).
+   - **Integer decode and `int8` dot (`sumi` and `I`):** Unpacking quantized weights via the shared C header
+     (`tools/glm53/kt_trellis.h`: 32-bit `0xCBAC1FED` LCG shifts/mulls with zero LUT in memory) and dotting each
+     32-weight sub-block against `q8_1` `int8` activations (`sumi`), then multiplying by the sub-block integer scale
+     (`I = sumi * ls` for `IQ3_KT` with `ls in 0..15`, `I = sumi * (ls - 64)` for `IQ4_KT` with `ls - 64 in -64..63`,
+     `|I| < 2^26`), is exact associative integer arithmetic. Every target computes `sumi` and `I` using its fastest
+     native instructions (`__dp4a` on CUDA, 256-bit AVX2 / AVX-VNNI `vpdpbusd` on NUC `f53q`, `zmm` VNNI on AVX-512
+     servers, `vdotq_s32` on Arm NEON, `dp4a` on SYCL, DSP trees on FPGA).
+   - **Float scale, clamped SwiGLU, and reduction:** Floating-point ops reproduce the canonical CUDA sequence statement
+     for statement: FTZ on every `fadd`/`fmul`/`fma`, canonical NaN `0x7fffffff`, `-ffp-contract=off` on host compilers,
+     verified `F53_MUFU` (`rcp`/`ex2`) tables for `swiglu_clamp(limit 10)` and `quantize_q8_1`, and the reduction tree
+     selected by the wire protocol's launch-order magic. For `IQ3_KT`/`IQ4_KT`, there are `8` virtual threads per
+     256-weight superblock (`j = 0..7`, one 32-weight sub-block each), effective row scale `rw = mul(row_d, 1.01f)` for
+     `IQ3_KT` or `ftz(row_d)` for `IQ4_KT`, decode step `p_t = fma(mul(rw, half(y.d)), float(I), p_t)`, `4`-warp sum
+     `((w0 + w1) + w2) + w3` (`0x4E440000`, `bpi = 16`) or 1-warp MoE (`0x4E450000`/`0x4E460000`, `bpi = 4`), and 5-step
+     warp butterfly `16, 8, 4, 2, 1`. MMQ prefill (`0x4E470000`) sums `sum = fma(mul(rw, yy.d), float(I), sum)` for
+     `j = 0..7` across each stream-k piece `[k0, k1)`.
 2. **Per-target status and adaptation.**
-   - **CUDA (`GB10` on Spark, `node-B`):** Adapts `ik_llama.cpp`'s MIT 32-lane warp trellis unpack to Pass B's
-     contiguous byte-aligned `.k3lnk` records, preserving both 4-warp and 1-warp reduction orders.
-   - **x86 NUC CPU tier (`nuc1`, `nuc2`, extending `f53q`):** Targets hybrid P+E cores (`-march=x86-64-v3 -mavxvnni -mgfni`,
-     256-bit `ymm`; no AVX-512 on the NUCs, optional `zmm` build for server x86). Reuses `f53q`'s `mlock`ed
-     record pool, zero-allocation worker loop, and multi-token decode-once batching (unpacking an expert's bitstream
-     once across a run of up to 16 tokens while matching single-token output bit for bit).
-   - **Arm CPU (`GB10` and Arm host cores):** `ik_llama.cpp` has no NEON trellis decoder today; adding a
-     128-bit NEON `vdotq_s32` specialization over the shared C header removes scalar fallback and enables local
-     CPU-assisted expert rows on Arm hosts.
-   - **SYCL (NUC iGPU) and fabric (`fpga-weight-engine`):** Neither has an existing trellis decoder, but the
-     procedural LCG unpack uses only register/SLM/LUT-RAM shifts, multiplies, and a 16-entry table with zero random
-     memory gathers, mapping directly onto SYCL sub-groups (`dp4a`) and streaming FPGA DSP pipelines.
-3. **Hadamard activation transform across tiers (agreed).** Both `gate/up` and `down_exps` inputs are rotated:
-   - For `ffn_gate_exps` and `ffn_up_exps`, every routed expert in a layer shares one 4096-wide input `x` per token:
-     the Spark applies the 12-stage inverse Walsh-Hadamard transform once on GPU before sending `x` over the wire,
-     so remote tiers do zero transform work on `x` and cannot drift.
-   - For `ffn_down_exps`, each active expert produces its own 2048-wide SwiGLU activation `h_e` locally on whichever
-     tier owns that expert. Every tier runs the same exact 11-stage FTZ float Walsh-Hadamard butterfly (with the
-     stored deterministic sign pattern) on `h_e` before `quantize_q8_1(h_e)` (`< 1 us` per expert pair on NUC AVX2),
-     giving `down_exps` full post-SwiGLU outlier suppression at 3 to 4 bit trellis.
+   - **CUDA (`GB10` on Spark, `node-B`):** Uses `tools/glm53/kt_trellis.h` in `__device__` kernels (`kt_cuda_harness.cu`)
+     preserving both 4-warp, 1-warp MoE, and MMQ reduction orders bit-exactly against `f53q`.
+   - **x86 NUC CPU tier (`nuc1`, `nuc2`, `f53q`):** Targets hybrid P+E cores (`-march=x86-64-v3 -mavxvnni -mgfni`, 256-bit
+     `ymm`; plus pure-AVX2 fallback when AVX-VNNI is absent; no AVX-512 on the NUCs). Vectorizes 8 lanes of the `0xCBAC1FED`
+     LCG in parallel (`_mm256_mullo_epi32`), reuses `f53q`'s `mlock`ed record pool, zero-allocation worker loop, MXCSR
+     unchecked fast path, MMQ prefill, and multi-token decode-once batching across up to 16 tokens while matching CUDA
+     bit for bit.
+   - **Arm CPU (`GB10` and Arm host cores):** `ik_llama.cpp` has no NEON trellis decoder today; adding a 128-bit NEON
+     `vdotq_s32` specialization over `kt_trellis.h` removes scalar fallback and enables local CPU-assisted expert rows on
+     Arm hosts.
+   - **SYCL (NUC iGPU) and fabric (`fpga-weight-engine`):** Neither has an existing trellis decoder, but the procedural LCG
+     unpack uses only shifts and multiplies with zero memory gathers or lookup tables, mapping directly onto SYCL
+     sub-groups (`dp4a`) and streaming FPGA DSP pipelines.
+   - **No runtime Hadamard transform across tiers.** Dropped after the 2026-12-13 ablation: inputs `x` and `h_e` stay
+     unrotated, eliminating all 12-stage CUDA and 11-stage cross-tier FWHT kernels.
 
-## Measured baseline on node-B (2026-12-13)
+## Measured baseline and Pass A 2x2 ablation on node-B (2026-12-13)
 
-WikiText-2 (`wiki.test.raw`, 100 chunks x 512 tokens, KL divergence against `Q8_0` `q8_base.kld`) measured on
-`node-B`:
+WikiText-2 (`wiki.test.raw`, 100 chunks x 512 tokens, KL divergence against `Q8_0` `q8_base.kld`) measured on `node-B`
+(managed memory speeds like-for-like; `IQ2_KT` was dropped because 2-bit without imatrix collapses):
 
 | Quant | Loaded Size | Eff. bpw | PPL (100x512) | Mean KLD | Median KLD | Top-1 | Managed `tg128 / tg512` (tok/s) |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `Q8_0` (base) | 310.2 GiB | ~8.50 | 3.2345 +- 0.0413 | 0.0000 | 0.0000 | 100.0 % | - |
 | `UD-Q4_K_XL` | 181.9 GiB | 4.98 | 3.2943 (+0.0599) | 0.0554 +- 0.0009 | 0.0132 | 92.4 % | 20.8 / 21.8 (30.2 CPU exps) |
 | `IQ4_KT` (no imat, whole) | 148.1 GiB | 4.05 | 3.4674 (+0.2329) | 0.1464 +- 0.0020 | 0.0396 | 87.1 % | 27.9 / 31.5 |
+| `UD-IQ3_4_KT-imat` (split `4b/3b`, `Q8_0` spine) | 130.6 GiB | 3.58 | 3.5228 (+0.2883) | 0.1499 +- 0.0022 | 0.0360 | 87.2 % | 38.1 / 41.0 |
+| `UD-IQ3_4_KT-had-imat` (split + `4096/2048` Had) | 130.6 GiB | 3.58 | 3.5728 (+0.3384) | 0.1531 +- 0.0023 | 0.0373 | 87.1 % | 37.5 / 38.6 |
 | `UD-IQ3_KT-imat` (`Q8_0` spine) | 120.3 GiB | 3.29 | 3.6099 (+0.3755) | 0.1751 +- 0.0025 | 0.0428 | 86.1 % | 47.5 / 47.8 |
+| `UD-IQ3_KT-had-imat` (`Q8_0` spine + Had) | 120.3 GiB | 3.29 | 3.6460 (+0.4115) | 0.1917 +- 0.0028 | 0.0468 | 85.6 % | 43.6 / 45.5 |
 | `IQ3_KT-imat` (whole) | 117.0 GiB | 3.20 | 3.7757 (+0.5413) | 0.2334 +- 0.0031 | 0.0676 | 83.9 % | 47.1 / 50.3 |
 | `IQ3_KT` (no imat, whole) | 121.1 GiB | 3.31 | 3.9117 (+0.6773) | 0.2751 +- 0.0035 | 0.0846 | 82.1 % | 42.9 / 42.2 |
 | `UD-Q2_K_XL` (Spark prod) | 98.8 GiB | 2.71 | 4.5748 (+1.3403) | 0.4299 +- 0.0051 | 0.1290 | 77.6 % | 64.1 / 64.9 |
+
+**Pass A 2x2 ablation summary** (`Q8_0`/`F32` `9.16 GiB` spine, `wiki.train.raw` 100x512 imatrix):
+
+| Routed Expert Budget | Transform | Loaded Size | Mean KLD | Median KLD | Top-1 |
+|---|---|---:|---:|---:|---:|
+| Uniform `3b` (`IQ3_KT` all) | Unrotated | 120.3 GiB | **0.1751** | **0.0428** | **86.1 %** |
+| Uniform `3b` (`IQ3_KT` all) | Full-row `4096/2048` Hadamard | 120.3 GiB | 0.1917 | 0.0468 | 85.6 % |
+| Split `4b` `down` / `3b` `gate+up` (`UD-IQ3_4_KT`) | Unrotated | 130.6 GiB | **0.1499** | **0.0360** | **87.2 %** |
+| Split `4b` `down` / `3b` `gate+up` (`UD-IQ3_4_KT`) | Full-row `4096/2048` Hadamard | 130.6 GiB | 0.1531 | 0.0373 | 87.1 % |
 
 Findings driving Pass A and Pass B:
 
@@ -190,12 +222,13 @@ Findings driving Pass A and Pass B:
    shared experts at `Q8_0`/`F32` (matching `UD-Q4_K_XL` at `+3.3 GiB` over whole-model `IQ3_KT-imat`) cuts
    `IQ3_KT-imat` Mean KLD by 25 % (`0.2334 -> 0.1751`) and Median KLD by 37 % (`0.0676 -> 0.0428`, matching 4-bit
    `IQ4_KT`'s `0.0396`) with zero `tg128` speed loss (`47.5` tok/s).
-2. **Viable Spark + 1 NUC resident target.** Against Spark's `UD-Q2_K_XL` (`98.8 GiB`, Mean KLD `0.4299`, PPL
-   `+1.3403`), `UD-IQ3_KT-imat` (`120.3 GiB`) eliminates 59 % of Mean KLD and 72 % of PPL loss while fitting
-   100 % resident across Spark plus one NUC (`111.1 GiB` routed experts in `78 + 42 GiB` expert banks, plus
-   `9.16 GiB` spine on Spark).
-3. **Separate bit budgets for `ffn_down_exps` vs `gate/up` plus Hadamard rotation.** `UD-IQ3_KT-imat`'s remaining
-   gap to `UD-Q4_K_XL` (`0.0554` at `181.9 GiB`) comes from uniform `3.125` bpw across all three expert projections
-   without rotation, versus `UD-Q4_K_XL`'s `4.90` bpw (`Q5_K`/`Q6_K` on `ffn_down_exps` and `Q4_K`/`Q5_K` on
-   `gate/up`). Pass A therefore splits bit budgets per projection class and applies input rotation before trellis
-   coding.
+2. **Viable Spark + 1 NUC and Spark + 2 NUC resident targets.** Against Spark's `UD-Q2_K_XL` (`98.8 GiB`, Mean KLD
+   `0.4299`, PPL `+1.3403`), `UD-IQ3_KT-imat` (`120.3 GiB`) eliminates 59 % of Mean KLD while fitting 100 % resident
+   across Spark plus one NUC (`111.1 GiB` routed experts in `78 + 42 GiB`). Stepping up to split `UD-IQ3_4_KT-imat`
+   (`130.6 GiB`, `121.4 GiB` routed experts) cuts Mean KLD another 14 % (`0.1751 -> 0.1499`), eliminates 65 % of
+   `UD-Q2_K_XL`'s Mean KLD and 79 % of its PPL loss (`+1.3403 -> +0.2883`), beats `148.1 GiB` whole `IQ4_KT` on Median
+   KLD (`0.0360` vs `0.0396`) and Top-1 (`87.2 %` vs `87.1 %`) while saving `17.5 GiB`, and fits 100 % resident across
+   Spark + 2 NUCs (or `>= 128 GiB` host bank) at `3.58` bpw.
+3. **Separate bit budgets without Hadamard.** Unrotated `imatrix` weighting plus splitting `ffn_down_exps` (`IQ4_KT`)
+   from `gate/up` (`IQ3_KT`) outperforms full-row Hadamard at every tested bit budget and removes all runtime Hadamard
+   kernels across tiers.

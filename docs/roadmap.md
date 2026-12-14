@@ -506,3 +506,12 @@ Q4 placement from the routing trace (Friday), dynamic warm set with
 local-M.2 hydration, batched remote path for prefill, then the prefill profile. Vision is live on the Spark.
 **Dropped (2026-12-03): pair-group scheduling in f53q.** nuc2 serves pairs at the DDR5 bus limit (63-80 GB/s of 89.6);
 4 pairs take ~0.9 ms by physics and fit the Q4 window; grouping would buy 5-20 %. Not worth a change.
+
+**Weight compiler Pass A 2x2 ablation & KT trellis rows (2026-12-13, Sun):** Measured on `node-B` (`docs/WEIGHT_COMPILER.md`):
+splitting `4-bit IQ4_KT` on `ffn_down_exps` and `3-bit IQ3_KT` on `gate/up` (`Q8_0`/`F32` `9.16 GiB` spine, unrotated)
+gives `UD-IQ3_4_KT-imat` (`130.6 GiB`, `3.58` bpw, WikiText-2 `Mean KLD 0.1499 +- 0.0022`, `Median KLD 0.0360`,
+`Top-1 87.2 %`, managed `38.1 / 41.0 tok/s`), beating `148.1 GiB` whole `IQ4_KT` on Median KLD and Top-1 while saving
+`17.5 GiB` and cutting Spark `UD-Q2_K_XL`'s Mean KLD by 65 %. Full-row `4096/2048` Walsh-Hadamard hurt at both 3.29 bpw
+(`0.1751 -> 0.1917`) and 3.58 bpw (`0.1499 -> 0.1531`) because `2048`-wide FWHT flattened `ffn_down_exps` post-SwiGLU
+`28.3x` `imatrix` channel selectivity to `1.5x`. Hadamard is dropped from Pass A and runtime tiers; `tools/glm53/kt_trellis.h`,
+`f53q` `154`/`155` support, and `tools/glm53/flash/kt_cuda_harness.cu` pin bit-exact CUDA/x86 KT rows.

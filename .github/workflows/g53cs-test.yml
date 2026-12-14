@@ -3,7 +3,9 @@ on:
   push:
     paths:
       - tools/glm53/cpu/**
+      - tools/glm53/flash/**
       - tools/glm53/g53exact.h
+      - tools/glm53/kt_trellis.h
       - tools/glm53/g53ref_exact.cpp
       - tools/glm53/ref/**
       - tools/bitexact/expert_disk.h
@@ -33,3 +35,8 @@ jobs:
         run: |
           G53_VNNI=' ' tools/glm53/cpu/build.sh
           python3 tools/glm53/cpu/test_server.py
+      - name: Flash KT trellis decoder & f53q AVX2 offline tests
+        run: G53_VNNI=' ' tools/glm53/flash/test_kt.sh
+      - name: Flash KT VNNI kernels when supported by runner
+        run: |
+          if lscpu | grep -qw avx_vnni; then tools/glm53/flash/test_kt.sh; fi

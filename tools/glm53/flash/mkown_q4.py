@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""f53q ownership for GLM-5.3-Flash UD-Q4_K_XL: the box gets experts [x0, x1) of every expert layer of the K3XS store.
-Writes <name>.set (engine: "layer expert"), <name>.idx (f53q: "gid offset gate_type down_type" into <name>.bin) and
-<name>.dd (shell lines that stream the records in that order with O_DIRECT). The Q2 version is mkown.py in
-docs/evidence/glm-windows-2026-10-30/nuc-batched/; here the record size depends on the layer's types:
-  Q4_K/Q4_K/Q5_K 15,204,352 B, Q5_K/Q5_K/Q6_K 18,415,616 B, Q4_K/Q4_K/Q6_K 16,318,464 B.
+"""f53q ownership for GLM-5.3-Flash (UD-Q4_K_XL and KT trellis stores): the box gets experts [x0, x1) of every
+covered expert layer of the store. Writes <name>.set (engine: "layer expert"), <name>.idx (f53q:
+"gid offset gate_type down_type" into <name>.bin) and <name>.dd (shell lines that stream the records in that order
+with O_DIRECT). Record sizes:
+  Q4_K/Q4_K/Q5_K      15,204,352 B    UD-IQ3_KT    (154/154/154)  9,863,168 B
+  Q5_K/Q5_K/Q6_K      18,415,616 B    UD-IQ3_4_KT  (154/154/155) 10,780,672 B
+  Q4_K/Q4_K/Q6_K      16,318,464 B    UD-IQ4_KT    (155/155/155) 12,615,680 B
 usage: mkown_q4.py <store.k3xs> <name> <x0> <x1>   (reads <store.k3xs>.json)"""
 import json
 import sys
 
-BLOCK = {12: 144, 13: 176, 14: 210}           # ggml Q4_K, Q5_K, Q6_K: bytes per 256 values
-COMBOS = {(12, 12, 13), (13, 13, 14), (12, 12, 14)}  # gate, up, down types f53q serves
+BLOCK = {12: 144, 13: 176, 14: 210, 154: 100, 155: 128}
+ROW_HDR = {12: 0, 13: 0, 14: 0, 154: 4, 155: 4}
+COMBOS = {
+    (12, 12, 13), (13, 13, 14), (12, 12, 14),
+    (154, 154, 154), (154, 154, 155), (155, 155, 155), (155, 155, 154),
+}  # gate, up, down types f53q serves
 
 
 def record_size(l):
     g, u, d = l["gate"], l["up"], l["down"]
     size = 0
     for t in (g, u, d):
-        ne0, ne1 = t["dims"][0], t["dims"][1]
-        size += ne0 // 256 * BLOCK[t["type"]] * ne1
+        ty, ne0, ne1 = t["type"], t["dims"][0], t["dims"][1]
+        size += (ROW_HDR[ty] + ne0 // 256 * BLOCK[ty]) * ne1
     return size
 
 
