@@ -16,8 +16,9 @@ each box read those bytes at its own ceiling.
 Two facts from rate-distortion theory and hardware measurement set the target. Block-scaled weights are near-Gaussian
 (a bell with fat tails). For a Gaussian source the minimum error at R bits per weight is sigma^2 * 2^(-2R). Scalar uniform
 quantization (what Q4_K is) sits about 0.6 bits above that floor at 4 bits. Trellis-coded quantization (QTIP, ik_llama.cpp's
-`IQ*_KT`) closes most of the gap with a procedural integer-only LCG decoder (`0xCBAC1FED`) that needs no codebook in
-memory. Meanwhile, full-row Walsh-Hadamard rotation was tested directly in a 2x2 ablation on `node-B` and dropped:
+`IQ*_KT`) closes most of the gap via a procedural integer-only LCG spec (`0xCBAC1FED`) over 16-bit seeds, which CPU
+and GPU runtimes expand once at startup into a 768 KiB L2-resident codebook (`512 KiB` `iq3_mag` + `256 KiB` `iq4_s8`,
+zero extra weight RAM) so hot inference never executes runtime LCG multiplies. Meanwhile, full-row Walsh-Hadamard rotation was tested directly in a 2x2 ablation on `node-B` and dropped:
 `IQ3_KT` and `IQ4_KT` already bound weight outliers per 32-weight sub-block with local integer scales (`ls`) inside each
 256-weight superblock, whereas a 2048-wide Walsh-Hadamard flattens `ffn_down_exps`'s post-SwiGLU `28.3x` channel
 importance concentration down to `1.5x`, blunting `imatrix` bit allocation and raising KLD at both 3.29 and 3.58 bpw.
@@ -92,8 +93,8 @@ split `4-bit IQ4_KT` on `ffn_down_exps` + `3-bit IQ3_KT` on `gate/up` with `Q8_0
 `IQ4_KT` on Median KLD and Top-1 while saving `17.5 GiB`.
 
 **Languages (C header + Rust CLI; the fork does not sync back upstream, so upstream style is not a constraint).**
-The decoder is one dependency-free C99 / C++17 / CUDA header (`tools/glm53/kt_trellis.h`: shifts, adds, `0xCBAC1FED`
-32-bit LCG multiplies, zero lookup tables in memory) compiled unchanged into CUDA kernels, x86 `f53q`, SYCL, Arm, and
+The canonical spec is one dependency-free C99 / C++17 / CUDA header (`tools/glm53/kt_trellis.h`: shifts, adds, `0xCBAC1FED`
+32-bit LCG generator) that also expands the 65,536-seed 768 KiB L2 codebook once at startup for CUDA kernels, x86 `f53q`, SYCL, Arm, and
 host verification tools. One source for every target is how exactness is kept by construction. The compile and link
 tools (file I/O, hashing, trace parsing, layout) can call that header directly over C ABI / FFI.
 
@@ -157,7 +158,7 @@ its `link_key` is stale.
 1. **Two-stage exactness contract (free integer dot, fixed float tree).** Following `f53s` and `f53q`, each expert
    row splits into two parts:
    - **Integer decode and `int8` dot (`sumi` and `I`):** Unpacking quantized weights via the shared C header
-     (`tools/glm53/kt_trellis.h`: 32-bit `0xCBAC1FED` LCG shifts/mulls with zero LUT in memory) and dotting each
+     (`tools/glm53/kt_trellis.h`: startup-expanded 768 KiB L2 codebook replacing runtime `0xCBAC1FED` LCG multiplies) and dotting each
      32-weight sub-block against `q8_1` `int8` activations (`sumi`), then multiplying by the sub-block integer scale
      (`I = sumi * ls` for `IQ3_KT` with `ls in 0..15`, `I = sumi * (ls - 64)` for `IQ4_KT` with `ls - 64 in -64..63`,
      `|I| < 2^26`), is exact associative integer arithmetic. Every target computes `sumi` and `I` using its fastest
@@ -176,8 +177,11 @@ its `link_key` is stale.
    - **CUDA (`GB10` on Spark, `node-B`):** Uses `tools/glm53/kt_trellis.h` in `__device__` kernels (`kt_cuda_harness.cu`)
      preserving both 4-warp, 1-warp MoE, and MMQ reduction orders bit-exactly against `f53q`.
    - **x86 NUC CPU tier (`nuc1`, `nuc2`, `f53q`):** Targets hybrid P+E cores (`-march=x86-64-v3 -mavxvnni -mgfni`, 256-bit
-     `ymm`; plus pure-AVX2 fallback when AVX-VNNI is absent; no AVX-512 on the NUCs). Vectorizes 8 lanes of the `0xCBAC1FED`
-     LCG in parallel (`_mm256_mullo_epi32`), reuses `f53q`'s `mlock`ed record pool, zero-allocation worker loop, MXCSR
+     `ymm`; plus pure-AVX2 fallback when AVX-VNNI is absent; no AVX-512 on the NUCs). Replaces runtime LCG multiplies with L2
+     lookups from the 768 KiB static codebook (`_mm256_set_epi64x` + SWAR sign for `IQ3_KT`; `_mm256_i32gather_epi32` at `T=1`
+     vs scalar 8-load `_mm256_set_epi32` at `T>1` for `IQ4_KT`), reuses `f53q`'s `mlock`ed record pool, zero-allocation worker
+     loop, MXCSR (measured on a 12-thread x86 AVX-VNNI host, synthetic 8-record pool: `927 us/pair` / `10.65 GB/s` on `154/154/154`,
+     `1,004 us/pair` / `10.74 GB/s` on `154/154/155`, `1,136 us/pair` / `11.10 GB/s` on `155/155/155`, `T=64` `1,830 tok/s/rec`, `0` clean redos, `2,902` `checkmt` rows with `0` differing bytes),
      unchecked fast path, MMQ prefill, and multi-token decode-once batching across up to 16 tokens while matching CUDA
      bit for bit.
    - **Arm CPU (`GB10` and Arm host cores):** `ik_llama.cpp` has no NEON trellis decoder today; adding a 128-bit NEON
