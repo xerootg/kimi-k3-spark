@@ -1,0 +1,16 @@
+[package]
+name = "wl-trellis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Safe Rust FFI bridge over kt_trellis.h, lossless superblock layout codecs, and exactness hashing"
+
+[dependencies]
+wl-core.workspace = true
+
+[build-dependencies]
+cc.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,25 @@
+[package]
+name = "wl-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Standalone Pass B weight-link CLI binary (pack, probe, link, verify, inspect)"
+
+[[bin]]
+name = "weight-link"
+path = "src/main.rs"
+
+[dependencies]
+wl-core.workspace = true
+wl-trellis.workspace = true
+wl-formats.workspace = true
+wl-probe.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
