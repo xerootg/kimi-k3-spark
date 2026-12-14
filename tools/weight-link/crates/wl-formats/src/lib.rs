@@ -14,7 +14,7 @@ use std::io;
 use wl_core::{CoreError, TierKind};
 use wl_trellis::TrellisError;
 
-pub use f53q::WorkerBundlePaths;
+pub use f53q::{WorkerBundlePaths, WorkerMirrorConfig};
 pub use gguf::{
     DiscoveredLayer, DiscoveredModel, ShardTensorSlice, discover_gguf_model, resolve_shards,
 };

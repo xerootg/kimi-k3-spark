@@ -351,6 +351,23 @@ static void test_row_kernels() {
             }
         }
 
+        // B1b KT d8-vs-d check: corrupting ym[s].d while preserving d8 must leave KT MMQ output identical (uses FP16 d8, not FP32 d).
+        if (is_kt(sp.ty)) {
+            std::vector<YM> y_skew(ymptrs[0], ymptrs[0] + sp.ncols / 32);
+            for (auto & ys : y_skew) ys.d = ys.d8 * 1.125f;
+            MmqIn in_skew{};
+            const YM * tok[8] = { y_skew.data(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+            mmq_build(in_skew, tok, sp.ncols / 32);
+            const YM * yp[1] = { y_skew.data() };
+            const MmqPlan p_id{ 1, { 0 }, { nb } };
+            float out_skew[32], out_ref[32];
+            row_task_mmq(sp.ty, mat.data(), rb, nrows, &in_skew, 1, yp, &p_id, out_skew);
+            for (int i = 0; i < nrows; ++i) {
+                out_ref[i] = ref_mmq_row(sp.ty, mat.data() + (size_t)i * rb, ymptrs[0], p_id);
+            }
+            equal_bits(out_skew, out_ref, nrows, "B1b KT MMQ uses FP16 d8 not FP32 d");
+        }
+
         // B2: Isolated single-cause edge triggers on KT types (4-row MR batch)
         if (is_kt(sp.ty)) {
             std::vector<uint8_t> edge((size_t)MR * rb);
@@ -537,6 +554,30 @@ static void test_offline_pool() {
         }
         pool->mmq = false;
 
+        // Exactness of KT MUL_MAT_ID (`mmq_id = true`, matching kt_cuda_mmq_moe_kernel: quant -> FP16 d8 -> swiglu_clamp_unary -> quant -> FP16 d8)
+        std::vector<float> out_mmq_id(np * D), out_mmq_id_ref(np * D);
+        for (size_t i = 0; i < np; ++i) pr_grouped[i].out = out_mmq_id.data() + i * D;
+        pool->mmq = true; pool->mmq_id = true; pool->mmq_T = 1; pool->mmq_nch = NREC;
+        pool_run_mt(pool, x.data(), T, pr_grouped.data(), (int)np);
+        pool->mmq = false;
+        pool->mmq_id = false;
+        for (size_t i = 0; i < np; ++i) {
+            const float * xt = x.data() + (size_t)pr_grouped[i].tok * D;
+            std::vector<YM> yx(D / 32), yh(F / 32);
+            for (int b = 0; b < D / 32; ++b) quant_kt_mmq(xt + 32 * b, yx[b], mt);
+            std::vector<float> h(F);
+            for (int r = 0; r < F; ++r) {
+                const float g = ref_mmq_piece(L.gt, pr_grouped[i].rec + (size_t)r * rbg, yx.data(), 0, NBG);
+                const float u = ref_mmq_piece(L.gt, pr_grouped[i].rec + L.gsz + (size_t)r * rbg, yx.data(), 0, NBG);
+                h[r] = swiglu_clamp_unary(g, u, mt);
+            }
+            for (int b = 0; b < F / 32; ++b) quant_kt_mmq(h.data() + 32 * b, yh[b], mt);
+            for (int r = 0; r < D; ++r) {
+                out_mmq_id_ref[i * D + r] = ref_mmq_piece(L.dt, pr_grouped[i].rec + 2 * L.gsz + (size_t)r * rbd, yh.data(), 0, NBD);
+            }
+        }
+        equal_bits(out_mmq_id.data(), out_mmq_id_ref.data(), np * D, "offline pool mmq_id KT exact vs scalar ref");
+
         // Allocation-free hot-path audit on single-token + multi-token (grouped pairs)
         allocs = 0;
         counting = true;
@@ -547,7 +588,9 @@ static void test_offline_pool() {
             pool_run(pool, x.data(), 1, &p1, 1);
             pool_run_mt(pool, x.data(), T, pr_grouped.data(), (int)np);
             pool->mmq = true;
+            pool->mmq_id = true;
             pool_run_mt(pool, x.data(), T, pr_grouped.data(), (int)np);
+            pool->mmq_id = false;
             pool->mmq = false;
         }
         counting = false;

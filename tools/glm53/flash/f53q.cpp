@@ -777,6 +777,14 @@ static void quant_mmq(const float * x, YM & y, const mufu_tables & t) {
     y.d8 = half(tohalf(y.d));
     y.s8 = half(tohalf(s));
 }
+static void quant_kt_mmq(const float * x, YM & y, const mufu_tables & t) {
+    Q8 q{};
+    quant(x, q, t);
+    memcpy(y.q, q.q, 32);
+    y.d8 = half(q.d);
+    y.d  = y.d8;
+    y.s8 = half(q.s);
+}
 // scalar reference: superblock decode in value order (Q4_K/Q5_K 0..31, Q6_K the raw 6-bit value 0..63)
 struct MmqSB { uint8_t v[256]; float dmx[8], dmy[8]; int sc6[16]; float d6; };
 static inline void k4_scale_min(int j, const uint8_t * q, int & d, int & m) {
@@ -822,7 +830,7 @@ static float ref_mmq_piece(int ty, const uint8_t * row, const YM * y, int k0, in
             for (int j = 0; j < 8; ++j) {
                 const YM & yy = y[8 * kb + j];
                 const int32_t I = kt_dot32_scaled_lut(&g_kt_lut, ty, blks + bb * kb, j, yy.q);
-                sum = fma(mul(rw, yy.d), float(I), sum);
+                sum = fma(mul(rw, yy.d8), float(I), sum);
             }
         }
         return sum;
@@ -915,7 +923,7 @@ template <int ty, int NV> static void mmq_piece(const uint8_t * r, size_t rb, co
                         c = dpb(dpb(dpb(dpb(c, w[4], y.q[s][4]), w[5], y.q[s][5]), w[6], y.q[s][6]), w[7], y.q[s][7]);
                         const __m256i c128 = _mm256_slli_epi32(_mm256_add_epi32(y.c32[s][0], y.c32[s][1]), 2);
                         const __m256i I = _mm256_mullo_epi32(_mm256_sub_epi32(c, c128), sv);
-                        acc[k][v] = _mm256_fmadd_ps(_mm256_mul_ps(rw[k], y.df[s]), _mm256_cvtepi32_ps(I), acc[k][v]);
+                        acc[k][v] = _mm256_fmadd_ps(_mm256_mul_ps(rw[k], y.d8[s]), _mm256_cvtepi32_ps(I), acc[k][v]);
                     }
                 }
             }
@@ -1234,8 +1242,10 @@ struct Pool {
     // MMQ order (pool_run_mt with mmq set): the launch's token count and expert channel count, per-token MMQ
     // activations, per-group transposed activations (two lane groups per group), each slot's channel and column tile
     bool mmq = false;
+    bool mmq_id = false;
+    bool mmq_need_k = false, mmq_need_kt = false;
     int mmq_T = 0, mmq_nch = 0;
-    std::vector<YM> ymx, ymh;            // [token][D/32], [slot][F/32]
+    std::vector<YM> ymx, ymx_kt, ymh;    // [token][D/32], KT [token][D/32], [slot][F/32]
     std::vector<MmqIn> gix, gih;         // [group * 2 + lane group]
     std::vector<int> sz, sjt;
     Q8 qx[TMAX][D / 32];
@@ -1253,18 +1263,24 @@ struct Pool {
 static void work_mmq(Pool * p, int n) {
     if (p->phase == PH_PREPX) {
         const int t = p->prep[n];
-        for (int b = 0; b < D / 32; b++) quant_mmq(p->mx + size_t(t) * D + 32 * b, p->ymx[size_t(t) * (D / 32) + b], p->mt);
+        if (p->mmq_need_k) {
+            for (int b = 0; b < D / 32; b++) quant_mmq(p->mx + size_t(t) * D + 32 * b, p->ymx[size_t(t) * (D / 32) + b], p->mt);
+        }
+        if (p->mmq_need_kt) {
+            for (int b = 0; b < D / 32; b++) quant_kt_mmq(p->mx + size_t(t) * D + 32 * b, p->ymx_kt[size_t(t) * (D / 32) + b], p->mt);
+        }
         return;
     }
     if (p->phase == PH_MMQGX || p->phase == PH_PREPH) {   // transposed activations of group n (gate/up input, down input)
         const MtGroup & G = p->groups[n];
         const bool gx = p->phase == PH_MMQGX;
+        const std::vector<YM> & gx_src = is_kt(G.lay->gt) ? p->ymx_kt : p->ymx;
         for (int v = 0; v < 2; ++v) {
             if (8 * v >= G.n) break;
             const YM * tok[8];
             for (int l = 0; l < 8; ++l) {
                 const int t = 8 * v + l;
-                tok[l] = t >= G.n ? nullptr : gx ? &p->ymx[size_t(p->stok[G.s0 + t]) * (D / 32)] : &p->ymh[size_t(G.s0 + t) * (F / 32)];
+                tok[l] = t >= G.n ? nullptr : gx ? &gx_src[size_t(p->stok[G.s0 + t]) * (D / 32)] : &p->ymh[size_t(G.s0 + t) * (F / 32)];
             }
             mmq_build((gx ? p->gix : p->gih)[2 * size_t(n) + v], tok, gx ? D / 32 : F / 32);
         }
@@ -1279,9 +1295,12 @@ static void work_mmq(Pool * p, int n) {
     if (p->phase == PH_MTGU) {
         const int c = n / ngr;
         const size_t rb = row_bytes(L.gt, NBG);
+        const std::vector<YM> & x_src = is_kt(L.gt) ? p->ymx_kt : p->ymx;
         for (int t = 0; t < G.n; ++t) {
-            ys[t] = &p->ymx[size_t(p->stok[G.s0 + t]) * (D / 32)];
-            plans[t] = mmq_plan(p->mmq_T, p->mmq_nch, p->sz[G.s0 + t], start / 128, p->sjt[G.s0 + t], F, NBG);
+            ys[t] = &x_src[size_t(p->stok[G.s0 + t]) * (D / 32)];
+            plans[t] = (p->mmq_id && (L.gt == IQ3KT || L.gt == IQ4KT))
+                ? MmqPlan{ 1, { 0 }, { NBG } }
+                : mmq_plan(p->mmq_T, p->mmq_nch, p->sz[G.s0 + t], start / 128, p->sjt[G.s0 + t], F, NBG);
         }
         alignas(32) float g[TT * 32], u[TT * 32];
         row_task_mmq(L.gt, G.rec + size_t(start) * rb, rb, 32, &p->gix[2 * size_t(gi)], G.n, ys, plans, g);
@@ -1290,13 +1309,16 @@ static void work_mmq(Pool * p, int n) {
         for (int t = 0; t < G.n; ++t) {
             float h[32];
             for (int i = 0; i < 32; i++) h[i] = swiglu_clamp_unary(g[32 * t + i], u[32 * t + i], p->mt);
-            quant_mmq(h, p->ymh[size_t(G.s0 + t) * (F / 32) + c], p->mt);
+            if (is_kt(L.dt)) quant_kt_mmq(h, p->ymh[size_t(G.s0 + t) * (F / 32) + c], p->mt);
+            else quant_mmq(h, p->ymh[size_t(G.s0 + t) * (F / 32) + c], p->mt);
         }
     } else {   // PH_MTDN
         const size_t rb = row_bytes(L.dt, NBD);
         for (int t = 0; t < G.n; ++t) {
             ys[t] = &p->ymh[size_t(G.s0 + t) * (F / 32)];
-            plans[t] = mmq_plan(p->mmq_T, p->mmq_nch, p->sz[G.s0 + t], start / 128, p->sjt[G.s0 + t], D, NBD);
+            plans[t] = (p->mmq_id && (L.dt == IQ3KT || L.dt == IQ4KT))
+                ? MmqPlan{ 1, { 0 }, { NBD } }
+                : mmq_plan(p->mmq_T, p->mmq_nch, p->sz[G.s0 + t], start / 128, p->sjt[G.s0 + t], D, NBD);
         }
         alignas(32) float o[TT * 32];
         row_task_mmq(L.dt, G.rec + 2 * L.gsz + size_t(start) * rb, rb, 32, &p->gih[2 * size_t(gi)], G.n, ys, plans, o);
@@ -1464,6 +1486,7 @@ typedef bool (*mt_done_fn)(void * ctx, int end);   // false: stop (the remaining
 static void pool_run_mt(Pool * p, const float * x, int ntok, const Pair * pairs, int np, mt_done_fn done = nullptr, void * ctx = nullptr) {
     if (p->mmq) {
         if (p->ymx.size() < size_t(ntok) * (D / 32)) p->ymx.resize(size_t(ntok) * (D / 32));
+        if (p->ymx_kt.size() < size_t(ntok) * (D / 32)) p->ymx_kt.resize(size_t(ntok) * (D / 32));
         if (p->ymh.empty()) { p->ymh.resize(size_t(MT_SLOTS) * (F / 32)); p->gix.resize(2 * MT_GROUPS); p->gih.resize(2 * MT_GROUPS); p->sz.resize(MT_SLOTS); p->sjt.resize(MT_SLOTS); }
     } else if ((int) p->mix.size() < ntok) { p->mix.resize(ntok); p->mqx.resize(size_t(ntok) * (D / 32)); }
     if (p->stok.empty()) { p->mih.resize(MT_SLOTS); p->mqh.resize(size_t(MT_SLOTS) * (F / 32)); p->stok.resize(MT_SLOTS); p->sout.resize(MT_SLOTS); p->groups.reserve(MT_SLOTS); }
@@ -1471,7 +1494,15 @@ static void pool_run_mt(Pool * p, const float * x, int ntok, const Pair * pairs,
     p->mx = x;
     used.assign(ntok, 0);
     p->prep.clear();
-    for (int i = 0; i < np; ++i) if (pairs[i].rec && !used[pairs[i].tok]) { used[pairs[i].tok] = 1; p->prep.push_back(pairs[i].tok); }
+    p->mmq_need_k = false;
+    p->mmq_need_kt = false;
+    for (int i = 0; i < np; ++i) {
+        if (pairs[i].rec) {
+            if (!used[pairs[i].tok]) { used[pairs[i].tok] = 1; p->prep.push_back(pairs[i].tok); }
+            if (is_kt(pairs[i].lay->gt)) p->mmq_need_kt = true;
+            else p->mmq_need_k = true;
+        }
+    }
     if (!p->prep.empty()) run_phase(p, PH_PREPX, (int) p->prep.size());
     int i = 0;
     while (i < np) {
@@ -1758,11 +1789,12 @@ static int cmd_checkmmq(Pool * pool, const char * recs, const Layout & L, const 
         std::stable_sort(ord.begin(), ord.end(), [&](int a, int b) { return pr[a].z < pr[b].z; });
         std::vector<Pair> sorted;
         for (int i : ord) sorted.push_back(pr[i]);
-        pool->mmq = true; pool->mmq_T = T; pool->mmq_nch = NE;
+        pool->mmq = true; pool->mmq_id = true; pool->mmq_T = T; pool->mmq_nch = NE;
         const double t0 = now_us();
         pool_run_mt(pool, x.data(), S, sorted.data(), (int) sorted.size());
         tsum += now_us() - t0;
         pool->mmq = false;
+        pool->mmq_id = false;
         for (size_t i = 0; i < pr.size(); ++i) {
             const uint8_t * a = (const uint8_t *) pr[i].out, * b = (const uint8_t *) ref[i];
             int nb = 0;
@@ -1920,7 +1952,7 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
                     else { mpr[i] = { nullptr, nullptr, 0, o }; memcpy(o, nanrow.data(), D * 4); nnan++; }
                 }
                 pool->moe = true;
-                pool->mmq = q; pool->mmq_T = lT; pool->mmq_nch = lch;
+                pool->mmq = q; pool->mmq_id = q; pool->mmq_T = lT; pool->mmq_nch = lch;
                 struct Sender { int fd, sent; const float * rows; bool ok; double send_us; } snd{ fd, 0, mout.data(), true, 0.0 };
                 // rows go out as each record's run finishes, in pair order; the time spent sending (network
                 // backpressure) is kept out of the compute statistics
@@ -1934,6 +1966,7 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
                 };
                 pool_run_mt(pool, mx.data(), ntok, mpr.data(), np, on_done, &snd);
                 pool->mmq = false;
+                pool->mmq_id = false;
                 const double dt_us = now_us() - t0 - snd.send_us;
                 tc += dt_us; nprompt++; nptok += (uint64_t) ntok; nmmq += q;
                 tlat[nreq % tlat.size()] = (float) (dt_us / std::max(kk, 1));
