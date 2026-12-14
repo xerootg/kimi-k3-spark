@@ -91,6 +91,9 @@ static constexpr uint32_t MAGIC_PB = 0x4E460000u;   // prompt batch (one-warp Mo
 static constexpr uint32_t MAGIC_PBQ = 0x4E470000u;  // prompt batch in the GB10 MMQ order, header int32[8], see README
 static constexpr float LIMIT = 10.0f;
 enum { Q4K = 12, Q5K = 13, Q6K = 14, IQ3KT = KT_IQ3, IQ4KT = KT_IQ4 };
+static kt_trellis_lut g_kt_lut;
+struct KtLutInit { KtLutInit() { kt_trellis_lut_init(&g_kt_lut); } };
+static KtLutInit g_kt_lut_init;
 static constexpr bool is_kt(int ty) { return ty == IQ3KT || ty == IQ4KT; }
 static constexpr size_t kbytes(int ty) {
     return ty == Q4K ? 144 : ty == Q5K ? 176 : ty == Q6K ? 210 : ty == IQ3KT ? 100 : ty == IQ4KT ? 128 : 0;
@@ -194,7 +197,7 @@ static float ref_row(int ty, const uint8_t * row, int nb, const Q8 * y, int nwar
                 for (int kbx = tid / 8; kbx < nb; kbx += bpi) {
                     const int j = tid % 8;
                     const Q8 & yb = y[8 * kbx + j];
-                    const int32_t I = kt_dot32_scaled(ty, blks + bb * kbx, j, yb.q);
+                    const int32_t I = kt_dot32_scaled_lut(&g_kt_lut, ty, blks + bb * kbx, j, yb.q);
                     tmp = fma(mul(rw, half(yb.d)), float(I), tmp);
                 }
                 acc = w == 0 ? tmp : add(acc, tmp);
@@ -424,19 +427,11 @@ template <int nb, int ng, bool C> static float fast_q6(const uint8_t * r, const 
     }
     return reduce_k<ng, C>(acc);
 }
-// ---- KT trellis AVX2 / AVX-VNNI superblock unpack and row kernels ----
-static inline __m256i kt_byte_sum32(__m256i m) {
-    const __m256i ones8 = _mm256_set1_epi8(1);
-#ifdef __AVXVNNI__
-    return _mm256_dpbusd_avx_epi32(_mm256_setzero_si256(), m, ones8);
-#else
-    return _mm256_madd_epi16(_mm256_maddubs_epi16(m, ones8), _mm256_set1_epi16(1));
-#endif
-}
+// ---- KT trellis AVX2 / AVX-VNNI superblock unpack from L2-resident codebook g_kt_lut ----
 // Unpack all 8 x 32-weight sub-blocks of one 256-weight KT superblock into unsigned biased bytes U[s] = uint8_t(w + 128)
 // and exact int32 sub-block scales scv[0..7].
-template <int ty> static inline void kt_unpack_sb(const uint8_t * blk, __m256i U[8], __m256i & scv) {
-    const __m256i ka = _mm256_set1_epi32((int) KT_LCG_A), km = _mm256_set1_epi32((int) KT_LCG_MASK);
+template <int ty, bool use_gather = false> static inline void kt_unpack_sb(const uint8_t * blk, __m256i U[8], __m256i & scv) {
+    const __m256i bias = _mm256_set1_epi8(char(0x80));
     if constexpr (ty == IQ3KT) {
         const __m128i sc4 = _mm_cvtsi32_si128((int) kt_ld32(blk));
         const __m128i m0f = _mm_set1_epi8(0x0f);
@@ -444,49 +439,53 @@ template <int ty> static inline void kt_unpack_sb(const uint8_t * blk, __m256i U
         const __m128i hi = _mm_and_si128(_mm_srli_epi16(sc4, 4), m0f);
         scv = _mm256_cvtepu8_epi32(_mm_unpacklo_epi32(lo, hi));
         const __m256i QH = _mm256_loadu_si256((const __m256i *) (blk + 68));
-        const __m256i off = _mm256_set1_epi32(4096), c126 = _mm256_set1_epi32(126);
-        const __m256i ones = _mm256_set1_epi8(1), bias = _mm256_set1_epi8(char(0x80));
-        for (int p = 0; p < 4; ++p) {
-            __m256i val = _mm256_add_epi32(_mm256_cvtepu16_epi32(_mm_loadu_si128((const __m128i *) (blk + 4 + 16 * p))), off);
-            __m256i mag[8];
-#pragma GCC unroll 8
-            for (int s = 0; s < 8; ++s) {
-                val = _mm256_mullo_epi32(val, ka);
-                mag[s] = _mm256_abs_epi32(_mm256_sub_epi32(kt_byte_sum32(_mm256_and_si256(val, km)), c126));
-            }
-            const __m256i A = _mm256_or_si256(_mm256_or_si256(mag[0], _mm256_slli_epi32(mag[1], 8)),
-                                             _mm256_or_si256(_mm256_slli_epi32(mag[2], 16), _mm256_slli_epi32(mag[3], 24)));
-            const __m256i B = _mm256_or_si256(_mm256_or_si256(mag[4], _mm256_slli_epi32(mag[5], 8)),
-                                             _mm256_or_si256(_mm256_slli_epi32(mag[6], 16), _mm256_slli_epi32(mag[7], 24)));
-            const __m256i Tlo = _mm256_unpacklo_epi32(A, B), Thi = _mm256_unpackhi_epi32(A, B);
-            const __m256i Ma = _mm256_permute2x128_si256(Tlo, Thi, 0x20);
-            const __m256i Mb = _mm256_permute2x128_si256(Tlo, Thi, 0x31);
-            const __m256i mba = _mm256_set1_epi8(char(1u << (2 * p)));
-            const __m256i mbb = _mm256_set1_epi8(char(1u << (2 * p + 1)));
-            const __m256i ctrla = _mm256_or_si256(_mm256_cmpeq_epi8(_mm256_and_si256(QH, mba), mba), ones);
-            const __m256i ctrlb = _mm256_or_si256(_mm256_cmpeq_epi8(_mm256_and_si256(QH, mbb), mbb), ones);
-            U[2 * p + 0] = _mm256_xor_si256(_mm256_sign_epi8(Ma, ctrla), bias);
-            U[2 * p + 1] = _mm256_xor_si256(_mm256_sign_epi8(Mb, ctrlb), bias);
+        const __m256i ones = _mm256_set1_epi8(1);
+        const uint8_t * ql = blk + 4;
+        for (int s = 0; s < 8; ++s) {
+            const uint8_t * qs = ql + 8 * s;
+            const __m256i mag = _mm256_set_epi64x(
+                (long long) g_kt_lut.iq3_mag[kt_ld16(qs + 6)],
+                (long long) g_kt_lut.iq3_mag[kt_ld16(qs + 4)],
+                (long long) g_kt_lut.iq3_mag[kt_ld16(qs + 2)],
+                (long long) g_kt_lut.iq3_mag[kt_ld16(qs + 0)]);
+            const __m256i mb = _mm256_set1_epi8(char(1u << s));
+            const __m256i ctrl = _mm256_or_si256(_mm256_cmpeq_epi8(_mm256_and_si256(QH, mb), mb), ones);
+            U[s] = _mm256_xor_si256(_mm256_sign_epi8(mag, ctrl), bias);
         }
-    } else {
+    } else if constexpr (use_gather) {
         const __m256i shvec = _mm256_loadu_si256((const __m256i *) blk);
         scv = _mm256_sub_epi32(_mm256_srli_epi32(_mm256_and_si256(shvec, _mm256_set1_epi32(0xff)), 1), _mm256_set1_epi32(64));
         const __m256i shifts = _mm256_setr_epi32(8, 11, 14, 17, 20, 23, 26, 29);
-        const __m256i m_sh = _mm256_set1_epi32(7 << 12), m_qh = _mm256_set1_epi32(0xf00), bias2 = _mm256_set1_epi32(2);
+        const __m256i m_sh = _mm256_set1_epi32(7 << 12), m_qh = _mm256_set1_epi32(0xf00);
         for (int s = 0; s < 8; ++s) {
             const uint32_t shw = kt_ld32(blk + 4 * s);
             const __m256i v_ql = _mm256_cvtepu8_epi32(_mm_loadl_epi64((const __m128i *) (blk + 32 + 8 * s)));
             const __m256i v_qh = _mm256_cvtepu8_epi32(_mm_loadl_epi64((const __m128i *) (blk + 96 + 8 * (s & 3))));
             const __m256i qh_part = _mm256_and_si256(s < 4 ? _mm256_slli_epi32(v_qh, 8) : _mm256_slli_epi32(v_qh, 4), m_qh);
             const __m256i sh_part = _mm256_and_si256(_mm256_slli_epi32(_mm256_srlv_epi32(_mm256_set1_epi32((int) shw), shifts), 12), m_sh);
-            const __m256i idx0 = _mm256_set1_epi32((int) (((shw & 1u) << 15) + 4096u));
-            __m256i val = _mm256_add_epi32(_mm256_add_epi32(v_ql, qh_part), _mm256_add_epi32(sh_part, idx0));
-            val = _mm256_mullo_epi32(val, ka); const __m256i u0 = _mm256_add_epi32(kt_byte_sum32(_mm256_and_si256(val, km)), bias2);
-            val = _mm256_mullo_epi32(val, ka); const __m256i u1 = _mm256_add_epi32(kt_byte_sum32(_mm256_and_si256(val, km)), bias2);
-            val = _mm256_mullo_epi32(val, ka); const __m256i u2 = _mm256_add_epi32(kt_byte_sum32(_mm256_and_si256(val, km)), bias2);
-            val = _mm256_mullo_epi32(val, ka); const __m256i u3 = _mm256_add_epi32(kt_byte_sum32(_mm256_and_si256(val, km)), bias2);
-            U[s] = _mm256_or_si256(_mm256_or_si256(u0, _mm256_slli_epi32(u1, 8)),
-                                  _mm256_or_si256(_mm256_slli_epi32(u2, 16), _mm256_slli_epi32(u3, 24)));
+            const __m256i idx0 = _mm256_set1_epi32((int) ((shw & 1u) << 15));
+            const __m256i seeds = _mm256_or_si256(_mm256_or_si256(v_ql, qh_part), _mm256_or_si256(sh_part, idx0));
+            const __m256i w = _mm256_i32gather_epi32((const int *) g_kt_lut.iq4_s8, seeds, 4);
+            U[s] = _mm256_xor_si256(w, bias);
+        }
+    } else {
+        const __m256i shvec = _mm256_loadu_si256((const __m256i *) blk);
+        scv = _mm256_sub_epi32(_mm256_srli_epi32(_mm256_and_si256(shvec, _mm256_set1_epi32(0xff)), 1), _mm256_set1_epi32(64));
+        for (int s = 0; s < 8; ++s) {
+            const uint32_t shw = kt_ld32(blk + 4 * s);
+            const uint8_t * ql = blk + 32 + 8 * s;
+            const uint8_t * qh = blk + 96 + 8 * (s & 3);
+            const int shift1 = 8 - 4 * (s >> 2);
+            const __m256i w = _mm256_set_epi32(
+                (int) g_kt_lut.iq4_s8[kt_iq4_seed16(shw, ql[7], qh[7], shift1, 7)],
+                (int) g_kt_lut.iq4_s8[kt_iq4_seed16(shw, ql[6], qh[6], shift1, 6)],
+                (int) g_kt_lut.iq4_s8[kt_iq4_seed16(shw, ql[5], qh[5], shift1, 5)],
+                (int) g_kt_lut.iq4_s8[kt_iq4_seed16(shw, ql[4], qh[4], shift1, 4)],
+                (int) g_kt_lut.iq4_s8[kt_iq4_seed16(shw, ql[3], qh[3], shift1, 3)],
+                (int) g_kt_lut.iq4_s8[kt_iq4_seed16(shw, ql[2], qh[2], shift1, 2)],
+                (int) g_kt_lut.iq4_s8[kt_iq4_seed16(shw, ql[1], qh[1], shift1, 1)],
+                (int) g_kt_lut.iq4_s8[kt_iq4_seed16(shw, ql[0], qh[0], shift1, 0)]);
+            U[s] = _mm256_xor_si256(w, bias);
         }
     }
 }
@@ -514,7 +513,7 @@ template <int ty, int nb, int ng, bool C> static float fast_kt(const uint8_t * r
     const uint8_t * blks = r + 4;
     for (int b = 0; b < nb; ++b) {
         __m256i U[8], scv;
-        kt_unpack_sb<ty>(blks + b * kbytes(ty), U, scv);
+        kt_unpack_sb<ty, true>(blks + b * kbytes(ty), U, scv);
         __m256i v[8];
 #pragma GCC unroll 8
         for (int s = 0; s < 8; ++s) v[s] = dpb(zero, U[s], y->y6[b][s]);
@@ -822,7 +821,7 @@ static float ref_mmq_piece(int ty, const uint8_t * row, const YM * y, int k0, in
         for (int kb = k0; kb < k1; ++kb) {
             for (int j = 0; j < 8; ++j) {
                 const YM & yy = y[8 * kb + j];
-                const int32_t I = kt_dot32_scaled(ty, blks + bb * kb, j, yy.q);
+                const int32_t I = kt_dot32_scaled_lut(&g_kt_lut, ty, blks + bb * kb, j, yy.q);
                 sum = fma(mul(rw, yy.d), float(I), sum);
             }
         }

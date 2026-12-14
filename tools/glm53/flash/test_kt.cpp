@@ -146,9 +146,66 @@ static void test_kt_header() {
             }
         }
         const uint64_t h0 = kt_fnv1a64_row(ty, row.data(), ncols);
+        req(kt_fnv1a64_row_lut(&g_kt_lut, ty, row.data(), ncols) == h0, "kt_fnv1a64_row_lut match");
+        std::vector<float> dq_lut(ncols);
+        kt_dequant_row_lut(&g_kt_lut, ty, row.data(), ncols, dq_lut.data());
+        equal_bits(dq_lut.data(), dq.data(), ncols, "kt_dequant_row_lut");
+        for (size_t kb = 0; kb < ncols / 256; ++kb) {
+            const uint8_t * blk = row.data() + 4 + kb * kt_block_bytes(ty);
+            for (int ib32 = 0; ib32 < 8; ++ib32) {
+                int8_t w_ref[32], w_lut[32];
+                kt_unpack32(ty, blk, ib32, w_ref);
+                kt_unpack32_lut(&g_kt_lut, ty, blk, ib32, w_lut);
+                req(memcmp(w_ref, w_lut, 32) == 0, "kt_unpack32_lut match");
+            }
+        }
         row[4 + 17] ^= 0x01;
         const uint64_t h1 = kt_fnv1a64_row(ty, row.data(), ncols);
         req(h0 != h1, "kt_fnv1a64_row sensitivity");
+    }
+
+    // Exhaustive verification of all 65,536 16-bit seeds in g_kt_lut and kt_iq3_sign4_swar.
+    uint8_t iq3_blk[100];
+    uint8_t iq4_blk[128];
+    memset(iq3_blk, 0, sizeof(iq3_blk));
+    memset(iq4_blk, 0, sizeof(iq4_blk));
+    for (uint32_t u = 0; u < 65536u; ++u) {
+        iq3_blk[4] = (uint8_t)(u & 0xffu);
+        iq3_blk[5] = (uint8_t)((u >> 8) & 0xffu);
+        int8_t w3[32];
+        kt_iq3_unpack32(iq3_blk, 0, w3);
+        uint64_t exp3 = 0;
+        for (int s = 0; s < 8; ++s) {
+            exp3 |= (uint64_t)(uint8_t)w3[s] << (8 * s);
+        }
+        req(g_kt_lut.iq3_mag[u] == exp3, "exhaustive iq3_mag LUT entry");
+
+        const uint32_t bank = (u >> 15) & 1u;
+        const uint32_t shw  = bank | ((10u + 64u) << 1) | (((u >> 12) & 7u) << 8);
+        memcpy(iq4_blk, &shw, 4);
+        iq4_blk[32] = (uint8_t)(u & 0xffu);
+        iq4_blk[96] = (uint8_t)((u >> 8) & 0x0fu);
+        int8_t w4[32];
+        kt_iq4_unpack32(iq4_blk, 0, w4);
+        uint32_t exp4 = 0;
+        for (int k = 0; k < 4; ++k) {
+            exp4 |= (uint32_t)(uint8_t)w4[k] << (8 * k);
+        }
+        req(g_kt_lut.iq4_s8[u] == exp4, "exhaustive iq4_s8 LUT entry");
+    }
+    const uint8_t mags[4] = { 0, 1, 63, 126 };
+    for (int ib32 = 0; ib32 < 8; ++ib32) {
+        for (int mask = 0; mask < 16; ++mask) {
+            uint8_t qhb[4] = { 0, 0, 0, 0 };
+            int8_t exp[4];
+            for (int i = 0; i < 4; ++i) {
+                const int sbit = (mask >> i) & 1;
+                qhb[i] = (uint8_t)(sbit << ib32);
+                exp[i] = (int8_t)(sbit ? -(int)mags[i] : (int)mags[i]);
+            }
+            const uint32_t got = kt_iq3_sign4_swar(kt_ld32(mags), kt_ld32(qhb), ib32);
+            req(memcmp(&got, exp, 4) == 0, "kt_iq3_sign4_swar edge cases");
+        }
     }
     printf("Gate A (kt_trellis.h unit invariants): passed\n");
 }

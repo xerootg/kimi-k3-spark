@@ -3,25 +3,66 @@
 
 use std::ffi::c_int;
 use std::fmt;
+use std::sync::OnceLock;
 
 use wl_core::{
     CoreError, ExpertDigest, FNV1A64_OFFSET_BASIS, FNV1A64_PRIME, KT_SUB_BLOCK_ELEMS, LayerSpec,
     LayoutTag, MatrixRole, QuantType, anchor_row,
 };
 
+struct CodebookLut {
+    iq3_mag: Box<[u64]>,
+    iq4_s8: Box<[u32]>,
+}
+
+fn trellis_lut() -> &'static CodebookLut {
+    static LUT: OnceLock<CodebookLut> = OnceLock::new();
+    LUT.get_or_init(|| {
+        let mut iq3_mag = vec![0u64; 65_536].into_boxed_slice();
+        let mut iq4_s8 = vec![0u32; 65_536].into_boxed_slice();
+        unsafe {
+            wl_kt_lut_init(iq3_mag.as_mut_ptr(), iq4_s8.as_mut_ptr());
+        }
+        CodebookLut { iq3_mag, iq4_s8 }
+    })
+}
+
 unsafe extern "C" {
     fn wl_kt_row_bytes(ty: c_int, ncols: usize) -> usize;
-    fn wl_kt_fnv1a64_row(ty: c_int, row: *const u8, ncols: usize) -> u64;
+    fn wl_kt_lut_init(iq3_mag: *mut u64, iq4_s8: *mut u32);
+    fn wl_kt_fnv1a64_row(
+        ty: c_int,
+        row: *const u8,
+        ncols: usize,
+        iq3_mag: *const u64,
+        iq4_s8: *const u32,
+    ) -> u64;
     fn wl_kt_unpack_row(
         ty: c_int,
         row: *const u8,
         ncols: usize,
+        iq3_mag: *const u64,
+        iq4_s8: *const u32,
         out_row_d: *mut f32,
         out_scales: *mut i8,
         out_weights: *mut i8,
     );
-    fn wl_kt_dequant_row_ref(ty: c_int, row: *const u8, ncols: usize, dst: *mut f32);
-    fn wl_kt_dot_row_i8(ty: c_int, row: *const u8, ncols: usize, q8: *const i8) -> i64;
+    fn wl_kt_dequant_row_ref(
+        ty: c_int,
+        row: *const u8,
+        ncols: usize,
+        iq3_mag: *const u64,
+        iq4_s8: *const u32,
+        dst: *mut f32,
+    );
+    fn wl_kt_dot_row_i8(
+        ty: c_int,
+        row: *const u8,
+        ncols: usize,
+        iq3_mag: *const u64,
+        iq4_s8: *const u32,
+        q8: *const i8,
+    ) -> i64;
 }
 
 /// Errors from trellis FFI calls, row validation, or layout conversions.
@@ -113,8 +154,16 @@ pub fn hash_canonical_row(quant: QuantType, row: &[u8], ncols: u32) -> Result<u6
         });
     }
     if quant.is_trellis() {
-        let digest =
-            unsafe { wl_kt_fnv1a64_row(quant.as_u32() as c_int, row.as_ptr(), ncols as usize) };
+        let lut = trellis_lut();
+        let digest = unsafe {
+            wl_kt_fnv1a64_row(
+                quant.as_u32() as c_int,
+                row.as_ptr(),
+                ncols as usize,
+                lut.iq3_mag.as_ptr(),
+                lut.iq4_s8.as_ptr(),
+            )
+        };
         Ok(digest)
     } else {
         Ok(fnv1a64_typed_bytes(quant, row))
@@ -156,12 +205,15 @@ pub fn unpack_trellis_row(
         });
     }
 
+    let lut = trellis_lut();
     let mut row_d = 0.0_f32;
     unsafe {
         wl_kt_unpack_row(
             quant.as_u32() as c_int,
             row.as_ptr(),
             ncols as usize,
+            lut.iq3_mag.as_ptr(),
+            lut.iq4_s8.as_ptr(),
             &mut row_d,
             out_scales.as_mut_ptr(),
             out_weights.as_mut_ptr(),
@@ -196,11 +248,14 @@ pub fn dequant_row_ref(
             actual: dst.len(),
         });
     }
+    let lut = trellis_lut();
     unsafe {
         wl_kt_dequant_row_ref(
             quant.as_u32() as c_int,
             row.as_ptr(),
             ncols as usize,
+            lut.iq3_mag.as_ptr(),
+            lut.iq4_s8.as_ptr(),
             dst.as_mut_ptr(),
         );
     }
@@ -233,11 +288,14 @@ pub fn dot_trellis_row_i8(
             actual: q8.len(),
         });
     }
+    let lut = trellis_lut();
     let dot = unsafe {
         wl_kt_dot_row_i8(
             quant.as_u32() as c_int,
             row.as_ptr(),
             ncols as usize,
+            lut.iq3_mag.as_ptr(),
+            lut.iq4_s8.as_ptr(),
             q8.as_ptr(),
         )
     };
