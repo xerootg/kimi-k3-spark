@@ -1,0 +1,19 @@
+[package]
+name = "wl-probe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Cached startup host bandwidth, NVMe read, trellis decode, and worker RTT probe"
+
+[dependencies]
+wl-core.workspace = true
+wl-formats.workspace = true
+wl-trellis.workspace = true
+blake3.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,43 @@
+name: Rust weight-link CI
+
+on:
+  push:
+    paths:
+      - tools/weight-link/**
+      - tools/glm53/kt_trellis.h
+      - .github/workflows/weight-link.yml
+  pull_request:
+    paths:
+      - tools/weight-link/**
+      - tools/glm53/kt_trellis.h
+      - .github/workflows/weight-link.yml
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/weight-link
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/weight-link
+      - name: Format check
+        run: cargo fmt --all -- --check
+      - name: Clippy (all targets)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy (no default features)
+        run: cargo clippy --no-default-features --all-targets -- -D warnings
+      - name: Workspace tests (debug)
+        run: cargo test --workspace
+      - name: Workspace tests (release)
+        run: cargo test --workspace --release
