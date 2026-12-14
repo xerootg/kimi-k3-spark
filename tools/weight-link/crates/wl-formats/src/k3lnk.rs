@@ -21,7 +21,7 @@ use crate::binary::{
     pwrite_all, read_fixed_ascii, read_u16_le, read_u32_le, read_u64_le, sync_dir,
     write_fixed_ascii,
 };
-use crate::f53q::{WorkerBundlePaths, emit_f53q_bundles};
+use crate::f53q::{WorkerBundlePaths, WorkerMirrorConfig, emit_f53q_bundles};
 use crate::k3obj::{K3ObjFile, LayerInspectEntry};
 use crate::trace::parse_routing_trace;
 
@@ -102,6 +102,7 @@ pub struct LinkRequest<'a> {
     pub nvme_direct_io: bool,
     pub emit_f53q: bool,
     pub emit_worker_bins: bool,
+    pub mirror: WorkerMirrorConfig,
     pub symlink: Option<&'a Path>,
     pub force: bool,
 }
@@ -823,6 +824,14 @@ pub fn link_k3obj_to_k3lnk(
     obj_path: &Path,
     req: &LinkRequest<'_>,
 ) -> Result<LinkOutcome, FormatError> {
+    if req.emit_f53q
+        && (req.mirror.mirror_workers || req.mirror.host_spill_bytes > 0)
+        && !req.emit_worker_bins
+    {
+        return Err(FormatError::InvalidFormat(
+            "worker mirroring or host spill requires emit_worker_bins".into(),
+        ));
+    }
     let obj = K3ObjFile::open(obj_path)?;
     let n_layers = obj.header().n_layers;
     let n_expert = obj.header().n_expert;
@@ -1189,7 +1198,16 @@ fn maybe_emit_f53q_bundles(
     if !req.emit_f53q || lnk.workers().is_empty() {
         return Ok(Vec::new());
     }
-    let out_dir = req.cache_dir.join(format!("{key_hex}.workers"));
+    let dir_name = if req.mirror.mirror_workers || req.mirror.host_spill_bytes > 0 {
+        format!(
+            "{key_hex}.workers.m{}_s{:x}",
+            u8::from(req.mirror.mirror_workers),
+            req.mirror.host_spill_bytes
+        )
+    } else {
+        format!("{key_hex}.workers")
+    };
+    let out_dir = req.cache_dir.join(dir_name);
     emit_f53q_bundles(
         &lnk.file,
         lnk.header(),
@@ -1198,6 +1216,7 @@ fn maybe_emit_f53q_bundles(
         lnk.residents(),
         &out_dir,
         req.emit_worker_bins,
+        req.mirror,
     )
 }
 

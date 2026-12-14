@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
@@ -8,8 +9,8 @@ use wl_core::{
     checked_align_up,
 };
 use wl_formats::{
-    FormatError, K3LnkFile, LinkRequest, VerifyReport, link_k3obj_to_k3lnk, pack_gguf_to_k3obj,
-    verify_k3lnk,
+    FormatError, K3LnkFile, LinkRequest, VerifyReport, WorkerMirrorConfig, link_k3obj_to_k3lnk,
+    pack_gguf_to_k3obj, verify_k3lnk,
 };
 use wl_trellis::hash_row_in_layout;
 
@@ -264,6 +265,7 @@ fn split_gguf_pack_link_cache_hit_trace_invalidation_f53q_and_corruption()
             nvme_direct_io: true,
             emit_f53q: true,
             emit_worker_bins: true,
+            mirror: WorkerMirrorConfig::default(),
             symlink: Some(&sym_path),
             force: false,
         },
@@ -315,6 +317,7 @@ fn split_gguf_pack_link_cache_hit_trace_invalidation_f53q_and_corruption()
             nvme_direct_io: true,
             emit_f53q: false,
             emit_worker_bins: false,
+            mirror: WorkerMirrorConfig::default(),
             symlink: None,
             force: false,
         },
@@ -338,6 +341,7 @@ fn split_gguf_pack_link_cache_hit_trace_invalidation_f53q_and_corruption()
             nvme_direct_io: true,
             emit_f53q: false,
             emit_worker_bins: false,
+            mirror: WorkerMirrorConfig::default(),
             symlink: None,
             force: false,
         },
@@ -455,6 +459,7 @@ fn gateless_moe_links_and_verifies_while_rejecting_f53q_export() -> Result<(), B
             nvme_direct_io: false,
             emit_f53q: false,
             emit_worker_bins: false,
+            mirror: WorkerMirrorConfig::default(),
             symlink: None,
             force: false,
         },
@@ -476,10 +481,337 @@ fn gateless_moe_links_and_verifies_while_rejecting_f53q_export() -> Result<(), B
             nvme_direct_io: false,
             emit_f53q: true,
             emit_worker_bins: false,
+            mirror: WorkerMirrorConfig::default(),
             symlink: None,
             force: false,
         },
     );
     assert!(matches!(bad, Err(FormatError::InvalidFormat(_))));
+    Ok(())
+}
+
+#[test]
+fn mirror_workers_and_host_spill_emit_overlapping_sequential_bundles() -> Result<(), Box<dyn Error>>
+{
+    let dir = tempfile::tempdir()?;
+    let gguf = dir.path().join("moe.gguf");
+    let cols = 512_u32;
+    let rows = 256_u32;
+    let n_expert = 6_u32;
+
+    let spine = vec![0x3c_u8; 256 * 2];
+    let l3_gate = make_trellis_tensor_bytes(QuantType::Iq3Kt, cols, rows, n_expert, 1)?;
+    let l3_up = make_trellis_tensor_bytes(QuantType::Iq3Kt, cols, rows, n_expert, 2)?;
+    let l3_down = make_trellis_tensor_bytes(QuantType::Iq4Kt, rows, cols, n_expert, 3)?;
+    let l4_gate = make_trellis_tensor_bytes(QuantType::Iq3Kt, cols, rows, n_expert, 4)?;
+    let l4_up = make_trellis_tensor_bytes(QuantType::Iq3Kt, cols, rows, n_expert, 5)?;
+    let l4_down = make_trellis_tensor_bytes(QuantType::Iq4Kt, rows, cols, n_expert, 6)?;
+
+    write_synthetic_gguf(
+        &gguf,
+        Some("glm5next"),
+        &[
+            TensorDef {
+                name: "token_embd.weight",
+                dims: &[256],
+                quant: QuantType::Bf16,
+                data: spine,
+            },
+            TensorDef {
+                name: "blk.3.ffn_gate_exps.weight",
+                dims: &[u64::from(cols), u64::from(rows), u64::from(n_expert)],
+                quant: QuantType::Iq3Kt,
+                data: l3_gate,
+            },
+            TensorDef {
+                name: "blk.3.ffn_up_exps.weight",
+                dims: &[u64::from(cols), u64::from(rows), u64::from(n_expert)],
+                quant: QuantType::Iq3Kt,
+                data: l3_up,
+            },
+            TensorDef {
+                name: "blk.3.ffn_down_exps.weight",
+                dims: &[u64::from(rows), u64::from(cols), u64::from(n_expert)],
+                quant: QuantType::Iq4Kt,
+                data: l3_down,
+            },
+            TensorDef {
+                name: "blk.4.ffn_gate_exps.weight",
+                dims: &[u64::from(cols), u64::from(rows), u64::from(n_expert)],
+                quant: QuantType::Iq3Kt,
+                data: l4_gate,
+            },
+            TensorDef {
+                name: "blk.4.ffn_up_exps.weight",
+                dims: &[u64::from(cols), u64::from(rows), u64::from(n_expert)],
+                quant: QuantType::Iq3Kt,
+                data: l4_up,
+            },
+            TensorDef {
+                name: "blk.4.ffn_down_exps.weight",
+                dims: &[u64::from(rows), u64::from(cols), u64::from(n_expert)],
+                quant: QuantType::Iq4Kt,
+                data: l4_down,
+            },
+        ],
+    )?;
+
+    let k3obj = dir.path().join("moe.k3obj");
+    pack_gguf_to_k3obj(&gguf, &k3obj, None)?;
+
+    let rates = HardwareRates {
+        device_bus_gb_s: 120.0,
+        host_seq_gb_s: 64.0,
+        host_gather_gb_s: 28.0,
+        nvme_rand_gb_s: 3.0,
+        iq3_single_gb_s: 2.0,
+        iq3_all_gb_s: 8.0,
+        iq4_single_gb_s: 2.5,
+        iq4_all_gb_s: 9.0,
+    };
+    let worker_ram_bytes = 2_200_000_u64;
+    let workers = vec![
+        WorkerSpec::new("worker-a", "127.0.0.1:9121", worker_ram_bytes, 50_000)?,
+        WorkerSpec::new("worker-b", "127.0.0.1:9122", worker_ram_bytes, 100_000)?,
+    ];
+    let cache_dir = dir.path().join("cache");
+
+    // Mirroring/spill with sequential .idx offsets must reject emit_worker_bins=false.
+    let bad = link_k3obj_to_k3lnk(
+        &k3obj,
+        &LinkRequest {
+            cache_dir: &cache_dir,
+            kernel_layout: KernelLayout::Canonical,
+            budgets: TierBudgets {
+                device_bytes: 0,
+                host_bytes: 700_000,
+            },
+            workers: &workers,
+            rates: &rates,
+            trace_path: None,
+            allow_widen: false,
+            nvme_direct_io: false,
+            emit_f53q: true,
+            emit_worker_bins: false,
+            mirror: WorkerMirrorConfig {
+                mirror_workers: true,
+                host_spill_bytes: 0,
+            },
+            symlink: None,
+            force: false,
+        },
+    );
+    assert!(matches!(bad, Err(FormatError::InvalidFormat(_))));
+    assert!(
+        !cache_dir.exists(),
+        "rejected request must not create .k3lnk or cache dir"
+    );
+
+    // Clean link on the same key with mirror_workers=true + host_spill_bytes=800_000.
+    let out = link_k3obj_to_k3lnk(
+        &k3obj,
+        &LinkRequest {
+            cache_dir: &cache_dir,
+            kernel_layout: KernelLayout::Canonical,
+            budgets: TierBudgets {
+                device_bytes: 0,
+                host_bytes: 700_000,
+            },
+            workers: &workers,
+            rates: &rates,
+            trace_path: None,
+            allow_widen: false,
+            nvme_direct_io: false,
+            emit_f53q: true,
+            emit_worker_bins: true,
+            mirror: WorkerMirrorConfig {
+                mirror_workers: true,
+                host_spill_bytes: 800_000,
+            },
+            symlink: None,
+            force: false,
+        },
+    )?;
+
+    let s = out.summary();
+    assert!(s.host_records > 0);
+    assert!(s.remote_records > 0);
+    assert_eq!(s.worker_bundles.len(), 2);
+
+    let total_spilled: u32 = s.worker_bundles.iter().map(|b| b.host_spill_records).sum();
+    assert!(total_spilled > 0);
+
+    let lnk = K3LnkFile::open(Path::new(&s.k3lnk_path))?;
+    let lnk_bytes = fs::read(&s.k3lnk_path)?;
+    let layers = lnk.layers();
+    let residents = lnk.residents();
+
+    let mut per_worker_sets: Vec<BTreeSet<(u32, u16)>> = Vec::with_capacity(2);
+    for b in &s.worker_bundles {
+        assert!(b.primary_records > 0);
+        assert!(b.mirrored_records > 0);
+        assert_eq!(
+            b.record_count,
+            b.primary_records + b.mirrored_records + b.host_spill_records
+        );
+        assert!(b.slab_bytes <= worker_ram_bytes);
+
+        let bin_path = b.bin_path.as_deref().ok_or("missing worker .bin path")?;
+        let bin_bytes = fs::read(bin_path)?;
+        assert_eq!(bin_bytes.len() as u64, b.slab_bytes);
+
+        let set_text = fs::read_to_string(&b.set_path)?;
+        let idx_text = fs::read_to_string(&b.idx_path)?;
+        let set_lines: Vec<&str> = set_text.lines().collect();
+        let idx_lines: Vec<&str> = idx_text.lines().collect();
+        assert_eq!(set_lines.len(), b.record_count as usize);
+        assert_eq!(idx_lines.len(), b.record_count as usize);
+
+        let mut seen = BTreeSet::new();
+        let mut prev_pair: Option<(u32, u16)> = None;
+        let mut expected_off = 0u64;
+
+        for (sl, il) in set_lines.iter().zip(idx_lines.iter()) {
+            let mut sp = sl.split_whitespace();
+            let lid: u32 = sp.next().ok_or("missing lid")?.parse()?;
+            let ex: u16 = sp.next().ok_or("missing ex")?.parse()?;
+            assert!(sp.next().is_none());
+            assert!(seen.insert((lid, ex)), "duplicate ({lid}, {ex}) in worker");
+            if let Some(prev) = prev_pair {
+                assert!(prev < (lid, ex), "unsorted ({lid}, {ex}) after {prev:?}");
+            }
+            prev_pair = Some((lid, ex));
+
+            let mut ip = il.split_whitespace();
+            let gid: u64 = ip.next().ok_or("missing gid")?.parse()?;
+            let off: u64 = ip.next().ok_or("missing off")?.parse()?;
+            let _gate_ty: u32 = ip.next().ok_or("missing gate_ty")?.parse()?;
+            let _down_ty: u32 = ip.next().ok_or("missing down_ty")?.parse()?;
+            assert!(ip.next().is_none());
+            assert_eq!(gid, u64::from(lid) * u64::from(n_expert) + u64::from(ex));
+            assert_eq!(off, expected_off, "non-sequential offset for ({lid}, {ex})");
+
+            let res = residents
+                .iter()
+                .find(|r| layers[usize::from(r.layer_ord)].layer_id() == lid && r.expert == ex)
+                .ok_or("resident missing in .k3lnk")?;
+            let rlen = res.record_len as usize;
+            let loff = res.file_offset as usize;
+            assert_eq!(
+                &bin_bytes[off as usize..off as usize + rlen],
+                &lnk_bytes[loff..loff + rlen],
+                "worker .bin slice mismatch for ({lid}, {ex})"
+            );
+            expected_off += res.record_len;
+        }
+        assert_eq!(expected_off, b.slab_bytes);
+        per_worker_sets.push(seen);
+    }
+
+    assert!(
+        per_worker_sets[0].intersection(&per_worker_sets[1]).count() > 0,
+        "expected overlapping mirrored pairs across worker-a and worker-b"
+    );
+
+    // Mirroring with host_spill_bytes=0 must mirror ONLY primary RemoteWorker experts (no HostBank experts).
+    let mirror_only = link_k3obj_to_k3lnk(
+        &k3obj,
+        &LinkRequest {
+            cache_dir: &cache_dir,
+            kernel_layout: KernelLayout::Canonical,
+            budgets: TierBudgets {
+                device_bytes: 0,
+                host_bytes: 700_000,
+            },
+            workers: &workers,
+            rates: &rates,
+            trace_path: None,
+            allow_widen: false,
+            nvme_direct_io: false,
+            emit_f53q: true,
+            emit_worker_bins: true,
+            mirror: WorkerMirrorConfig {
+                mirror_workers: true,
+                host_spill_bytes: 0,
+            },
+            symlink: None,
+            force: false,
+        },
+    )?;
+    for b in &mirror_only.summary().worker_bundles {
+        assert_eq!(b.host_spill_records, 0);
+        let set_text = fs::read_to_string(&b.set_path)?;
+        for sl in set_text.lines() {
+            let mut sp = sl.split_whitespace();
+            let lid: u32 = sp.next().ok_or("missing lid")?.parse()?;
+            let ex: u16 = sp.next().ok_or("missing ex")?.parse()?;
+            let res = residents
+                .iter()
+                .find(|r| layers[usize::from(r.layer_ord)].layer_id() == lid && r.expert == ex)
+                .ok_or("resident missing")?;
+            assert_eq!(res.tier, TierKind::RemoteWorker);
+        }
+    }
+
+    // Re-linking on the SAME cache_dir without mirroring emits isolated `<key>.workers/` and removes stale `.bin` when emit_worker_bins=false.
+    let unmirrored_with_bin = link_k3obj_to_k3lnk(
+        &k3obj,
+        &LinkRequest {
+            cache_dir: &cache_dir,
+            kernel_layout: KernelLayout::Canonical,
+            budgets: TierBudgets {
+                device_bytes: 0,
+                host_bytes: 700_000,
+            },
+            workers: &workers,
+            rates: &rates,
+            trace_path: None,
+            allow_widen: false,
+            nvme_direct_io: false,
+            emit_f53q: true,
+            emit_worker_bins: true,
+            mirror: WorkerMirrorConfig::default(),
+            symlink: None,
+            force: false,
+        },
+    )?;
+    for (bm, bu) in s
+        .worker_bundles
+        .iter()
+        .zip(unmirrored_with_bin.summary().worker_bundles.iter())
+    {
+        assert_ne!(bm.set_path, bu.set_path);
+        assert!(Path::new(bu.bin_path.as_deref().ok_or("expected bin")?).is_file());
+        assert_eq!(bu.mirrored_records, 0);
+        assert_eq!(bu.host_spill_records, 0);
+        assert_eq!(bu.record_count, bu.primary_records);
+    }
+
+    let unmirrored_no_bin = link_k3obj_to_k3lnk(
+        &k3obj,
+        &LinkRequest {
+            cache_dir: &cache_dir,
+            kernel_layout: KernelLayout::Canonical,
+            budgets: TierBudgets {
+                device_bytes: 0,
+                host_bytes: 700_000,
+            },
+            workers: &workers,
+            rates: &rates,
+            trace_path: None,
+            allow_widen: false,
+            nvme_direct_io: false,
+            emit_f53q: true,
+            emit_worker_bins: false,
+            mirror: WorkerMirrorConfig::default(),
+            symlink: None,
+            force: false,
+        },
+    )?;
+    for bu in &unmirrored_no_bin.summary().worker_bundles {
+        assert!(bu.bin_path.is_none());
+        let stale_bin = Path::new(&bu.set_path).with_extension("bin");
+        assert!(!stale_bin.exists(), "stale .bin should be removed");
+    }
     Ok(())
 }

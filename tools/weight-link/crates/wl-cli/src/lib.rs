@@ -13,7 +13,8 @@ use serde::Serialize;
 use wl_core::{CoreError, HardwareRates, KernelLayout, TierBudgets, WorkerSpec};
 use wl_formats::{
     FormatError, K3LNK_MAGIC, K3LnkFile, K3OBJ_MAGIC, K3ObjFile, LinkOutcome, LinkRequest,
-    LinkSummary, PackSummary, VerifyReport, link_k3obj_to_k3lnk, pack_gguf_to_k3obj, verify_k3lnk,
+    LinkSummary, PackSummary, VerifyReport, WorkerMirrorConfig, link_k3obj_to_k3lnk,
+    pack_gguf_to_k3obj, verify_k3lnk,
 };
 use wl_probe::{
     ProbeConfig, ProbeError, ProbeSnapshot, WorkerRttSample, probe_or_load, probe_worker_rtts,
@@ -82,7 +83,8 @@ Usage:
   weight-link link --obj <store.k3obj> --cache-dir <dir> [--device-mib <u64>] [--host-mib <u64>]
                    [--worker <name=host:port:ram_mib[:us_per_pair]>]... [--trace <trace.bin>]
                    [--kernel-layout canonical|ymm256|warp32] [--allow-widen] [--nvme-direct-io]
-                   [--emit-f53q] [--emit-worker-bins] [--symlink <path>]
+                   [--emit-f53q] [--emit-worker-bins] [--mirror-workers]
+                   [--host-spill-mib <u64>] [--symlink <path>]
                    [--device-bus-gb-s <f64>] [--offline] [--force] [--json]
   weight-link verify <store.k3lnk> [--verify-store] [--json]
   weight-link inspect <store.k3obj|store.k3lnk> [--json]";
@@ -233,6 +235,8 @@ fn cmd_link(args: &[&str], mut probe_cfg: ProbeConfig) -> Result<String, CliErro
     let mut nvme_direct_io = false;
     let mut emit_f53q = false;
     let mut emit_worker_bins = false;
+    let mut mirror_workers = false;
+    let mut host_spill_mib = 0u64;
     let mut symlink: Option<PathBuf> = None;
     let mut offline = false;
     let mut force = false;
@@ -269,6 +273,13 @@ fn cmd_link(args: &[&str], mut probe_cfg: ProbeConfig) -> Result<String, CliErro
             "--nvme-direct-io" => nvme_direct_io = true,
             "--emit-f53q" => emit_f53q = true,
             "--emit-worker-bins" => emit_worker_bins = true,
+            "--mirror-workers" => mirror_workers = true,
+            "--host-spill-mib" => {
+                host_spill_mib = parse_u64(
+                    next_val(args, &mut i, "--host-spill-mib")?,
+                    "--host-spill-mib",
+                )?
+            }
             "--symlink" => symlink = Some(PathBuf::from(next_val(args, &mut i, "--symlink")?)),
             "--device-bus-gb-s" => {
                 let raw = next_val(args, &mut i, "--device-bus-gb-s")?;
@@ -289,6 +300,17 @@ fn cmd_link(args: &[&str], mut probe_cfg: ProbeConfig) -> Result<String, CliErro
         obj_path.ok_or_else(|| CliError::Usage("link requires --obj <store.k3obj>".into()))?;
     let cache =
         cache_dir.ok_or_else(|| CliError::Usage("link requires --cache-dir <dir>".into()))?;
+    let host_spill_bytes = host_spill_mib
+        .checked_mul(1024 * 1024)
+        .ok_or_else(|| CliError::Usage("--host-spill-mib overflows u64 bytes".into()))?;
+    if (mirror_workers || host_spill_bytes > 0)
+        && (!emit_f53q || !emit_worker_bins || workers.is_empty())
+    {
+        return Err(CliError::Usage(
+            "--mirror-workers and --host-spill-mib require --emit-f53q, --emit-worker-bins, and at least one --worker"
+                .into(),
+        ));
+    }
 
     let snap = probe_or_load(&cache, &probe_cfg)?;
     let rates = HardwareRates::from(&snap.rates);
@@ -321,6 +343,10 @@ fn cmd_link(args: &[&str], mut probe_cfg: ProbeConfig) -> Result<String, CliErro
             nvme_direct_io,
             emit_f53q,
             emit_worker_bins,
+            mirror: WorkerMirrorConfig {
+                mirror_workers,
+                host_spill_bytes,
+            },
             symlink: symlink.as_deref(),
             force,
         },
@@ -333,8 +359,15 @@ fn cmd_link(args: &[&str], mut probe_cfg: ProbeConfig) -> Result<String, CliErro
         })?);
     }
     let s: &LinkSummary = outcome.summary();
+    let mirrored: u32 = s.worker_bundles.iter().map(|b| b.mirrored_records).sum();
+    let spilled: u32 = s.worker_bundles.iter().map(|b| b.host_spill_records).sum();
+    let mirror_note = if mirrored > 0 || spilled > 0 {
+        format!(", mirrored={mirrored}, spilled={spilled}")
+    } else {
+        String::new()
+    };
     Ok(format!(
-        "{} {} (key={}, layout={}, dev={}, host={} [widened {}], remote={}, nvme={}, verified {} experts in {} us)",
+        "{} {} (key={}, layout={}, dev={}, host={} [widened {}], remote={}, nvme={}{}, verified {} experts in {} us)",
         if s.cache_hit { "cache-hit" } else { "linked" },
         s.k3lnk_path,
         &s.link_key[..16],
@@ -344,6 +377,7 @@ fn cmd_link(args: &[&str], mut probe_cfg: ProbeConfig) -> Result<String, CliErro
         s.host_widened_records + s.device_widened_records,
         s.remote_records,
         s.nvme_records,
+        mirror_note,
         s.verify_experts_checked,
         s.verify_elapsed_us,
     ))
@@ -551,11 +585,12 @@ mod tests {
     use std::path::Path;
     use wl_core::{QuantType, checked_align_up};
 
-    fn write_min_gguf(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-        let cols = 256_u32;
-        let rows = 256_u32;
-        let nx = 2_u32;
-
+    fn write_test_gguf(
+        path: &Path,
+        cols: u32,
+        rows: u32,
+        nx: u32,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let mut hdr = Vec::new();
         hdr.extend_from_slice(b"GGUF");
         hdr.extend_from_slice(&3_u32.to_le_bytes());
@@ -574,18 +609,36 @@ mod tests {
             (QuantType::Iq4Kt.row_bytes(rows)? * u64::from(cols) * u64::from(nx)) as usize;
 
         let entries = [
-            ("blk.5.ffn_gate_exps.weight", QuantType::Iq3Kt, up_bytes),
-            ("blk.5.ffn_up_exps.weight", QuantType::Iq3Kt, up_bytes),
-            ("blk.5.ffn_down_exps.weight", QuantType::Iq4Kt, down_bytes),
+            (
+                "blk.5.ffn_gate_exps.weight",
+                QuantType::Iq3Kt,
+                cols,
+                rows,
+                up_bytes,
+            ),
+            (
+                "blk.5.ffn_up_exps.weight",
+                QuantType::Iq3Kt,
+                cols,
+                rows,
+                up_bytes,
+            ),
+            (
+                "blk.5.ffn_down_exps.weight",
+                QuantType::Iq4Kt,
+                rows,
+                cols,
+                down_bytes,
+            ),
         ];
 
         let mut rel = 0u64;
-        for (name, q, sz) in entries {
+        for (name, q, d0, d1, sz) in entries {
             hdr.extend_from_slice(&(name.len() as u64).to_le_bytes());
             hdr.extend_from_slice(name.as_bytes());
             hdr.extend_from_slice(&3_u32.to_le_bytes());
-            hdr.extend_from_slice(&u64::from(cols).to_le_bytes());
-            hdr.extend_from_slice(&u64::from(rows).to_le_bytes());
+            hdr.extend_from_slice(&u64::from(d0).to_le_bytes());
+            hdr.extend_from_slice(&u64::from(d1).to_le_bytes());
             hdr.extend_from_slice(&u64::from(nx).to_le_bytes());
             hdr.extend_from_slice(&q.as_u32().to_le_bytes());
             hdr.extend_from_slice(&rel.to_le_bytes());
@@ -597,6 +650,10 @@ mod tests {
         full[..hdr.len()].copy_from_slice(&hdr);
         fs::write(path, full)?;
         Ok(())
+    }
+
+    fn write_min_gguf(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+        write_test_gguf(path, 256, 256, 2)
     }
 
     #[test]
@@ -673,6 +730,134 @@ mod tests {
 
         let inspect_lnk = run_args(&["inspect", &s_str, "--json"])?;
         assert!(inspect_lnk.contains("\"kind\": \"k3lnk\""));
+        Ok(())
+    }
+
+    #[test]
+    fn mirror_flags_require_emit_f53q_worker_bins_and_workers()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let obj = dir.path().join("m.k3obj").display().to_string();
+        let cache = dir.path().join("cache").display().to_string();
+
+        for extra in [
+            &["--mirror-workers"][..],
+            &["--host-spill-mib", "1"][..],
+            &["--emit-f53q", "--mirror-workers"][..],
+            &["--emit-f53q", "--emit-worker-bins", "--mirror-workers"][..],
+            &[
+                "--emit-f53q",
+                "--worker",
+                "wa=127.0.0.1:9300:1",
+                "--mirror-workers",
+            ][..],
+            &[
+                "--emit-f53q",
+                "--worker",
+                "wa=127.0.0.1:9300:1",
+                "--host-spill-mib",
+                "1",
+            ][..],
+        ] {
+            let mut argv = vec!["link", "--obj", &obj, "--cache-dir", &cache];
+            argv.extend_from_slice(extra);
+            let res = run_args(&argv);
+            assert!(
+                matches!(res, Err(CliError::Usage(_))),
+                "expected usage error, got: {res:?}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn cli_mirror_workers_and_host_spill_emit_overlapping_bundles()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let gguf = dir.path().join("mirror.gguf");
+        let k3obj = dir.path().join("mirror.k3obj");
+        let cache = dir.path().join("cache");
+        write_test_gguf(&gguf, 512, 256, 12)?;
+
+        let g_str = gguf.display().to_string();
+        let o_str = k3obj.display().to_string();
+        let c_str = cache.display().to_string();
+        run_args(&["pack", "--gguf", &g_str, "--out", &o_str, "--json"])?;
+
+        let fast_probe = ProbeConfig {
+            ram_buf_bytes: 64 * 1024,
+            nvme_probe_bytes: 32 * 1024,
+            decode_rows: 2,
+            device_bus_gb_s_override: None,
+            force: false,
+        };
+        let text_out = run_args_with_probe_cfg(
+            &[
+                "link",
+                "--obj",
+                &o_str,
+                "--cache-dir",
+                &c_str,
+                "--host-mib",
+                "1",
+                "--worker",
+                "wa=127.0.0.1:9310:3:450",
+                "--worker",
+                "wb=127.0.0.1:9311:3:450",
+                "--kernel-layout",
+                "canonical",
+                "--emit-f53q",
+                "--emit-worker-bins",
+                "--mirror-workers",
+                "--host-spill-mib",
+                "1",
+                "--offline",
+            ],
+            fast_probe.clone(),
+        )?;
+        assert!(
+            text_out.contains("mirrored="),
+            "missing mirrored in {text_out}"
+        );
+
+        let json_out = run_args_with_probe_cfg(
+            &[
+                "link",
+                "--obj",
+                &o_str,
+                "--cache-dir",
+                &c_str,
+                "--host-mib",
+                "1",
+                "--worker",
+                "wa=127.0.0.1:9310:3:450",
+                "--worker",
+                "wb=127.0.0.1:9311:3:450",
+                "--kernel-layout",
+                "canonical",
+                "--emit-f53q",
+                "--emit-worker-bins",
+                "--mirror-workers",
+                "--host-spill-mib",
+                "1",
+                "--offline",
+                "--json",
+            ],
+            fast_probe,
+        )?;
+        let parsed: serde_json::Value = serde_json::from_str(&json_out)?;
+        let bundles = parsed["outcome"]["CacheHit"]["worker_bundles"]
+            .as_array()
+            .ok_or("expected CacheHit.worker_bundles array")?;
+        assert_eq!(bundles.len(), 2);
+        for b in bundles {
+            assert!(b["mirrored_records"].as_u64().unwrap_or(0) > 0);
+        }
+        let wa_set = fs::read_to_string(bundles[0]["set_path"].as_str().ok_or("set_path")?)?;
+        let wb_set = fs::read_to_string(bundles[1]["set_path"].as_str().ok_or("set_path")?)?;
+        let wa_lines: std::collections::BTreeSet<&str> = wa_set.lines().collect();
+        let wb_lines: std::collections::BTreeSet<&str> = wb_set.lines().collect();
+        assert!(wa_lines.intersection(&wb_lines).count() > 0);
         Ok(())
     }
 }
