@@ -1,0 +1,107 @@
+=== LEG B1 mode=bench extra=[LLAMA_EXPERT_STORE_REMOTE=<nuc>,<nuc> LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/q4/warm-nuc2.set,~/nd/q4/warm-nuc1.set LLAMA_EXPERT_STORE_REMOTE_SINGLE=1 LLAMA_EXPERT_STORE_REMOTE_ROWS=8 LLAMA_EXPERT_STORE_SPLIT_LATE=8 ] 17:05:05
+READY B1 after 26s
+{"kind": "conc", "tag": "B1", "n": 1, "round": "warm", "agg_tps": 7.83, "wall_s": 32.71, "gen": 256, "per_stream_tps": [8.44], "md5": ["b2e717fc3e"], "t0": 1796663132.1011662, "t1": 1796663164.8100073}
+{"kind": "conc", "tag": "B1", "n": 1, "round": 1, "agg_tps": 9.03, "wall_s": 28.36, "gen": 256, "per_stream_tps": [9.31], "md5": ["b2e717fc3e"], "t0": 1796663164.8103347, "t1": 1796663193.165859}
+{"kind": "conc", "tag": "B1", "n": 1, "round": 2, "agg_tps": 9.06, "wall_s": 28.27, "gen": 256, "per_stream_tps": [9.35], "md5": ["b2e717fc3e"], "t0": 1796663193.1661296, "t1": 1796663221.432896}
+{"kind": "conc", "tag": "B1", "n": 1, "round": 3, "agg_tps": 9.11, "wall_s": 28.09, "gen": 256, "per_stream_tps": [9.41], "md5": ["b2e717fc3e"], "t0": 1796663221.4331896, "t1": 1796663249.5205212}
+{"kind": "depth", "tag": "B1-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 196.48, "prefill_s": 83.54, "decode_n": 128, "decode_tps": 7.56, "md5": "145c14aa8b", "t0": 1796663249.5533543, "t1": 1796663349.937773}
+2.17.636.997 I fill_late: expert store: remote experts: 39728 layers with candidates, 227 of them read some locally (0 late-matmul slots lost to those reads); wait at the real lookup 0.268 ms per layer with candidates
+3.52.909.246 I fill_late: expert store: remote experts: 43688 layers with candidates, 253 of them read some locally (0 late-matmul slots lost to those reads); wait at the real lookup 0.269 ms per layer with candidates
+2.07.188.312 I fill_late: expert store: split GEMV: 36486 early lookups, 4.7 of 8 experts complete at the early lookup, 0.36 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.007 ms, wait at the real lookup 0.34 ms, 0 early lookups without a real one
+2.07.189.071 I fill_late: expert store: self-prefetch: 210 posts, 0.7 records and 0.82 ms of reads per post
+2.17.636.995 I fill_late: expert store: split GEMV: 40582 early lookups, 4.7 of 8 experts complete at the early lookup, 0.35 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.007 ms, wait at the real lookup 0.33 ms, 0 early lookups without a real one
+2.17.637.786 I fill_late: expert store: self-prefetch: 210 posts, 0.7 records and 0.82 ms of reads per post
+3.52.909.244 I fill_late: expert store: split GEMV: 44595 early lookups, 4.7 of 8 experts complete at the early lookup, 0.37 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.007 ms, wait at the real lookup 0.35 ms, 0 early lookups without a real one
+3.52.910.011 I fill_late: expert store: self-prefetch: 252 posts, 0.7 records and 0.80 ms of reads per post
+4.04.218.038 I llama_moe_cache: ubatch <= 8: hits = 230198, misses = 23711, hit rate = 90.66%, uploaded = 347202.62 MiB
+4.04.218.042 I llama_moe_cache: ubatch  > 8: hits = 1181, misses = 1892, hit rate = 38.43%, uploaded = 27504.12 MiB
+4.04.218.053 I llama_moe_cache: expert store: split GEMV: 48174 early lookups, 4.6 of 8 experts complete at the early lookup, 0.40 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.007 ms, wait at the real lookup 0.38 ms, 0 early lookups without a real one
+4.04.218.907 I llama_moe_cache: expert store: self-prefetch: 252 posts, 0.7 records and 0.80 ms of reads per post
+lowest MemAvailable 17301 MiB; KW-LEG-DONE B1 17:09:13
+=== LEG SE1 mode=bench extra=[LLAMA_EXPERT_STORE_REMOTE=<nuc>,<nuc> LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/q4/warm-nuc2.set,~/nd/q4/warm-nuc1.set LLAMA_EXPERT_STORE_REMOTE_SINGLE=1 LLAMA_EXPERT_STORE_REMOTE_ROWS=8 LLAMA_EXPERT_STORE_SPLIT_LATE=8 LLAMA_EXPERT_STORE_SHARED_EARLY=1] 17:09:13
+READY SE1 after 24s
+{"kind": "conc", "tag": "SE1", "n": 1, "round": "warm", "agg_tps": 7.98, "wall_s": 32.08, "gen": 256, "per_stream_tps": [8.61], "md5": ["b2e717fc3e"], "t0": 1796663377.5366082, "t1": 1796663409.6205666}
+{"kind": "conc", "tag": "SE1", "n": 1, "round": 1, "agg_tps": 9.36, "wall_s": 27.36, "gen": 256, "per_stream_tps": [9.66], "md5": ["b2e717fc3e"], "t0": 1796663409.6208687, "t1": 1796663436.9759305}
+{"kind": "conc", "tag": "SE1", "n": 1, "round": 2, "agg_tps": 9.43, "wall_s": 27.15, "gen": 256, "per_stream_tps": [9.74], "md5": ["b2e717fc3e"], "t0": 1796663436.9762142, "t1": 1796663464.1279724}
+{"kind": "conc", "tag": "SE1", "n": 1, "round": 3, "agg_tps": 9.44, "wall_s": 27.13, "gen": 256, "per_stream_tps": [9.75], "md5": ["b2e717fc3e"], "t0": 1796663464.1282358, "t1": 1796663491.256165}
+{"kind": "depth", "tag": "SE1-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 197.23, "prefill_s": 83.22, "decode_n": 128, "decode_tps": 7.93, "md5": "145c14aa8b", "t0": 1796663491.2877645, "t1": 1796663590.5856636}
+2.12.498.109 I fill_late: expert store: remote experts: 39728 layers with candidates, 310 of them read some locally (0 late-matmul slots lost to those reads); wait at the real lookup 0.214 ms per layer with candidates
+3.47.047.916 I fill_late: expert store: remote experts: 43688 layers with candidates, 347 of them read some locally (0 late-matmul slots lost to those reads); wait at the real lookup 0.215 ms per layer with candidates
+2.02.422.736 I fill_late: expert store: split GEMV: 36486 early lookups, 4.8 of 8 experts complete at the early lookup, 0.36 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.007 ms, wait at the real lookup 0.30 ms, 0 early lookups without a real one
+2.02.423.506 I fill_late: expert store: self-prefetch: 210 posts, 0.3 records and 0.40 ms of reads per post
+2.12.498.107 I fill_late: expert store: split GEMV: 40582 early lookups, 4.7 of 8 experts complete at the early lookup, 0.35 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.007 ms, wait at the real lookup 0.29 ms, 0 early lookups without a real one
+2.12.498.916 I fill_late: expert store: self-prefetch: 210 posts, 0.3 records and 0.40 ms of reads per post
+3.47.047.915 I fill_late: expert store: split GEMV: 44595 early lookups, 4.7 of 8 experts complete at the early lookup, 0.38 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.007 ms, wait at the real lookup 0.31 ms, 0 early lookups without a real one
+3.47.048.687 I fill_late: expert store: self-prefetch: 252 posts, 0.5 records and 0.60 ms of reads per post
+3.57.785.525 I llama_moe_cache: ubatch <= 8: hits = 230567, misses = 24017, hit rate = 90.57%, uploaded = 351759.44 MiB
+3.57.785.532 I llama_moe_cache: ubatch  > 8: hits = 1190, misses = 1883, hit rate = 38.72%, uploaded = 27370.44 MiB
+3.57.785.558 I llama_moe_cache: expert store: split GEMV: 48174 early lookups, 4.6 of 8 experts complete at the early lookup, 0.40 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.008 ms, wait at the real lookup 0.34 ms, 0 early lookups without a real one
+3.57.786.535 I llama_moe_cache: expert store: self-prefetch: 252 posts, 0.5 records and 0.60 ms of reads per post
+lowest MemAvailable 17285 MiB; KW-LEG-DONE SE1 17:13:13
+=== LEG P1a mode=bench extra=[LLAMA_EXPERT_STORE_REMOTE=<nuc>,<nuc> LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/q4/warm-nuc2.set,~/nd/q4/warm-nuc1.set LLAMA_EXPERT_STORE_REMOTE_SINGLE=1 LLAMA_EXPERT_STORE_REMOTE_ROWS=8 LLAMA_EXPERT_STORE_SPLIT_LATE=8 LLAMA_EXPERT_STORE_PREFETCH=1 LLAMA_EXPERT_STORE_PREFETCH_INPUT=3 LLAMA_EXPERT_STORE_PREFETCH_REMOTE=1 LLAMA_EXPERT_STORE_PREFETCH_M
+READY P1a after 24s
+{"kind": "conc", "tag": "P1a", "n": 1, "round": "warm", "agg_tps": 8.02, "wall_s": 31.9, "gen": 256, "per_stream_tps": [8.67], "md5": ["b2e717fc3e"], "t0": 1796663617.9899158, "t1": 1796663649.8943264}
+{"kind": "conc", "tag": "P1a", "n": 1, "round": 1, "agg_tps": 8.99, "wall_s": 28.48, "gen": 256, "per_stream_tps": [9.29], "md5": ["b2e717fc3e"], "t0": 1796663649.894621, "t1": 1796663678.377214}
+{"kind": "conc", "tag": "P1a", "n": 1, "round": 2, "agg_tps": 9.0, "wall_s": 28.46, "gen": 256, "per_stream_tps": [9.3], "md5": ["b2e717fc3e"], "t0": 1796663678.377506, "t1": 1796663706.834171}
+{"kind": "conc", "tag": "P1a", "n": 1, "round": 3, "agg_tps": 9.04, "wall_s": 28.32, "gen": 256, "per_stream_tps": [9.35], "md5": ["b2e717fc3e"], "t0": 1796663706.834454, "t1": 1796663735.1561794}
+{"kind": "depth", "tag": "P1a-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 196.86, "prefill_s": 83.38, "decode_n": 128, "decode_tps": 7.56, "md5": "145c14aa8b", "t0": 1796663735.2034068, "t1": 1796663835.4264019}
+2.15.519.232 I fill_late: expert store: remote experts: 39728 layers with candidates, 231 of them read some locally (0 late-matmul slots lost to those reads); wait at the real lookup 0.078 ms per layer with candidates
+3.50.809.245 I fill_late: expert store: remote experts: 43688 layers with candidates, 259 of them read some locally (0 late-matmul slots lost to those reads); wait at the real lookup 0.081 ms per layer with candidates
+3.50.810.010 I fill_late: expert store: prefetch accuracy, remote-held: k=1 precision 72.2% recall 54.4% (0.74/layer); k=2 65.5% 79.0% (1.18/layer); k=4 60.4% 91.9% (1.49/layer)
+3.50.810.011 I fill_late: expert store: prefetch: 36941 posts, 1.00 records queued per post, 1 handed back unread, 62 adopted in flight (0.421 ms per wait, 62 waits)
+4.01.988.679 I llama_moe_cache: ubatch <= 8: hits = 275464, misses = 24904, hit rate = 91.71%, uploaded = 364091.25 MiB
+4.01.988.686 I llama_moe_cache: ubatch  > 8: hits = 1180, misses = 1893, hit rate = 38.40%, uploaded = 27513.31 MiB
+4.01.988.710 I llama_moe_cache: expert store: split GEMV: 48174 early lookups, 5.3 of 8 experts complete at the early lookup, 0.72 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.008 ms, wait at the real lookup 0.34 ms, 0 early lookups without a real one
+4.01.989.724 I llama_moe_cache: expert store: self-prefetch: 252 posts, 0.7 records and 0.85 ms of reads per post
+4.01.989.724 I llama_moe_cache: expert store: predictor top-k: 268230/376216 ids matched (71.3%), 47027 single-token pairs
+4.01.989.725 I llama_moe_cache: expert store: prefetch: 40377 predicted misses read, 16514 of them used by the real fill (40.9%)
+4.01.989.726 I llama_moe_cache: expert store: prefetch accuracy: 47027 predicted layers, 1.15 ms post to early lookup; real misses per layer: 0.43 local, 1.06 remote-held (of 8.0 ids)
+4.01.989.728 I llama_moe_cache: expert store: prefetch accuracy, any miss: k=1 precision 73.2% recall 42.4% (0.86/layer); k=2 65.1% 66.1% (1.50/layer); k=4 57.1% 84.8% (2.20/layer)
+4.01.989.730 I llama_moe_cache: expert store: prefetch accuracy, local: k=1 precision 52.6% recall 64.4% (0.52/layer); k=2 48.5% 81.4% (0.71/layer); k=4 47.2% 87.0% (0.78/layer)
+4.01.989.732 I llama_moe_cache: expert store: prefetch accuracy, remote-held: k=1 precision 71.7% recall 51.1% (0.75/layer); k=2 64.8% 74.8% (1.22/layer); k=4 59.5% 87.8% (1.56/layer)
+4.01.989.733 I llama_moe_cache: expert store: prefetch: 40377 posts, 1.00 records queued per post, 1 handed back unread, 68 adopted in flight (0.397 ms per wait, 68 waits)
+lowest MemAvailable 17261 MiB; KW-LEG-DONE P1a 17:17:18
+=== LEG P2a mode=bench extra=[LLAMA_EXPERT_STORE_REMOTE=<nuc>,<nuc> LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/q4/warm-nuc2.set,~/nd/q4/warm-nuc1.set LLAMA_EXPERT_STORE_REMOTE_SINGLE=1 LLAMA_EXPERT_STORE_REMOTE_ROWS=8 LLAMA_EXPERT_STORE_SPLIT_LATE=8 LLAMA_EXPERT_STORE_PREFETCH=1 LLAMA_EXPERT_STORE_PREFETCH_INPUT=3 LLAMA_EXPERT_STORE_PREFETCH_REMOTE=1 LLAMA_EXPERT_STORE_PREFETCH_M
+READY P2a after 24s
+{"kind": "conc", "tag": "P2a", "n": 1, "round": "warm", "agg_tps": 7.45, "wall_s": 34.35, "gen": 256, "per_stream_tps": [8.0], "md5": ["b2e717fc3e"], "t0": 1796663862.9454887, "t1": 1796663897.2935147}
+{"kind": "conc", "tag": "P2a", "n": 1, "round": 1, "agg_tps": 8.4, "wall_s": 30.48, "gen": 256, "per_stream_tps": [8.66], "md5": ["b2e717fc3e"], "t0": 1796663897.293836, "t1": 1796663927.7748997}
+{"kind": "conc", "tag": "P2a", "n": 1, "round": 2, "agg_tps": 8.49, "wall_s": 30.16, "gen": 256, "per_stream_tps": [8.76], "md5": ["b2e717fc3e"], "t0": 1796663927.77521, "t1": 1796663957.9344442}
+{"kind": "conc", "tag": "P2a", "n": 1, "round": 3, "agg_tps": 8.53, "wall_s": 30.01, "gen": 256, "per_stream_tps": [8.81], "md5": ["b2e717fc3e"], "t0": 1796663957.9347339, "t1": 1796663987.948182}
+{"kind": "depth", "tag": "P2a-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 194.44, "prefill_s": 84.42, "decode_n": 128, "decode_tps": 6.77, "md5": "145c14aa8b", "t0": 1796663987.999846, "t1": 1796664091.2386699}
+2.23.039.811 I fill_late: expert store: remote experts: 39728 layers with candidates, 184 of them read some locally (0 late-matmul slots lost to those reads); wait at the real lookup 0.044 ms per layer with candidates
+4.00.631.092 I fill_late: expert store: remote experts: 43688 layers with candidates, 199 of them read some locally (0 late-matmul slots lost to those reads); wait at the real lookup 0.044 ms per layer with candidates
+4.00.631.840 I fill_late: expert store: prefetch accuracy, remote-held: k=1 precision 70.1% recall 78.1% (0.70/layer); k=2 62.9% 107.8% (1.07/layer); k=4 58.4% 121.4% (1.30/layer)
+4.00.631.841 I fill_late: expert store: prefetch: 36411 posts, 1.71 records queued per post, 5290 handed back unread, 9547 adopted in flight (0.582 ms per wait, 9546 waits)
+4.12.966.853 I llama_moe_cache: ubatch <= 8: hits = 292029, misses = 23857, hit rate = 92.45%, uploaded = 349325.69 MiB
+4.12.966.859 I llama_moe_cache: ubatch  > 8: hits = 1179, misses = 1894, hit rate = 38.37%, uploaded = 27532.06 MiB
+4.12.966.883 I llama_moe_cache: expert store: split GEMV: 48174 early lookups, 5.4 of 8 experts complete at the early lookup, 0.94 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.007 ms, wait at the real lookup 0.56 ms, 0 early lookups without a real one
+4.12.967.792 I llama_moe_cache: expert store: self-prefetch: 252 posts, 0.7 records and 0.83 ms of reads per post
+4.12.967.792 I llama_moe_cache: expert store: predictor top-k: 268252/376216 ids matched (71.3%), 47027 single-token pairs
+4.12.967.793 I llama_moe_cache: expert store: prefetch: 68867 predicted misses read, 28404 of them used by the real fill (41.2%)
+4.12.967.794 I llama_moe_cache: expert store: prefetch accuracy: 47027 predicted layers, 1.16 ms post to early lookup; real misses per layer: 0.35 local, 0.69 remote-held (of 8.0 ids)
+4.12.967.796 I llama_moe_cache: expert store: prefetch accuracy, any miss: k=1 precision 71.8% recall 58.4% (0.85/layer); k=2 63.2% 89.0% (1.46/layer); k=4 55.4% 111.6% (2.09/layer)
+4.12.967.798 I llama_moe_cache: expert store: prefetch accuracy, local: k=1 precision 54.3% recall 86.1% (0.56/layer); k=2 49.8% 110.1% (0.77/layer); k=4 48.2% 118.3% (0.86/layer)
+4.12.967.800 I llama_moe_cache: expert store: prefetch accuracy, remote-held: k=1 precision 69.5% recall 71.6% (0.71/layer); k=2 62.0% 99.8% (1.11/layer); k=4 57.3% 113.4% (1.36/layer)
+4.12.967.801 I llama_moe_cache: expert store: prefetch: 39779 posts, 1.73 records queued per post, 6009 handed back unread, 10495 adopted in flight (0.582 ms per wait, 10493 waits)
+lowest MemAvailable 15523 MiB; KW-LEG-DONE P2a 17:21:34
+=== LEG B2 mode=bench extra=[LLAMA_EXPERT_STORE_REMOTE=<nuc>,<nuc> LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/q4/warm-nuc2.set,~/nd/q4/warm-nuc1.set LLAMA_EXPERT_STORE_REMOTE_SINGLE=1 LLAMA_EXPERT_STORE_REMOTE_ROWS=8 LLAMA_EXPERT_STORE_SPLIT_LATE=8 ] 17:21:34
+READY B2 after 26s
+{"kind": "conc", "tag": "B2", "n": 1, "round": "warm", "agg_tps": 7.83, "wall_s": 32.68, "gen": 256, "per_stream_tps": [8.44], "md5": ["b2e717fc3e"], "t0": 1796664120.4536011, "t1": 1796664153.1330197}
+{"kind": "conc", "tag": "B2", "n": 1, "round": 1, "agg_tps": 9.06, "wall_s": 28.26, "gen": 256, "per_stream_tps": [9.34], "md5": ["b2e717fc3e"], "t0": 1796664153.133359, "t1": 1796664181.3968205}
+{"kind": "conc", "tag": "B2", "n": 1, "round": 2, "agg_tps": 9.13, "wall_s": 28.05, "gen": 256, "per_stream_tps": [9.42], "md5": ["b2e717fc3e"], "t0": 1796664181.3971004, "t1": 1796664209.4490604}
+{"kind": "conc", "tag": "B2", "n": 1, "round": 3, "agg_tps": 9.1, "wall_s": 28.14, "gen": 256, "per_stream_tps": [9.39], "md5": ["b2e717fc3e"], "t0": 1796664209.4493005, "t1": 1796664237.589041}
+{"kind": "depth", "tag": "B2-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 196.37, "prefill_s": 83.59, "decode_n": 128, "decode_tps": 7.62, "md5": "145c14aa8b", "t0": 1796664237.6446083, "t1": 1796664337.9530993}
+2.17.359.956 I fill_late: expert store: remote experts: 39728 layers with candidates, 253 of them read some locally (0 late-matmul slots lost to those reads); wait at the real lookup 0.269 ms per layer with candidates
+3.52.693.827 I fill_late: expert store: remote experts: 43688 layers with candidates, 273 of them read some locally (0 late-matmul slots lost to those reads); wait at the real lookup 0.270 ms per layer with candidates
+2.06.846.544 I fill_late: expert store: split GEMV: 36486 early lookups, 4.8 of 8 experts complete at the early lookup, 0.36 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.007 ms, wait at the real lookup 0.34 ms, 0 early lookups without a real one
+2.06.847.314 I fill_late: expert store: self-prefetch: 210 posts, 0.3 records and 0.40 ms of reads per post
+2.17.359.954 I fill_late: expert store: split GEMV: 40582 early lookups, 4.8 of 8 experts complete at the early lookup, 0.35 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.007 ms, wait at the real lookup 0.33 ms, 0 early lookups without a real one
+2.17.360.748 I fill_late: expert store: self-prefetch: 210 posts, 0.3 records and 0.40 ms of reads per post
+3.52.693.826 I fill_late: expert store: split GEMV: 44595 early lookups, 4.7 of 8 experts complete at the early lookup, 0.38 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.007 ms, wait at the real lookup 0.36 ms, 0 early lookups without a real one
+3.52.694.598 I fill_late: expert store: self-prefetch: 252 posts, 0.4 records and 0.52 ms of reads per post
+4.03.855.865 I llama_moe_cache: ubatch <= 8: hits = 230835, misses = 23923, hit rate = 90.61%, uploaded = 350298.62 MiB
+4.03.855.868 I llama_moe_cache: ubatch  > 8: hits = 1179, misses = 1894, hit rate = 38.37%, uploaded = 27532.06 MiB
+4.03.855.878 I llama_moe_cache: expert store: split GEMV: 48174 early lookups, 4.7 of 8 experts complete at the early lookup, 0.40 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.008 ms, wait at the real lookup 0.38 ms, 0 early lookups without a real one
+4.03.856.719 I llama_moe_cache: expert store: self-prefetch: 252 posts, 0.4 records and 0.52 ms of reads per post
+lowest MemAvailable 17280 MiB; KW-LEG-DONE B2 17:25:41
+=== LEG P1b mode=bench extra=[LLAMA_EXPERT_STORE_REMOTE=<nuc>,<nuc> LLAMA_EXPERT_STORE_REMOTE_SET=~/nd/q4/warm-nuc2.set,~/nd/q4/warm-nuc1.set LLAMA_EXPERT_STORE_REMOTE_SINGLE=1 LLAMA_EXPERT_STORE_REMOTE_ROWS=8 LLAMA_EXPERT_STORE_SPLIT_LATE=8 LLAMA_EXPERT_STORE_PREFETCH=1 LLAMA_EXPERT_STORE_PREFETCH_INPUT=3 LLAMA_EXPERT_STORE_PREFETCH_REMOTE=1 LLAMA_EXPERT_STORE_PREFETCH_M

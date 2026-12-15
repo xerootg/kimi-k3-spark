@@ -1,0 +1,90 @@
+=== LEG SAB mode=bench extra=[] 18:15:05
+READY SAB after 24s
+{"kind": "conc", "tag": "SAB", "n": 1, "round": "warm", "agg_tps": 5.75, "wall_s": 44.49, "gen": 256, "per_stream_tps": [6.07], "md5": ["b2e717fc3e"], "t0": 1796667330.337822, "t1": 1796667374.8298993}
+{"kind": "conc", "tag": "SAB", "n": 1, "round": 1, "agg_tps": 6.73, "wall_s": 38.02, "gen": 256, "per_stream_tps": [6.89], "md5": ["b2e717fc3e"], "t0": 1796667374.8302538, "t1": 1796667412.8486779}
+{"kind": "conc", "tag": "SAB", "n": 1, "round": 2, "agg_tps": 6.84, "wall_s": 37.43, "gen": 256, "per_stream_tps": [7.01], "md5": ["b2e717fc3e"], "t0": 1796667412.8489904, "t1": 1796667450.282094}
+{"kind": "conc", "tag": "SAB", "n": 1, "round": 3, "agg_tps": 6.89, "wall_s": 37.15, "gen": 256, "per_stream_tps": [7.06], "md5": ["b2e717fc3e"], "t0": 1796667450.282359, "t1": 1796667487.4341152}
+{"kind": "depth", "tag": "SAB-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 197.82, "prefill_s": 82.97, "decode_n": 128, "decode_tps": 4.82, "md5": "145c14aa8b", "t0": 1796667487.4673424, "t1": 1796667596.821718}
+2.38.791.516 I fill_late: expert store: split GEMV: 36822 early lookups, 7.3 of 8 experts complete at the early lookup, 0.84 read under the early matmul (1 rows), 16310 lookups with more misses (0.77 records read at the early lookup), plan 1.004 ms, wait at the real lookup 0.55 ms, 0 early lookups without a real one
+2.38.791.517 I fill_late: expert store: self-prefetch: 42 posts, 0.0 records and 0.00 ms of reads per post
+2.53.215.017 I fill_late: expert store: split GEMV: 40918 early lookups, 7.3 of 8 experts complete at the early lookup, 0.84 read under the early matmul (1 rows), 18175 lookups with more misses (0.77 records read at the early lookup), plan 1.003 ms, wait at the real lookup 0.54 ms, 0 early lookups without a real one
+2.53.215.018 I fill_late: expert store: self-prefetch: 42 posts, 0.0 records and 0.00 ms of reads per post
+4.34.627.162 I fill_late: expert store: split GEMV: 44973 early lookups, 7.3 of 8 experts complete at the early lookup, 0.85 read under the early matmul (1 rows), 20827 lookups with more misses (0.84 records read at the early lookup), plan 1.089 ms, wait at the real lookup 0.56 ms, 0 early lookups without a real one
+4.34.627.163 I fill_late: expert store: self-prefetch: 42 posts, 0.0 records and 0.00 ms of reads per post
+4.51.150.178 I llama_moe_cache: ubatch <= 8: hits = 310813, misses = 85064, hit rate = 78.51%, uploaded = 1245484.38 MiB
+4.51.150.183 I llama_moe_cache: ubatch  > 8: hits = 1213, misses = 1860, hit rate = 39.47%, uploaded = 27040.12 MiB
+4.51.150.193 I llama_moe_cache: expert store: split GEMV: 48552 early lookups, 7.3 of 8 experts complete at the early lookup, 0.85 read under the early matmul (1 rows), 23086 lookups with more misses (0.89 records read at the early lookup), plan 1.156 ms, wait at the real lookup 0.55 ms, 0 early lookups without a real one
+4.51.150.194 I llama_moe_cache: expert store: self-prefetch: 42 posts, 0.0 records and 0.00 ms of reads per post
+lowest MemAvailable 17243 MiB; KW-LEG-DONE SAB 18:19:59
+=== LEG SAS mode=bench extra=[LLAMA_EXPERT_STORE_SHARED_EARLY=1] 18:19:59
+READY SAS after 24s
+{"kind": "conc", "tag": "SAS", "n": 1, "round": "warm", "agg_tps": 5.88, "wall_s": 43.51, "gen": 256, "per_stream_tps": [6.21], "md5": ["b2e717fc3e"], "t0": 1796667624.245996, "t1": 1796667667.757859}
+{"kind": "conc", "tag": "SAS", "n": 1, "round": 1, "agg_tps": 6.83, "wall_s": 37.48, "gen": 256, "per_stream_tps": [6.99], "md5": ["b2e717fc3e"], "t0": 1796667667.7581565, "t1": 1796667705.2376275}
+{"kind": "conc", "tag": "SAS", "n": 1, "round": 2, "agg_tps": 6.98, "wall_s": 36.66, "gen": 256, "per_stream_tps": [7.16], "md5": ["b2e717fc3e"], "t0": 1796667705.2378902, "t1": 1796667741.902409}
+{"kind": "conc", "tag": "SAS", "n": 1, "round": 3, "agg_tps": 6.99, "wall_s": 36.62, "gen": 256, "per_stream_tps": [7.17], "md5": ["b2e717fc3e"], "t0": 1796667741.9027135, "t1": 1796667778.520763}
+{"kind": "depth", "tag": "SAS-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 197.23, "prefill_s": 83.22, "decode_n": 128, "decode_tps": 4.91, "md5": "145c14aa8b", "t0": 1796667778.5522501, "t1": 1796667887.6733723}
+2.36.160.039 I fill_late: expert store: split GEMV: 36822 early lookups, 7.3 of 8 experts complete at the early lookup, 0.84 read under the early matmul (1 rows), 16310 lookups with more misses (0.77 records read at the early lookup), plan 1.007 ms, wait at the real lookup 0.44 ms, 0 early lookups without a real one
+2.36.160.044 I fill_late: expert store: self-prefetch: 42 posts, 1.6 records and 1.90 ms of reads per post
+2.50.319.040 I fill_late: expert store: split GEMV: 40918 early lookups, 7.3 of 8 experts complete at the early lookup, 0.84 read under the early matmul (1 rows), 18175 lookups with more misses (0.77 records read at the early lookup), plan 1.007 ms, wait at the real lookup 0.43 ms, 0 early lookups without a real one
+2.50.319.041 I fill_late: expert store: self-prefetch: 42 posts, 1.6 records and 1.90 ms of reads per post
+4.31.799.765 I fill_late: expert store: split GEMV: 44973 early lookups, 7.3 of 8 experts complete at the early lookup, 0.85 read under the early matmul (1 rows), 20827 lookups with more misses (0.84 records read at the early lookup), plan 1.095 ms, wait at the real lookup 0.44 ms, 0 early lookups without a real one
+4.31.799.767 I fill_late: expert store: self-prefetch: 42 posts, 1.6 records and 1.90 ms of reads per post
+4.47.999.641 I llama_moe_cache: ubatch <= 8: hits = 310880, misses = 84997, hit rate = 78.53%, uploaded = 1244512.88 MiB
+4.47.999.645 I llama_moe_cache: ubatch  > 8: hits = 1213, misses = 1860, hit rate = 39.47%, uploaded = 27040.12 MiB
+4.47.999.655 I llama_moe_cache: expert store: split GEMV: 48552 early lookups, 7.3 of 8 experts complete at the early lookup, 0.85 read under the early matmul (1 rows), 23086 lookups with more misses (0.89 records read at the early lookup), plan 1.159 ms, wait at the real lookup 0.44 ms, 0 early lookups without a real one
+4.47.999.656 I llama_moe_cache: expert store: self-prefetch: 42 posts, 1.6 records and 1.90 ms of reads per post
+lowest MemAvailable 17221 MiB; KW-LEG-DONE SAS 18:24:50
+=== LEG QB mode=bench extra=[] 18:24:50
+READY QB after 22s
+{"kind": "conc", "tag": "QB", "n": 1, "round": "warm", "agg_tps": 12.32, "wall_s": 20.78, "gen": 256, "per_stream_tps": [13.18], "md5": ["ce2fc95752"], "t0": 1796667912.0825856, "t1": 1796667932.8608613}
+{"kind": "conc", "tag": "QB", "n": 1, "round": 1, "agg_tps": 16.99, "wall_s": 15.07, "gen": 256, "per_stream_tps": [17.33], "md5": ["ce2fc95752"], "t0": 1796667932.8611364, "t1": 1796667947.9322371}
+{"kind": "conc", "tag": "QB", "n": 1, "round": 2, "agg_tps": 17.02, "wall_s": 15.04, "gen": 256, "per_stream_tps": [17.37], "md5": ["ce2fc95752"], "t0": 1796667947.932468, "t1": 1796667962.9743805}
+{"kind": "conc", "tag": "QB", "n": 1, "round": 3, "agg_tps": 17.03, "wall_s": 15.03, "gen": 256, "per_stream_tps": [17.38], "md5": ["ce2fc95752"], "t0": 1796667962.9746022, "t1": 1796667978.0078106}
+{"kind": "depth", "tag": "QB-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 347.16, "prefill_s": 47.28, "decode_n": 128, "decode_tps": 14.36, "md5": "145c14aa8b", "t0": 1796667978.0388982, "t1": 1796668034.2157671}
+1.07.029.459 I fill_late: expert store: split GEMV: 28630 early lookups, 7.9 of 8 experts complete at the early lookup, 0.30 read under the early matmul (1 rows), 2246 lookups with more misses (0.12 records read at the early lookup), plan 0.100 ms, wait at the real lookup 0.18 ms, 0 early lookups without a real one
+1.07.029.462 I fill_late: expert store: self-prefetch: 42 posts, 0.4 records and 0.26 ms of reads per post
+1.12.947.334 I fill_late: expert store: split GEMV: 32726 early lookups, 7.9 of 8 experts complete at the early lookup, 0.28 read under the early matmul (1 rows), 2307 lookups with more misses (0.11 records read at the early lookup), plan 0.090 ms, wait at the real lookup 0.16 ms, 0 early lookups without a real one
+1.12.947.334 I fill_late: expert store: self-prefetch: 42 posts, 0.4 records and 0.26 ms of reads per post
+1.18.464.993 I fill_late: expert store: split GEMV: 36822 early lookups, 7.9 of 8 experts complete at the early lookup, 0.26 read under the early matmul (1 rows), 2332 lookups with more misses (0.10 records read at the early lookup), plan 0.081 ms, wait at the real lookup 0.15 ms, 0 early lookups without a real one
+1.18.464.996 I fill_late: expert store: self-prefetch: 42 posts, 0.4 records and 0.26 ms of reads per post
+1.24.100.072 I fill_late: expert store: split GEMV: 40918 early lookups, 7.9 of 8 experts complete at the early lookup, 0.24 read under the early matmul (1 rows), 2375 lookups with more misses (0.09 records read at the early lookup), plan 0.074 ms, wait at the real lookup 0.14 ms, 0 early lookups without a real one
+1.24.100.073 I fill_late: expert store: self-prefetch: 42 posts, 0.4 records and 0.26 ms of reads per post
+2.17.688.428 I fill_late: expert store: split GEMV: 44973 early lookups, 7.9 of 8 experts complete at the early lookup, 0.25 read under the early matmul (1 rows), 2657 lookups with more misses (0.09 records read at the early lookup), plan 0.075 ms, wait at the real lookup 0.14 ms, 0 early lookups without a real one
+2.17.688.432 I fill_late: expert store: self-prefetch: 42 posts, 0.4 records and 0.26 ms of reads per post
+lowest MemAvailable 21394 MiB; KW-LEG-DONE QB 18:27:17
+=== LEG QD mode=bench extra=[] 18:27:17
+READY QD after 22s
+{"kind": "conc", "tag": "QD", "n": 1, "round": "warm", "agg_tps": 12.38, "wall_s": 20.68, "gen": 256, "per_stream_tps": [13.24], "md5": ["ce2fc95752"], "t0": 1796668058.5598595, "t1": 1796668079.2387533}
+{"kind": "conc", "tag": "QD", "n": 1, "round": 1, "agg_tps": 16.96, "wall_s": 15.09, "gen": 256, "per_stream_tps": [17.3], "md5": ["ce2fc95752"], "t0": 1796668079.2390954, "t1": 1796668094.3336194}
+{"kind": "conc", "tag": "QD", "n": 1, "round": 2, "agg_tps": 17.02, "wall_s": 15.04, "gen": 256, "per_stream_tps": [17.37], "md5": ["ce2fc95752"], "t0": 1796668094.3339455, "t1": 1796668109.3769739}
+{"kind": "conc", "tag": "QD", "n": 1, "round": 3, "agg_tps": 17.02, "wall_s": 15.04, "gen": 256, "per_stream_tps": [17.37], "md5": ["ce2fc95752"], "t0": 1796668109.3772674, "t1": 1796668124.415135}
+{"kind": "depth", "tag": "QD-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 344.47, "prefill_s": 47.65, "decode_n": 128, "decode_tps": 14.36, "md5": "145c14aa8b", "t0": 1796668124.4475722, "t1": 1796668180.994941}
+1.06.902.785 I fill_late: expert store: split GEMV: 28630 early lookups, 7.9 of 8 experts complete at the early lookup, 0.30 read under the early matmul (1 rows), 2246 lookups with more misses (0.12 records read at the early lookup), plan 0.099 ms, wait at the real lookup 0.17 ms, 0 early lookups without a real one
+1.06.902.790 I fill_late: expert store: self-prefetch: 42 posts, 6.2 records and 4.05 ms of reads per post
+1.12.813.680 I fill_late: expert store: split GEMV: 32726 early lookups, 7.9 of 8 experts complete at the early lookup, 0.28 read under the early matmul (1 rows), 2307 lookups with more misses (0.11 records read at the early lookup), plan 0.089 ms, wait at the real lookup 0.16 ms, 0 early lookups without a real one
+1.12.813.682 I fill_late: expert store: self-prefetch: 42 posts, 6.2 records and 4.05 ms of reads per post
+1.18.329.046 I fill_late: expert store: split GEMV: 36822 early lookups, 7.9 of 8 experts complete at the early lookup, 0.26 read under the early matmul (1 rows), 2332 lookups with more misses (0.10 records read at the early lookup), plan 0.080 ms, wait at the real lookup 0.15 ms, 0 early lookups without a real one
+1.18.329.047 I fill_late: expert store: self-prefetch: 42 posts, 6.2 records and 4.05 ms of reads per post
+1.23.969.577 I fill_late: expert store: split GEMV: 40918 early lookups, 7.9 of 8 experts complete at the early lookup, 0.24 read under the early matmul (1 rows), 2375 lookups with more misses (0.09 records read at the early lookup), plan 0.074 ms, wait at the real lookup 0.14 ms, 0 early lookups without a real one
+1.23.969.577 I fill_late: expert store: self-prefetch: 42 posts, 6.2 records and 4.05 ms of reads per post
+2.17.921.247 I fill_late: expert store: split GEMV: 44973 early lookups, 7.9 of 8 experts complete at the early lookup, 0.25 read under the early matmul (1 rows), 2657 lookups with more misses (0.09 records read at the early lookup), plan 0.074 ms, wait at the real lookup 0.14 ms, 0 early lookups without a real one
+2.17.921.248 I fill_late: expert store: self-prefetch: 42 posts, 6.2 records and 4.05 ms of reads per post
+lowest MemAvailable 21387 MiB; KW-LEG-DONE QD 18:29:45
+=== LEG QS mode=bench extra=[LLAMA_EXPERT_STORE_SHARED_EARLY=1] 18:29:45
+READY QS after 22s
+{"kind": "conc", "tag": "QS", "n": 1, "round": "warm", "agg_tps": 12.75, "wall_s": 20.08, "gen": 256, "per_stream_tps": [13.67], "md5": ["ce2fc95752"], "t0": 1796668206.5593882, "t1": 1796668226.6377394}
+{"kind": "conc", "tag": "QS", "n": 1, "round": 1, "agg_tps": 17.17, "wall_s": 14.91, "gen": 256, "per_stream_tps": [17.53], "md5": ["ce2fc95752"], "t0": 1796668226.6380758, "t1": 1796668241.5479763}
+{"kind": "conc", "tag": "QS", "n": 1, "round": 2, "agg_tps": 17.2, "wall_s": 14.88, "gen": 256, "per_stream_tps": [17.55], "md5": ["ce2fc95752"], "t0": 1796668241.5482621, "t1": 1796668256.4316878}
+{"kind": "conc", "tag": "QS", "n": 1, "round": 3, "agg_tps": 17.21, "wall_s": 14.88, "gen": 256, "per_stream_tps": [17.56], "md5": ["ce2fc95752"], "t0": 1796668256.4319952, "t1": 1796668271.3077}
+{"kind": "depth", "tag": "QS-d16k", "target": 16384, "prompt_n": 16414, "prefill_tps": 345.16, "prefill_s": 47.55, "decode_n": 128, "decode_tps": 14.82, "md5": "145c14aa8b", "t0": 1796668271.3407311, "t1": 1796668327.5135133}
+1.06.214.923 I fill_late: expert store: split GEMV: 28630 early lookups, 7.9 of 8 experts complete at the early lookup, 0.30 read under the early matmul (1 rows), 2246 lookups with more misses (0.12 records read at the early lookup), plan 0.099 ms, wait at the real lookup 0.15 ms, 0 early lookups without a real one
+1.06.214.924 I fill_late: expert store: self-prefetch: 42 posts, 3.3 records and 2.14 ms of reads per post
+1.12.079.560 I fill_late: expert store: split GEMV: 32726 early lookups, 7.9 of 8 experts complete at the early lookup, 0.28 read under the early matmul (1 rows), 2307 lookups with more misses (0.11 records read at the early lookup), plan 0.089 ms, wait at the real lookup 0.14 ms, 0 early lookups without a real one
+1.12.079.562 I fill_late: expert store: self-prefetch: 42 posts, 3.3 records and 2.14 ms of reads per post
+1.17.554.266 I fill_late: expert store: split GEMV: 36822 early lookups, 7.9 of 8 experts complete at the early lookup, 0.26 read under the early matmul (1 rows), 2332 lookups with more misses (0.10 records read at the early lookup), plan 0.080 ms, wait at the real lookup 0.13 ms, 0 early lookups without a real one
+1.17.554.267 I fill_late: expert store: self-prefetch: 42 posts, 3.3 records and 2.14 ms of reads per post
+1.23.119.227 I fill_late: expert store: split GEMV: 40918 early lookups, 7.9 of 8 experts complete at the early lookup, 0.24 read under the early matmul (1 rows), 2375 lookups with more misses (0.09 records read at the early lookup), plan 0.074 ms, wait at the real lookup 0.12 ms, 0 early lookups without a real one
+1.23.119.231 I fill_late: expert store: self-prefetch: 42 posts, 3.3 records and 2.14 ms of reads per post
+2.16.835.868 I fill_late: expert store: split GEMV: 44973 early lookups, 7.9 of 8 experts complete at the early lookup, 0.25 read under the early matmul (1 rows), 2657 lookups with more misses (0.09 records read at the early lookup), plan 0.075 ms, wait at the real lookup 0.12 ms, 0 early lookups without a real one
+2.16.835.869 I fill_late: expert store: self-prefetch: 42 posts, 3.3 records and 2.14 ms of reads per post
+lowest MemAvailable 21382 MiB; KW-LEG-DONE QS 18:32:10

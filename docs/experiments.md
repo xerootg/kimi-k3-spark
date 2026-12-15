@@ -3314,3 +3314,19 @@ REMOTE_ROWS=8, three legs, 9.00-9.08 / 9.04-9.11 / 8.91-9.10 tok/s**; the same w
 of layers fall back) 7.30-7.45; DISCARD 5.81-5.93; SPLIT_LATE=1 with the NUCs 6.64-6.85; the Spark alone 6.88-7.08.
 **Q4 single-stream decode with the NUCs: 6.9 -> 9.1 tok/s, bit-exact.** Not yet in production (the image pins the fork
 before #7; production serves Q2).
+**Next-layer predictor and the shared expert under the routed wait (2026-12-07, xerootg/llama.cpp#9, merge `74dba4d`;
+evidence: [predictor/](evidence/glm-windows-2026-10-30/predictor/)).** Q4 with both NUCs, cold start, interleaved legs.
+`LLAMA_EXPERT_STORE_PREFETCH=1` had posted nothing: Flash is built by `glm5-next.cpp`, which never built the next-layer
+prediction the split path can carry. Built now (layer N+1's router on an estimate of its input mixed with its own
+hyper-connection weights), with a measure-only mode. **Accuracy** (input 3, ~31k layers): over all misses precision
+83 / 75 / 66 % and recall 30 / 50 / 66 % at k = 1 / 2 / 4; NUC-held misses (2.3 per layer) 83 / 76 / 69 % precise;
+misses on no box (0.39 per layer) only ~50 %; inputs 0 and 2 about 3 points lower, input 4 about 20. **It does not pay:**
+the prediction lands ~1.08 ms before the next early lookup and a 16 MB Q4 record takes ~1.3 ms to read, so the best
+variant (early post, one record per layer) reached ~9.25 against a 9.07 baseline with the GPU wait unchanged (it does
+cut NUC rows per request from 1.9 to 1.4 and lifts the local hit rate from 90.6 to 91.3 %); two records per layer
+8.85 tok/s. All prediction knobs ship off. **What pays:** `LLAMA_EXPERT_STORE_SHARED_EARLY=1` runs the shared expert
+while the layer waits for its routed experts: **Q4 with the NUCs 9.07 -> 9.39 tok/s (+3.5 %), 16k decode 7.60 ->
+7.87, GPU wait per layer 0.38 -> 0.34 ms; Q4 Spark alone 6.89 -> 6.99, 16k 4.82 -> 4.91; Q2 production config
+17.0 -> 17.2, 16k 14.36 -> 14.82**, gold on every leg (`b2e717fc3e`, `145c14aa8b`, Q2 `ce2fc95752`). The first
+early-post prefetch legs gave wrong answers (the early post overwrote the layer's plan state); fixed and re-tested
+gold before merge. Pinned for the image in #32; rollout with the knob after a canary.
