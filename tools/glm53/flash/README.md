@@ -393,7 +393,8 @@ therefore replaces f53s for the Q2 model too.
 
 `f53place.py` replaces the hand-run per-layer rank scripts. One TOML config names the model (GGUF shards, or a K3XS
 store with its `.json`), one or more routing CSVs (`trace_hist_resync.py --csv`), the host bank size and the boxes,
-each with a byte budget and, if its f53q build serves fewer, the `(gate/up type, down type)` pairs it takes:
+each with a byte budget and the `(gate/up type, down type)` pairs it takes. A box with no `combos` takes the pairs f53q
+serves today (`12|13 / 13|14` and `154|155 / 154|155`); the UD-Q2_K_XL pairs are a target and must be listed:
 
 ```toml
 [model]
@@ -409,6 +410,7 @@ overlap_mib = 22500        # boxes also take the bank's coldest experts, up to t
 [[box]]
 name = "box-a"
 budget_gib = 49.3
+combos = [[17, 18], [18, 23], [17, 23]]   # not served by f53q yet: plan names them on every run
 [[box]]
 name = "box-b"
 budget_gib = 50.0
@@ -418,7 +420,7 @@ combos = [[17, 18], [18, 23], [17, 23]]
 ```sh
 f53place.py coverage cfg.toml 78000 45000          # decode share of a bank of each size, no boxes
 f53place.py plan     cfg.toml out                  # bank.set, <box>.set, <box>.idx, plan.json
-f53place.py bundle   cfg.toml out box-a [--stdout] [--max-mbps 300]   # <box>.bin in .idx order + .bin.sha256
+f53place.py bundle   cfg.toml out box-a [--stdout] [--max-mbps 300] [--require-direct]   # <box>.bin + .bin.sha256
 ```
 
 - **Bank model.** The fork's expert store groups layers by record layout, gives each group the share of the budget its
@@ -427,17 +429,26 @@ f53place.py bundle   cfg.toml out box-a [--stdout] [--max-mbps 300]   # <box>.bi
   the decaying-LFU bank as each group's most selected experts.
 - **Box sets are disjoint.** Experts outside the predicted bank go first, hottest (decode selections per record byte)
   first, each to the eligible box with room whose selections per budget byte are lowest, so load follows budget; then
-  the bank's coldest experts up to `overlap_mib`, the slots the memory valve gives up first. Experts no box can take
-  stay on the host's NVMe. A box of any size is one more `[[box]]`.
+  up to `overlap_mib` of the bank's least selected experts. The memory valve releases each group's least recently
+  used slots down to a floor share of its slots, so the overlap is split the same way: each group gives up its least
+  selected bank experts in proportion to its share of the bank's record bytes. With `overlap_mib` at the valve's
+  floor share the count per group matches the valve; which experts it drops follows recency, not counts, so the
+  members are an approximation. Experts no box can take stay on the host's NVMe. A box of any size is one more
+  `[[box]]`. Layers whose gate and up types differ are skipped with a message (an `.idx` line has one gate/up type).
 - **Records** are gate|up|down raw GGUF block bytes, in assignment order (the hottest come first, so they are the ones
   mlock covers if the limit is short); index lines are f53q's `gid offset gate_type down_type`. `bundle` reads with
-  O_DIRECT where the filesystem allows, so building a bundle on the serving host leaves its page cache alone, and
-  `--stdout` streams it to the box without a local copy. GGUF slices are byte-identical to the K3XS store's records
+  O_DIRECT where the filesystem allows, so building a bundle on the serving host leaves its page cache alone; when it
+  cannot (open or read fails) it says so on stderr and reads buffered, or stops with `--require-direct`. `--stdout`
+  streams the bundle to the box without a local copy. The whole `.idx` is checked against the model before a byte
+  is written. GGUF slices are byte-identical to the K3XS store's records
   (checked on 20 records of every UD-Q2_K_XL layer type).
-- **Tests:** `python3 tools/glm53/flash/test_f53place.py` (synthetic GGUF and K3XS models, three boxes).
+- **Tests:** `python3 tools/glm53/flash/test_f53place.py` (synthetic GGUF and K3XS models, three boxes, default and
+  target combos, gate/up mismatch, per-group overlap, bad `.idx`, `--stdout` and `--max-mbps`, the O_DIRECT read path
+  and its fallback with a mocked `preadv`).
 
 UD-Q2_K_XL against the production routing trace (3,002,496 decode selections, layers 3-44), two boxes of 49.3 and
-50.0 GiB, `overlap_mib = 22500` (the valve floor is half the slots):
+50.0 GiB, `overlap_mib = 22500` (the valve floor is half the slots). The figures are in-sample: the same trace ranks
+the experts and scores the placement, so traffic that drifts from it will do somewhat worse:
 
 | host bank | bank | box-a | box-b | host NVMe | NVMe if one box is down |
 |---|---|---|---|---|---|
@@ -447,5 +458,6 @@ UD-Q2_K_XL against the production routing trace (3,002,496 decode selections, la
 | 45,000 MiB, two boxes | 81.57 % | 9.15 % | 9.28 % | 0.00 % | 9.15-9.28 % |
 
 Each box holds 36.2 GiB (about 3,300 experts outside the bank and 1,440 of the bank's coldest). The gate/up/down
-combinations are `17/17/18` (39 layers), `18/18/23` (layer 11) and `17/17/23` (layers 12, 44), so f53q must serve
-IQ2_XS, IQ3_XXS and IQ4_XS for these bundles; a box whose build lacks one lists only the others in `combos`.
+combinations are `17/17/18` (39 layers), `18/18/23` (layer 11) and `17/17/23` (layers 12, 44). **f53q does not serve
+them yet.** These bundles are usable only after f53q gains IQ2_XS, IQ3_XXS and IQ4_XS kernels with digests proving
+them bit-identical to CUDA mmvq; until then they are a plan, and `F53Q_COMBOS` (the default) leaves them out.

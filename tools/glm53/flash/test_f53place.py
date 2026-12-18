@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """f53place offline tests: synthetic GGUF and K3XS models, no real model or trace needed.
 usage: python3 tools/glm53/flash/test_f53place.py"""
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import random
 import struct
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 def rd(p, mode="r"):
@@ -112,13 +117,15 @@ class F53Place(unittest.TestCase):
         self.tmp.cleanup()
 
     def config(self, boxes, bank=0, overlap=0, source="gguf", extra=""):
-        """boxes [(name, budget bytes, combos)], bank and overlap in bytes"""
+        """boxes [(name, budget bytes, combos)], bank and overlap in bytes; combos None = the Q2 target pairs of the
+        synthetic model, "default" = no combos key (what f53q serves today)"""
         src = f'gguf = {json.dumps(self.shards)}' if source == "gguf" else f'k3xs = "{self.store}"'
         text = f'[model]\n{src}\nrouting = ["r.csv"]\n{extra}\n[bank]\nmib = {bank / fp.MIB}\nalign_mib = {4096 / fp.MIB}\n'
         text += f"overlap_mib = {overlap / fp.MIB}\n"
         for name, budget, combos in boxes:
             text += f'[[box]]\nname = "{name}"\nbudget_mib = {budget / fp.MIB}\n'
-            if combos is not None:
+            if combos != "default":
+                combos = fp.F53Q_Q2_TARGET_COMBOS if combos is None else combos
                 text += f"combos = {json.dumps([list(c) for c in combos])}\n"
         p = os.path.join(self.d, "c.toml")
         wr(p, text)
@@ -194,27 +201,39 @@ class F53Place(unittest.TestCase):
         self.assertEqual(digests[0], digests[2])
         self.assertEqual(digests[1], digests[3])
 
-    def test_overlap_takes_the_coldest_bank_experts(self):
+    def test_overlap_takes_each_groups_coldest_bank_experts(self):
         rec3 = len(self.records[(3, 0)])
-        cfg = self.config([("a", 100 * rec3, None)], bank=6 * rec3 * 4, overlap=2.5 * rec3)
-        bank, _, _, state, _ = fp.make_plan(cfg)
+        overlap = 6 * rec3
+        cfg = self.config([("a", 100 * rec3, None)], bank=6 * rec3 * 4, overlap=overlap)
+        bank, groups, _, state, _ = fp.make_plan(cfg)
         keys, passes = state["a"]["keys"], state["a"]["passes"]
         tail = [k for k, p in zip(keys, passes) if p == 1]
         self.assertTrue(tail and set(tail) <= bank)
-        self.assertLessEqual(sum(cfg["layers"][L].record for L, _ in tail), 2.5 * rec3)
-        dens = lambda k: self.cnt[k] / cfg["layers"][k[0]].record
-        coldest = sorted(bank, key=lambda k: (dens(k), k))[:len(tail)]
-        self.assertEqual(tail, coldest)
+        self.assertLessEqual(sum(cfg["layers"][L].record for L, _ in tail), overlap)
         self.assertEqual(passes, sorted(passes), "everything outside the bank comes before the overlap")
         self.assertEqual({k for k, p in zip(keys, passes) if p == 0}, set(self.cnt) - bank)
+        # per group: its least selected bank experts (raw counts), as many as its share of the bank's record bytes buys
+        gbank = {g: sorted((k for k in bank if k[0] in {l.layer for l in ls}), key=lambda k: (self.cnt[k], k))
+                 for g, ls in groups.items()}
+        total = sum(len(ks) * groups[g][0].record for g, ks in gbank.items())
+        n_groups = 0
+        for g, ks in gbank.items():
+            rec = groups[g][0].record
+            n = int(overlap * len(ks) * rec / total) // rec
+            self.assertEqual([k for k in tail if k in set(ks)], ks[:n])
+            n_groups += n > 0
+        self.assertGreater(n_groups, 1, "the overlap must come from more than one group")
+        # interleaved by rank within the group, coldest first
+        rank = {k: (ks.index(k) + 1) / len(ks) for ks in gbank.values() for k in ks}
+        self.assertEqual([rank[k] for k in tail], sorted(rank[k] for k in tail))
 
     def test_load_follows_budget(self):
         rng = random.Random(3)
         cnt = {(3, x): rng.randrange(100, 200) for x in range(2000)}
         lay = {3: fp.Layer(3, (17, 17, 18), [10, 10, 10], [("", 0, 0)] * 3, 2000)}
-        boxes = [{"name": "big", "budget": 30000, "combos": fp.F53Q_COMBOS},
-                 {"name": "small", "budget": 10000, "combos": fp.F53Q_COMBOS}]
-        st = fp.assign(lay, cnt, set(), boxes, 0)
+        boxes = [{"name": "big", "budget": 30000, "combos": fp.F53Q_Q2_TARGET_COMBOS},
+                 {"name": "small", "budget": 10000, "combos": fp.F53Q_Q2_TARGET_COMBOS}]
+        st = fp.assign(lay, cnt, set(), boxes)
         self.assertEqual(len(st["big"]["keys"]) + len(st["small"]["keys"]), 1333)
         ratio = st["big"]["load"][0] / st["small"]["load"][0]
         self.assertAlmostEqual(ratio, 3.0, delta=0.15)
@@ -228,6 +247,121 @@ class F53Place(unittest.TestCase):
             self.config([("a", 1, None), ("a", 1, None)])
         with self.assertRaises(ValueError):
             self.config([("bank", 1, None)])
+
+    def test_default_combos_are_what_f53q_serves(self):
+        k = {(g, d) for g in (12, 13) for d in (13, 14)}
+        kt = {(g, d) for g in (154, 155) for d in (154, 155)}
+        self.assertEqual(set(fp.F53Q_COMBOS), k | kt)
+        self.assertFalse(set(fp.F53Q_Q2_TARGET_COMBOS) & set(fp.F53Q_COMBOS))
+        # the synthetic model is all Q2 pairs: a box with the default combos takes nothing
+        cfg = self.config([("a", 1 << 30, "default")])
+        plan = fp.write_plan(cfg, os.path.join(self.d, "out"))
+        self.assertEqual(plan["boxes"]["a"]["records"], 0)
+        self.assertEqual(plan["boxes"]["a"]["unserved_combos"], [])
+        # one that lists the target pairs gets a plan that names them as unserved
+        cfg = self.config([("a", 1 << 30, None)])
+        plan = fp.write_plan(cfg, os.path.join(self.d, "out2"))
+        self.assertEqual(plan["boxes"]["a"]["records"], len(self.cnt))
+        self.assertEqual(plan["boxes"]["a"]["unserved_combos"], sorted([list(c) for c in set(LAYERS.values())]))
+        # a K-quant layer is placed with the defaults
+        lay = {3: fp.Layer(3, (12, 12, 14), [10, 10, 10], [("", 0, 0)] * 3, 4)}
+        st = fp.assign(lay, {(3, x): 1 for x in range(4)}, set(), [{"name": "a", "budget": 1000, "combos": fp.F53Q_COMBOS}])
+        self.assertEqual(len(st["a"]["keys"]), 4)
+
+    def test_gate_up_type_mismatch_is_skipped(self):
+        dims = {"gate": [512, 3, NE], "up": [512, 3, NE], "down": [256, 6, NE]}
+        tys = {7: {"gate": 17, "up": 18, "down": 18}, 8: {"gate": 17, "up": 17, "down": 18}}
+        tensors, blobs = [], []
+        for L, t in tys.items():
+            for p in fp.PARTS:
+                tensors.append((f"blk.{L}.ffn_{p}_exps.weight", dims[p], t[p]))
+                blobs.append(self.rng.randbytes(fp.slice_bytes(t[p], dims[p][0], dims[p][1]) * NE))
+        path = os.path.join(self.d, "mix.gguf")
+        wr(path, gguf_bytes(tensors, blobs))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(sorted(fp.layers_from_gguf([path])), [8])
+        self.assertIn("layer 7: gate type 17 != up type 18", err.getvalue())
+        meta = json.loads(rd(self.store + ".json"))
+        meta["layers"][0]["up"]["type"] = 18
+        wr(self.store + ".json", json.dumps(meta))
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertNotIn(meta["layers"][0]["layer"], fp.layers_from_k3xs(self.store))
+
+    def test_idx_that_does_not_match_the_model_raises(self):
+        cfg = self.config([("a", 1 << 30, None)])
+        out = os.path.join(self.d, "out")
+        fp.write_plan(cfg, out)
+        idx = os.path.join(out, "a.idx")
+        good = rd(idx).splitlines()
+        for i, bad in ((1, lambda v: [v[0], str(int(v[1]) + 1), v[2], v[3]]),   # offset
+                       (0, lambda v: [v[0], v[1], v[3], v[3]])):                 # types
+            lines = list(good)
+            lines[i] = " ".join(bad(lines[i].split()))
+            wr(idx, "\n".join(lines) + "\n")
+            with self.assertRaises(ValueError):
+                fp.bundle(cfg, out, "a")
+            self.assertFalse(os.path.exists(os.path.join(out, "a.bin")), "nothing is written for a bad index")
+
+    def test_stdout_bundle_and_throttle_match_the_file(self):
+        rec3 = len(self.records[(3, 0)])
+        cfg = self.config([("a", 7 * rec3, None)], bank=3 * rec3 * 4)
+        out = os.path.join(self.d, "out")
+        fp.write_plan(cfg, out)
+        digest, n = fp.bundle(cfg, out, "a")
+        data = rd(os.path.join(out, "a.bin"), "rb")
+        os.remove(os.path.join(out, "a.bin"))
+        cpath = os.path.join(self.d, "c.toml")
+        raw = io.BytesIO()
+        stdout = io.TextIOWrapper(raw)
+        t0 = time.monotonic()
+        with mock.patch.object(sys, "stdout", stdout), contextlib.redirect_stderr(io.StringIO()):
+            fp.main(["bundle", cpath, out, "a", "--stdout", "--max-mbps", "0.1"])
+        self.assertGreaterEqual(time.monotonic() - t0, 0.9 * n / 0.1e6, "--max-mbps paces the stream")
+        self.assertEqual(raw.getvalue(), data)
+        self.assertFalse(os.path.exists(os.path.join(out, "a.bin")), "--stdout writes no local copy")
+        self.assertEqual(rd(os.path.join(out, "a.bin.sha256")), f"{digest}  a.bin\n")
+        self.assertEqual(hashlib.sha256(data).hexdigest(), digest)
+
+    def test_reader_direct_path_and_fallback(self):
+        path = os.path.join(self.d, "blob")
+        blob = self.rng.randbytes(3 * fp.MIB + 777)
+        wr(path, blob)
+
+        def direct_reader(**kw):
+            r = fp.Reader(**kw)
+            r.fds[path] = (os.open(path, os.O_RDONLY), True)  # tmpfs refuses O_DIRECT: stand in a plain fd for it
+            return r
+
+        r = direct_reader()
+        self.assertEqual(r.read(path, 5000, 123), blob[5000:5123])  # unaligned span inside one 4 KiB-aligned read
+        small = r.buf
+        self.assertEqual(r.read(path, 1, 2 * fp.MIB + 10), blob[1:2 * fp.MIB + 11])  # grows the buffer
+        self.assertTrue(small.closed, "the old buffer is closed when it grows")
+        self.assertTrue(r.fds[path][1])
+        r.close()
+        for fake in (mock.Mock(side_effect=OSError(22, "Invalid argument")), mock.Mock(return_value=0)):
+            r = direct_reader()
+            err = io.StringIO()
+            with mock.patch.object(fp.os, "preadv", fake), contextlib.redirect_stderr(err):
+                self.assertEqual(r.read(path, 4096 + 5, 100), blob[4101:4201])
+            self.assertIn("warning: " + path, err.getvalue())
+            self.assertFalse(r.fds[path][1], "the file is read buffered from then on")
+            r.close()
+            r = direct_reader(require_direct=True)
+            with mock.patch.object(fp.os, "preadv", fake), self.assertRaises(OSError):
+                r.read(path, 0, 100)
+            r.close()
+        # an O_DIRECT open that fails (tmpfs) warns, or raises with require_direct
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            r = fp.Reader()
+            self.assertEqual(r.read(path, 10, 10), blob[10:20])
+            r.close()
+        if not r.fds and "O_DIRECT open failed" not in err.getvalue():
+            return  # the test directory's filesystem takes O_DIRECT: nothing to fall back from
+        with self.assertRaises(OSError):
+            fp.Reader(require_direct=True).read(path, 0, 10)
 
 
 if __name__ == "__main__":

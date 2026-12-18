@@ -21,16 +21,19 @@ decaying LFU, so in steady state a group holds its n most selected experts; the 
 
 Box sets are disjoint. They are filled in two passes, each expert to the eligible box with room whose assigned
 selections per budget byte are lowest (so load follows budget): first every expert outside the predicted bank,
-hottest (decode selections per record byte) first; then, if `bank.overlap_mib` is set, the bank's coldest experts up
-to that many bytes, coldest first. Those are what the bank gives up first when its memory valve shrinks it. Records
+hottest (decode selections per record byte) first; then, if `bank.overlap_mib` is set, up to that many bytes of the
+bank's least selected experts, each group giving up its share of them (bytes in proportion to its share of the bank),
+coldest first. That approximates what the memory valve releases when it shrinks the bank (it drops the least
+recently used slots of each group down to a floor share); see overlap_tail. Records
 are written in assignment order, so the hottest records come first and are the ones mlock covers if the limit is
 short. Experts no box can take (budget, type combination) stay with the host's NVMe.
 
 usage:
   f53place.py plan     CONFIG OUTDIR                      write the sets, indexes and plan.json
-  f53place.py bundle   CONFIG OUTDIR BOX [--stdout] [--max-mbps N]
+  f53place.py bundle   CONFIG OUTDIR BOX [--stdout] [--max-mbps N] [--require-direct]
                                                           write BOX's records in its .idx order (or to stdout), with
-                                                          O_DIRECT reads where the filesystem allows, and its digest
+                                                          O_DIRECT reads where the filesystem allows (warns on stderr
+                                                          when it cannot, or fails with --require-direct), and its digest
   f53place.py coverage CONFIG BANK_MIB...                  decode share of a bank of each size with no boxes
 """
 import argparse
@@ -60,9 +63,14 @@ TYPES = {
     154: (100, 4),   # IQ3_KT (fp32 row scale)
     155: (128, 4),   # IQ4_KT (fp32 row scale)
 }
-# (gate/up type, down type) pairs f53q serves; a box may narrow this with `combos`
-F53Q_COMBOS = [(12, 13), (13, 14), (12, 14), (154, 154), (154, 155), (155, 155), (155, 154),
-               (17, 18), (18, 23), (17, 23)]
+# (gate/up type, down type) pairs f53q serves today (make_layout: K-quants 12|13 / 13|14, KT 154|155 / 154|155), the
+# default for a box with no `combos`
+F53Q_COMBOS = [(12, 13), (12, 14), (13, 13), (13, 14), (154, 154), (154, 155), (155, 154), (155, 155)]
+# GLM-5.3-Flash UD-Q2_K_XL's pairs (IQ2_XS/IQ3_XXS, IQ3_XXS/IQ4_XS, IQ2_XS/IQ4_XS): a target, not served yet. f53q
+# needs these kernels, with digests proving them bit-identical to CUDA mmvq, before a box can load such a bundle; a
+# config that plans for them lists them in the box's `combos`, and `plan` names every pair a box lists that f53q does
+# not serve today.
+F53Q_Q2_TARGET_COMBOS = [(17, 18), (18, 23), (17, 23)]
 MIB = 1 << 20
 GIB = 1 << 30
 PARTS = ("gate", "up", "down")
@@ -84,6 +92,8 @@ class Layer:
         self.record = sum(part_bytes)
 
     def combo(self):
+        """(gate/up type, down type): f53q applies the gate type to the up part, so the loaders only build layers
+        whose gate and up types agree"""
         return (self.types[0], self.types[2])
 
     def spans(self, x):
@@ -145,6 +155,10 @@ def read_gguf_header(path):
     return kv, {k: (d, t, base + o) for k, (d, t, o) in tensors.items()}
 
 
+def skip_layer(L, why):
+    sys.stderr.write(f"layer {L}: {why}, not an f53q record (its .idx line has one gate/up type); it stays with the host\n")
+
+
 def layers_from_gguf(paths):
     tensors = {}
     for p in paths:
@@ -162,6 +176,9 @@ def layers_from_gguf(paths):
         if any(len(t[1]) != 3 or t[1][2] != ne for t in parts):
             raise ValueError(f"layer {L}: expert tensors disagree on the expert count")
         types = tuple(t[2] for t in parts)
+        if types[0] != types[1]:
+            skip_layer(L, f"gate type {types[0]} != up type {types[1]}")
+            continue
         try:
             sizes = [slice_bytes(t[2], t[1][0], t[1][1]) for t in parts]
         except ValueError:
@@ -178,6 +195,9 @@ def layers_from_k3xs(path):
     for l in d["layers"]:
         sizes = [l[f"{p}_size"] for p in PARTS]
         types = tuple(l[p]["type"] for p in PARTS)
+        if types[0] != types[1]:
+            skip_layer(l["layer"], f"gate type {types[0]} != up type {types[1]}")
+            continue
         if sum(sizes) != l["record_size"]:
             raise ValueError(f"layer {l['layer']}: part sizes do not add up to the record size")
         L, R, B = l["layer"], l["record_size"], l["base_offset"]
@@ -237,20 +257,38 @@ def predict_bank(layers, cnt, bank_bytes, align):
     return bank, groups, slots
 
 
-def assign(layers, cnt, bank, boxes, overlap_bytes):
-    """disjoint box sets: {box name: [(layer, expert), ...] in assignment order}, and the pass each came from"""
+def overlap_tail(groups, bank, cnt, overlap_bytes):
+    """the bank experts the boxes also hold, in the order to assign them. The engine's memory valve releases, group by
+    group, each group's least recently used slots down to LLAMA_EXPERT_STORE_VALVE_FLOOR of its slots. This models
+    that per group: each group gives up its least selected bank experts, its share of overlap_bytes being its share of
+    the bank's record bytes. When overlap_mib is the valve's full release (the floor share of the bank), the count per
+    group is what the valve frees; selection counts stand in for recency, so the members are an approximation.
+    Across groups the list is interleaved by rank within the group, coldest first."""
+    if overlap_bytes <= 0:
+        return []
+    group_of = {l.layer: g for g, ls in groups.items() for l in ls}
+    per = {g: [] for g in groups}
+    for k in bank:
+        per[group_of[k[0]]].append(k)
+    for ks in per.values():
+        ks.sort(key=lambda k: (cnt.get(k, 0), k))
+    total = sum(len(ks) * groups[g][0].record for g, ks in per.items()) or 1
+    tail = []
+    for g, ks in per.items():
+        rec = groups[g][0].record
+        n = min(len(ks), int(overlap_bytes * len(ks) * rec / total) // rec)
+        tail += [((i + 1) / len(ks), k) for i, k in enumerate(ks[:n])]
+    return [k for _, k in sorted(tail)]
+
+
+def assign(layers, cnt, bank, boxes, tail=()):
+    """disjoint box sets: {box name: [(layer, expert), ...] in assignment order}, and the pass each came from. Pass 0:
+    every expert outside the bank, hottest (selections per record byte) first; pass 1: `tail`, in its order."""
     def density(k):
         return cnt.get(k, 0) / layers[k[0]].record
 
     every = [(L, x) for L in sorted(layers) for x in range(layers[L].n_expert)]
     outside = sorted((k for k in every if k not in bank), key=lambda k: (-density(k), k))
-    tail, acc = [], 0
-    if overlap_bytes > 0:
-        for k in sorted(bank, key=lambda k: (density(k), k)):
-            if acc + layers[k[0]].record > overlap_bytes:
-                break
-            tail.append(k)
-            acc += layers[k[0]].record
     state = {b["name"]: {"used": 0, "load": [0, 0], "keys": [], "passes": []} for b in boxes}
     for pss, cand in enumerate((outside, tail)):
         for k in cand:
@@ -313,7 +351,7 @@ def load_config(path):
 def make_plan(cfg):
     layers, cnt = cfg["layers"], cfg["cnt"]
     bank, groups, slots = predict_bank(layers, cnt, cfg["bank_bytes"], cfg["align"])
-    state = assign(layers, cnt, bank, cfg["boxes"], cfg["overlap"])
+    state = assign(layers, cnt, bank, cfg["boxes"], overlap_tail(groups, bank, cnt, cfg["overlap"]))
     sets = {n: s["keys"] for n, s in state.items()}
     cov = coverage(cnt, layers, bank, sets)
     return bank, groups, slots, state, cov
@@ -337,7 +375,9 @@ def write_plan(cfg, outdir):
                 fs.write(f"{L} {x}\n")
                 fi.write(f"{L * lay.n_expert + x} {off} {lay.types[0]} {lay.types[2]}\n")
                 off += lay.record
+        placed = sorted({layers[L].combo() for L, _ in s["keys"]})
         boxes[b["name"]] = {"budget_bytes": b["budget"], "records": len(s["keys"]), "bytes": off,
+                            "unserved_combos": [list(c) for c in placed if c not in F53Q_COMBOS],
                             "outside_bank": s["passes"].count(0), "bank_overlap": s["passes"].count(1),
                             "decode_share": cov["boxes"][b["name"]]}
     total = sum(v for k, v in cnt.items() if k[0] in layers)
@@ -355,17 +395,25 @@ def write_plan(cfg, outdir):
 # --------------------------------------------------------------------------------------------------------- bundle
 
 class Reader:
-    """pread through O_DIRECT where the filesystem allows it (no page cache on the source host), else buffered"""
+    """pread through O_DIRECT where the filesystem allows it (no page cache on the source host), else buffered. Every
+    fall back to buffered reads is reported on stderr; with require_direct it raises instead, so a bundle built on the
+    serving host never pulls its source through the page cache unnoticed."""
 
-    def __init__(self):
-        self.fds, self.buf = {}, None
+    def __init__(self, require_direct=False):
+        self.fds, self.buf, self.require_direct = {}, None, require_direct
+
+    def buffered(self, path, why):
+        if self.require_direct:
+            raise OSError(f"{path}: {why}, and --require-direct forbids buffered reads")
+        sys.stderr.write(f"warning: {path}: {why}; reading it through the page cache\n")
+        return os.open(path, os.O_RDONLY)
 
     def fd(self, path):
         if path not in self.fds:
             try:
-                self.fds[path] = (os.open(path, os.O_RDONLY | getattr(os, "O_DIRECT", 0)), True)
-            except OSError:
-                self.fds[path] = (os.open(path, os.O_RDONLY), False)
+                self.fds[path] = (os.open(path, os.O_RDONLY | os.O_DIRECT), True)
+            except (OSError, AttributeError) as e:
+                self.fds[path] = (self.buffered(path, f"O_DIRECT open failed ({e})"), False)
         return self.fds[path]
 
     def read(self, path, off, n):
@@ -374,20 +422,33 @@ class Reader:
             a = off & ~4095
             end = pad(off + n, 4096)
             if self.buf is None or len(self.buf) < end - a:
+                if self.buf is not None:
+                    self.buf.close()
                 self.buf = mmap.mmap(-1, pad(end - a, MIB))
             try:
-                got = os.preadv(fd, [memoryview(self.buf)[:end - a]], a)
+                with memoryview(self.buf) as m, m[:end - a] as v:  # released here, so the buffer can be closed later
+                    got = os.preadv(fd, [v], a)
                 if got >= off + n - a:
                     return bytes(self.buf[off - a:off - a + n])
-            except OSError:
-                pass
+                why = f"O_DIRECT read at {a} returned {got} of {off + n - a} bytes"
+            except OSError as e:
+                why = f"O_DIRECT read at {a} failed ({e})"
             os.close(fd)
-            self.fds[path] = (os.open(path, os.O_RDONLY), False)
+            del self.fds[path]
+            self.fds[path] = (self.buffered(path, why), False)
             fd = self.fds[path][0]
         b = os.pread(fd, n, off)
         if len(b) != n:
-            raise IOError(f"{path}: short read at {off}")
+            raise OSError(f"{path}: short read at {off}")
         return b
+
+    def close(self):
+        for fd, _ in self.fds.values():
+            os.close(fd)
+        self.fds = {}
+        if self.buf is not None:
+            self.buf.close()
+            self.buf = None
 
 
 def read_idx(path):
@@ -395,41 +456,45 @@ def read_idx(path):
         return [tuple(int(v) for v in line.split()) for line in f if line.strip()]
 
 
-def bundle(cfg, outdir, box, to_stdout=False, max_mbps=0.0):
+def bundle(cfg, outdir, box, to_stdout=False, max_mbps=0.0, require_direct=False):
     layers = cfg["layers"]
     ne = {l.n_expert for l in layers.values()}
     if len(ne) != 1:
         raise ValueError("layers disagree on the expert count")
     ne = ne.pop()
     idx = read_idx(os.path.join(outdir, box + ".idx"))
-    rd = Reader()
+    pos = 0
+    for gid, off, gt, dt in idx:  # the whole index is checked before a byte is written
+        lay = layers.get(gid // ne)
+        if lay is None or off != pos or (gt, dt) != lay.combo():
+            raise ValueError(f"{box}.idx: gid {gid} does not match the model (offset {off} vs {pos}, types {gt} {dt})")
+        pos += lay.record
+    rd = Reader(require_direct)
     h = hashlib.sha256()
     out = sys.stdout.buffer if to_stdout else open(os.path.join(outdir, box + ".bin"), "wb")
     pos, t0 = 0, time.monotonic()
-    for gid, off, gt, dt in idx:
-        L, x = divmod(gid, ne)
-        lay = layers[L]
-        if off != pos or (gt, dt) != lay.combo():
-            raise ValueError(f"{box}.idx: gid {gid} does not match the model (offset {off} vs {pos}, types {gt} {dt})")
-        spans = []
-        for p, o, n in lay.spans(x):  # one read for parts that sit back to back (a K3XS record)
-            if spans and spans[-1][0] == p and spans[-1][1] + spans[-1][2] == o:
-                spans[-1][2] += n
-            else:
-                spans.append([p, o, n])
-        rec = b"".join(rd.read(p, o, n) for p, o, n in spans)
-        out.write(rec)
-        h.update(rec)
-        pos += len(rec)
-        if max_mbps > 0:
-            ahead = pos / (max_mbps * 1e6) - (time.monotonic() - t0)
-            if ahead > 0:
-                time.sleep(ahead)
-    out.flush()
-    if not to_stdout:
-        out.close()
-    for fd, _ in rd.fds.values():
-        os.close(fd)
+    try:
+        for gid, _, _, _ in idx:
+            L, x = divmod(gid, ne)
+            spans = []
+            for p, o, n in layers[L].spans(x):  # one read for parts that sit back to back (a K3XS record)
+                if spans and spans[-1][0] == p and spans[-1][1] + spans[-1][2] == o:
+                    spans[-1][2] += n
+                else:
+                    spans.append([p, o, n])
+            rec = b"".join(rd.read(p, o, n) for p, o, n in spans)
+            out.write(rec)
+            h.update(rec)
+            pos += len(rec)
+            if max_mbps > 0:
+                ahead = pos / (max_mbps * 1e6) - (time.monotonic() - t0)
+                if ahead > 0:
+                    time.sleep(ahead)
+        out.flush()
+    finally:
+        if not to_stdout:
+            out.close()
+        rd.close()
     line = f"{h.hexdigest()}  {box}.bin\n"
     with open(os.path.join(outdir, box + ".bin.sha256"), "w") as f:
         f.write(line)
@@ -445,6 +510,7 @@ def main(argv=None):
     p = sub.add_parser("plan"); p.add_argument("config"); p.add_argument("outdir")
     p = sub.add_parser("bundle"); p.add_argument("config"); p.add_argument("outdir"); p.add_argument("box")
     p.add_argument("--stdout", action="store_true"); p.add_argument("--max-mbps", type=float, default=0.0)
+    p.add_argument("--require-direct", action="store_true", help="fail instead of falling back to buffered reads")
     p = sub.add_parser("coverage"); p.add_argument("config"); p.add_argument("bank_mib", type=float, nargs="+")
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
@@ -457,8 +523,12 @@ def main(argv=None):
                   f"({b['outside_bank']} outside the bank, {b['bank_overlap']} bank overlap), "
                   f"{100 * b['decode_share']:.2f} %; NVMe {100 * plan['nvme_if_box_down'][n]:.2f} % if it is down")
         print(f"  NVMe: {100 * c['nvme']:.2f} %")
+        for n, b in plan["boxes"].items():
+            if b["unserved_combos"]:
+                print(f"  {n}: f53q does not serve {', '.join(f'{g}/{d}' for g, d in b['unserved_combos'])} yet; "
+                      f"its bundle cannot be loaded until it does")
     elif a.cmd == "bundle":
-        bundle(cfg, a.outdir, a.box, a.stdout, a.max_mbps)
+        bundle(cfg, a.outdir, a.box, a.stdout, a.max_mbps, a.require_direct)
     else:
         for mib in a.bank_mib:
             bank, _, slots = predict_bank(cfg["layers"], cfg["cnt"], int(mib * MIB), cfg["align"])
