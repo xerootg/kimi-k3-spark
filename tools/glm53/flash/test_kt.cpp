@@ -709,12 +709,15 @@ static void test_synth_digest() {
         { IQ2XS,  IQ3XXS, 1, true,  true,  0xbdaa93867c80080dULL, 0xd1c11214ccf8e59bULL, 0x80ee9df13e206a24ULL },
         { IQ2XS,  IQ3XXS, 4, true,  false, 0xf8a42fa1f0cbbea2ULL, 0x900df075bb01da6dULL, 0xa6194e2579e18a62ULL },
         { IQ2XS,  IQ3XXS, 1, false, false, 0xec200da9a1eb41baULL, 0xb87a9d6f10d20284ULL, 0x1ed21afcfeb50422ULL },
+        { IQ2XS,  IQ3XXS, 4, false, false, 0x597cd021a334a00aULL, 0x7af8cfe4039f63f5ULL, 0x4465bd3fcdc34824ULL },
         { IQ3XXS, IQ4XS,  1, true,  true,  0x75a5beb3b946be4cULL, 0x34f9dfb6346e4e07ULL, 0x0bc87f87b04cdfa3ULL },
         { IQ3XXS, IQ4XS,  4, true,  false, 0x2e566c325dc93594ULL, 0xa5cb1ca05e96265aULL, 0xc8e0c59ad7cbb6c4ULL },
         { IQ3XXS, IQ4XS,  1, false, false, 0xacb60c9ca49ad832ULL, 0x2fc9ab9e7996891aULL, 0x463d2d1cc1b4f3faULL },
+        { IQ3XXS, IQ4XS,  4, false, false, 0x85ed6f8f603f5f5cULL, 0x2feee7589b43d039ULL, 0x14eeca5e480466afULL },
         { IQ2XS,  IQ4XS,  1, true,  true,  0x3ed66d9834b97125ULL, 0x5b1f611fb45ea244ULL, 0x80f451ef39fa1ed0ULL },
         { IQ2XS,  IQ4XS,  4, true,  false, 0xf1eb00fcf3af77e8ULL, 0xa3db4a82102b0382ULL, 0x1c71789dac0b4ddfULL },
         { IQ2XS,  IQ4XS,  1, false, false, 0xe6f445e7156260feULL, 0xe4cf9870d5d22a8cULL, 0xdc3a950ca2a3c745ULL },
+        { IQ2XS,  IQ4XS,  4, false, false, 0x24d25877d7e56696ULL, 0x91b4110b0cef280bULL, 0xb867cf7e8feb529cULL },
     };
     std::vector<uint32_t> rcp_tbl(1u << 23);   // exact 1/x: quant() takes its closed form here (d a power of two)
     for (uint32_t m = 0; m < (1u << 23); ++m) { const float r = 1.0f / value(0x3f800000u | m); rcp_tbl[m] = bits(r); }

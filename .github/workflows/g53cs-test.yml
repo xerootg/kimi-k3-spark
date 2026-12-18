@@ -37,6 +37,9 @@ jobs:
           python3 tools/glm53/cpu/test_server.py
       - name: f53q offline tests, AVX2 (KT, K-quant and UD-Q2_K_XL IQ rows; IQ rows against GB10 digests)
         run: G53_VNNI=' ' tools/glm53/flash/test_kt.sh
+      - name: f53q offline tests, AVX2 + GFNI sign masks when supported by runner (Gate B and Gate E on the GFNI path)
+        run: |
+          if lscpu | grep -qw gfni; then G53_VNNI='-mgfni' tools/glm53/flash/test_kt.sh; fi
       - name: f53q offline tests, AVX-VNNI + GFNI when supported by runner
         run: |
           if lscpu | grep -qw avx_vnni && lscpu | grep -qw gfni; then tools/glm53/flash/test_kt.sh; fi
