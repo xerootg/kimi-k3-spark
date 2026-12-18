@@ -1,0 +1,12 @@
+fr-l5-moe-t1.bin: 40 cases T=1
+fr-l5-moe-t4.bin: 10 cases T=4
+single-token MoE order: 640 rows, 0 differ from the GB10; prompt batch: 640 rows, 0 differ; MMQ-order batch: 40 rows, 0 not NaN
+fr-l11-moe-t1.bin: 40 cases T=1
+fr-l11-moe-t4.bin: 10 cases T=4
+single-token MoE order: 640 rows, 0 differ from the GB10; prompt batch: 640 rows, 0 differ; MMQ-order batch: 40 rows, 0 not NaN
+fr-l12-moe-t1.bin: 40 cases T=1
+fr-l12-moe-t4.bin: 10 cases T=4
+single-token MoE order: 640 rows, 0 differ from the GB10; prompt batch: 640 rows, 0 differ; MMQ-order batch: 40 rows, 0 not NaN
+fr-l44-moe-t1.bin: 40 cases T=1
+fr-l44-moe-t4.bin: 10 cases T=4
+single-token MoE order: 640 rows, 0 differ from the GB10; prompt batch: 640 rows, 0 differ; MMQ-order batch: 40 rows, 0 not NaN

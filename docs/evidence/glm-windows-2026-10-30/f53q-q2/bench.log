@@ -1,0 +1,45 @@
+Fri Dec 18 09:30:16 AM UTC 2026
+bench 17/17/18 moe k=8 ntok=1: p50 1575 us p90 1689 us min 1533 us (197 us per pair, 40.95 GB/s of records, 0 row tasks redone with cleans)
+bench 17/17/18 moe k=1 ntok=1: p50 176 us p90 186 us min 175 us (176 us per pair, 45.89 GB/s of records, 0 row tasks redone with cleans)
+benchmt types 17/17/18 one-warp MoE order, record 8.06 MB: single-token path 197 us per pair (40.83 GB/s of records)
+   T  request p50     per record  tokens/s/record   records GB/s   speed-up
+   1      1586 us         198 us             5044          40.66      1.00x
+   8      6485 us         811 us             9869           9.94      1.95x
+  32     21341 us        2668 us            11996           3.02      2.37x
+  57     38568 us        4821 us            11823           1.67      2.33x
+  64     43104 us        5388 us            11878           1.50      2.35x
+row tasks redone with cleans: 0
+bench 18/18/23 moe k=8 ntok=1: p50 1619 us p90 1713 us min 1583 us (202 us per pair, 53.74 GB/s of records, 0 row tasks redone with cleans)
+bench 18/18/23 moe k=1 ntok=1: p50 181 us p90 186 us min 180 us (181 us per pair, 60.19 GB/s of records, 0 row tasks redone with cleans)
+benchmt types 18/18/23 one-warp MoE order, record 10.88 MB: single-token path 201 us per pair (54.19 GB/s of records)
+   T  request p50     per record  tokens/s/record   records GB/s   speed-up
+   1      1640 us         205 us             4880          53.08      0.98x
+   8      6125 us         766 us            10450          14.21      2.10x
+  32     20795 us        2599 us            12311           4.19      2.47x
+  57     37442 us        4680 us            12179           2.32      2.45x
+  64     42032 us        5254 us            12181           2.07      2.45x
+row tasks redone with cleans: 0
+bench 17/17/23 moe k=8 ntok=1: p50 1502 us p90 1620 us min 1467 us (188 us per pair, 49.56 GB/s of records, 0 row tasks redone with cleans)
+bench 17/17/23 moe k=1 ntok=1: p50 162 us p90 189 us min 151 us (162 us per pair, 57.43 GB/s of records, 0 row tasks redone with cleans)
+benchmt types 17/17/23 one-warp MoE order, record 9.31 MB: single-token path 186 us per pair (50.03 GB/s of records)
+   T  request p50     per record  tokens/s/record   records GB/s   speed-up
+   1      1594 us         199 us             5018          46.69      0.93x
+   8      6263 us         783 us            10218          11.89      1.90x
+  32     21811 us        2726 us            11737           3.41      2.18x
+  57     38651 us        4831 us            11798           1.93      2.19x
+  64     44270 us        5534 us            11565           1.68      2.15x
+row tasks redone with cleans: 0
+bench 12/12/13 moe k=8 ntok=1: p50 1636 us p90 1707 us min 1614 us (204 us per pair, 74.36 GB/s of records, 0 row tasks redone with cleans)
+bench 12/12/13 moe k=1 ntok=1: p50 138 us p90 145 us min 132 us (138 us per pair, 110.31 GB/s of records, 0 row tasks redone with cleans)
+benchmt types 12/12/13 one-warp MoE order, record 15.20 MB: single-token path 204 us per pair (74.38 GB/s of records)
+   T  request p50     per record  tokens/s/record   records GB/s   speed-up
+   1      1635 us         204 us             4893          74.40      1.00x
+   8      5760 us         720 us            11110          21.12      2.27x
+  32     19522 us        2440 us            13113           6.23      2.68x
+  57     35386 us        4423 us            12886           3.44      2.63x
+  64     40441 us        5055 us            12660           3.01      2.59x
+row tasks redone with cleans: 0
+checkmt passed (AVX2/VNNI rows): 5862 rows, 0 differ, 0 differing bytes, 0 row tasks redone with cleans
+checkmt passed (AVX2/VNNI rows): 5862 rows, 0 differ, 0 differing bytes, 0 row tasks redone with cleans
+checkmt passed (AVX2/VNNI rows): 5862 rows, 0 differ, 0 differing bytes, 0 row tasks redone with cleans
+Fri Dec 18 09:31:52 AM UTC 2026

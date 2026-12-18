@@ -1,0 +1,13 @@
+f53q: locked 0.3 of 0.3 GB of records (memlock limit 8.4 GB)
+f53q: compute per pair p50 212 us p90 233 us p99 2833 us (last 102 requests)
+f53q: prompt batches 52 (85 tokens), 2 of them in the MMQ order
+f53q: client gone after 102 requests, 50 in the one-warp MoE order (12.94 pairs per request, compute 2823 us per request, 40 NaN rows; minor faults 19665 major 0 since start)
+f53q: compute per pair p50 216 us p90 236 us p99 524 us (last 204 requests)
+f53q: prompt batches 104 (170 tokens), 4 of them in the MMQ order
+f53q: client gone after 204 requests, 100 in the one-warp MoE order (12.94 pairs per request, compute 2636 us per request, 80 NaN rows; minor faults 19665 major 0 since start)
+f53q: compute per pair p50 211 us p90 230 us p99 436 us (last 306 requests)
+f53q: prompt batches 156 (255 tokens), 6 of them in the MMQ order
+f53q: client gone after 306 requests, 150 in the one-warp MoE order (12.94 pairs per request, compute 2523 us per request, 120 NaN rows; minor faults 19665 major 0 since start)
+f53q: compute per pair p50 211 us p90 238 us p99 594 us (last 408 requests)
+f53q: prompt batches 208 (340 tokens), 8 of them in the MMQ order
+f53q: client gone after 408 requests, 200 in the one-warp MoE order (12.94 pairs per request, compute 2539 us per request, 160 NaN rows; minor faults 19665 major 0 since start)

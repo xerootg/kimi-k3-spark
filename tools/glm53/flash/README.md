@@ -321,3 +321,62 @@ Pass A weight compiler (`docs/WEIGHT_COMPILER.md`): `UD-IQ3_KT` (`154/154`, `9,8
 - **`154/155` decode-once speedup (`bench` / `benchmt` on 12 AVX-VNNI threads):** `bench moe k=8 ntok=1` `1,196 us/pair`
   (`9.02 GB/s`); `benchmt` at `T = 64` reaches `4,408 tokens/s/record` (`6.25x` speedup over single-token) in MoE order
   and `5,657 tokens/s/record` (`8.16x` speedup) in MMQ order.
+
+## f53q UD-Q2_K_XL types: IQ2_XS, IQ3_XXS and IQ4_XS (2026-12-18)
+
+`f53q.cpp` now serves every routed-expert layer of GLM-5.3-Flash UD-Q2_K_XL that the engine can send, in one server
+with the typed index (f53s covers only the 39 regular layers and has no type column):
+
+| layers | gate / up | down | record |
+|---|---|---|---|
+| 3-10, 13-43 | IQ2_XS (17) | IQ3_XXS (18) | 8,060,928 B |
+| 11 | IQ3_XXS (18) | IQ4_XS (23) | 10,878,976 B |
+| 12, 44 | IQ2_XS (17) | IQ4_XS (23) | 9,306,112 B |
+
+Layer 45 is the MTP layer (Q2_K / Q3_K); production runs no MTP and the routing trace never selects it, so it is not
+served. `mkown_q4.py` writes Q2 sets (it skips layer 45), and weight-link's `supports_f53q_record` accepts the three
+pairs.
+
+- **Rows.** `vec_dot_iq2_xs_q8_1`, `vec_dot_iq3_xxs_q8_1` and `vec_dot_iq4_xs_q8_1` have 8 virtual threads per
+  256-value block (slot j = sub-block j), the same thread loop and reduction as the KT types, in both the four-warp and
+  the one-warp MoE order. Per block the 8 sub-blocks are unpacked to unsigned bytes `w + 128` (grid rows with the
+  ksigns signs, from GFNI `gf2p8affineqb` when built in, else the `ksigns64` table; IQ4_XS through `pshufb` of
+  `kvalues_iq4nl`), one `vpdpbusd` per sub-block meets the activations as they are, and `128 * sum(y)` comes off per
+  16-value half: the integer half sums are the vec_dot's, so the activation value `-128` needs no special path. The
+  scale formulas are the vec_dot's in integers (C truncating division); the float part is `d = half(d) * d8`,
+  `tmp = fma(d, sumi, tmp)`. The scalar reference is `g53exact::dot` per CUDA vec_dot call. The decode-once
+  multi-token rows (`0x4E460000` prompt batches) unpack each block once per 16 tokens and 4 rows. There is no MMQ
+  order for these types: an MMQ-order prompt batch (`0x4E470000`) gets NaN rows for IQ pairs, and the engine sends
+  that order only for K-quant experts.
+- **GPU reference.** `flashrow.cpp` (this directory) is `flashrow_q4.cpp` for any type pair, plus a `synth` mode:
+  synthetic records and activations whose quantisation is exact (each 32-value block's amax is `127 * 2^k`, so
+  `quantize_q8_1` gives `d = 2^k` without a MUFU table), each matrix its own MUL_MAT_ID, FNV-1a digests of every
+  gate, up and down row. `test_kt` Gate E recomputes those digests offline with the same generator (`synth_rows.h`),
+  so CI checks the IQ rows against the GB10 on every push.
+
+### Gates (evidence: `docs/evidence/glm-windows-2026-10-30/f53q-q2/`)
+
+- **CI (`test_kt.sh`, Gate E):** the GB10 digests from fork `189831ec` (one-warp MoE order under
+  `GGML_CUDA_BATCH_INVARIANT=1 GGML_CUDA_BI_FUSE=1`, T = 1 and 4; four-warp order T = 1) for all three type pairs, fast
+  and cleaned rows, AVX2 and AVX-VNNI + GFNI builds; Gate B scalar reference against the SIMD rows (single-token and
+  multi-token, `-128` activations included) and Gate C pool exactness with 0 allocations, for the IQ types too.
+- **Real records (8 experts of layers 5, 11, 12 and 44 from the production store, GB10 `flashrow` dumps; `check.log`):**
+  `f53q check`, 0 of 320 rows differ in every file: one-warp MoE order T = 1 (40 cases) and T = 4, four-warp order
+  T = 4, scalar reference rows and always-cleaned rows. `checkmt` (multi-token against single-token, both orders):
+  0 differing bytes of 5,862 rows per type pair.
+- **Over the wire (`wire_q2.py` against `f53q serve`, `wire.log`):** 2,560 single-token rows (magic `0x4E450000`) and
+  2,560 prompt-batch rows (`0x4E460000`) of the four layers' dumps, 0 differ from the GB10; 160 MMQ-order rows all NaN.
+
+### Bench (one box, 12 cpus `F53_CPUS=0-11`, MoE order, `bench.log`)
+
+| records | single token, k = 8, per pair | k = 1 | T = 8 per record | T = 64 per record | tokens/s/record at T = 64 |
+|---|---|---|---|---|---|
+| IQ2_XS / IQ3_XXS (8.06 MB) | 197 us (41 GB/s) | 176 us | 811 us | 5.39 ms | 11,878 (2.35x) |
+| IQ3_XXS / IQ4_XS (10.88 MB) | 202 us (54 GB/s) | 181 us | 766 us | 5.25 ms | 12,181 (2.45x) |
+| IQ2_XS / IQ4_XS (9.31 MB) | 188 us (50 GB/s) | 162 us | 783 us | 5.53 ms | 11,565 (2.15x) |
+| Q4_K / Q5_K (15.20 MB), same binary and run | 204 us (74 GB/s) | 138 us | 720 us | 5.06 ms | 12,660 (2.59x) |
+
+A Q2 pair costs about what a Q4 pair does: the Q4 rows stream at the box's memory rate, the IQ rows are compute-bound
+(grid lookups and the unpack), at half the bytes. On the regular layers f53q is faster than f53s's `fast_row3`, same
+cpus and run (`f53s-vs-f53q.log`): 8 pairs 1.57 ms against 1.81 ms, one pair 176 us against 179-215 us. f53q
+therefore replaces f53s for the Q2 model too.

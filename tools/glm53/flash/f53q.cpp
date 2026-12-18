@@ -1,6 +1,6 @@
-// f53q: CUDA-exact CPU server for GLM-5.3-Flash routed experts, supporting both UD-Q4_K_XL (Q4_K / Q5_K / Q6_K) and
-// KT trellis checkpoints (IQ3_KT 154 / IQ4_KT 155, shared C header ../kt_trellis.h). Same wire protocol, same pool,
-// same SwiGLU; the row kernels and record layouts handle both families.
+// f53q: CUDA-exact CPU server for GLM-5.3-Flash routed experts, supporting UD-Q4_K_XL (Q4_K / Q5_K / Q6_K), UD-Q2_K_XL
+// (IQ2_XS / IQ3_XXS / IQ4_XS) and KT trellis checkpoints (IQ3_KT 154 / IQ4_KT 155, shared C header ../kt_trellis.h).
+// Same wire protocol, same pool, same SwiGLU; the row kernels and record layouts handle all three families.
 //
 // Expert layers of UD-Q4_K_XL (read from the GGUF tensor table): gate/up 4096 -> 2048, down 2048 -> 4096, 288 experts,
 //   layers 3-10, 13-43, 45: gate Q4_K, up Q4_K, down Q5_K   (record 15,204,352 bytes)
@@ -11,6 +11,14 @@
 //   UD-IQ3_4_KT (154/155):  gate IQ3_KT, up IQ3_KT, down IQ4_KT  (record 10,780,672 bytes)
 //   UD-IQ4_KT (155/155):    gate IQ4_KT, up IQ4_KT, down IQ4_KT  (record 12,615,680 bytes)
 // Layers 0-2 are dense; the GGUF has no MTP layer. Every expert layer is covered.
+// Expert layers of UD-Q2_K_XL (46 blocks, block 45 the MTP layer):
+//   layers 3-10, 13-43:     gate IQ2_XS,  up IQ2_XS,  down IQ3_XXS  (record  8,060,928 bytes)
+//   layer 11:               gate IQ3_XXS, up IQ3_XXS, down IQ4_XS   (record 10,878,976 bytes)
+//   layers 12, 44:          gate IQ2_XS,  up IQ2_XS,  down IQ4_XS   (record  9,306,112 bytes)
+//   layer 45 (MTP, Q2_K/Q2_K/Q3_K) is not served: production runs no MTP and the engine never sends its experts.
+// The IQ rows follow vec_dot_iq2_xs_q8_1 / vec_dot_iq3_xxs_q8_1 / vec_dot_iq4_xs_q8_1 (8 virtual threads per block, as
+// KT), checked against the GB10 by test_kt Gate E (flashrow synth digests) and f53q check on real records. They have no
+// MMQ order: an MMQ-order prompt batch gets NaN rows for IQ pairs (the engine sends that order for K-quant experts only).
 //
 // Arithmetic: the production GB10 path. quantize_q8_1(x); mmvq rows with vec_dot_q4_K_q8_1 / vec_dot_q5_K_q8_1 /
 // vec_dot_q6_K_q8_1 (vdr 2, qi 32: 16 virtual threads per 256-value block, slot t = thread % 16 covers sub-blocks
@@ -42,7 +50,8 @@
 // Reply as 0x4E46. Order and wire: README.md "f53q MMQ order"; check: f53q checkmmq.
 //
 // usage: f53q serve <records.bin> <records.idx> <port>   (idx lines: "gid offset gate_type down_type", ggml type numbers
-//                                                          12 Q4_K, 13 Q5_K, 14 Q6_K, 154 IQ3_KT, 155 IQ4_KT;
+//                                                          12 Q4_K, 13 Q5_K, 14 Q6_K, 17 IQ2_XS, 18 IQ3_XXS, 23 IQ4_XS,
+//                                                          154 IQ3_KT, 155 IQ4_KT;
 //                                                          record = gate|up|down)
 //        f53q check <recs8.bin> <gate_type> <down_type> <flashrow.bin>   (8 records, the flashrow_q4 cases)
 //        f53q bench <recs8.bin> <gate_type> <down_type> <k> <ntok> <reps>

@@ -3314,3 +3314,11 @@ REMOTE_ROWS=8, three legs, 9.00-9.08 / 9.04-9.11 / 8.91-9.10 tok/s**; the same w
 of layers fall back) 7.30-7.45; DISCARD 5.81-5.93; SPLIT_LATE=1 with the NUCs 6.64-6.85; the Spark alone 6.88-7.08.
 **Q4 single-stream decode with the NUCs: 6.9 -> 9.1 tok/s, bit-exact.** Not yet in production (the image pins the fork
 before #7; production serves Q2).
+**f53q serves the UD-Q2_K_XL expert types (2026-12-18, branch `glm53/f53q-q2-types`).** IQ2_XS/IQ3_XXS (39 layers),
+IQ3_XXS/IQ4_XS (layer 11) and IQ2_XS/IQ4_XS (layers 12, 44) rows in both row orders, single-token and decode-once
+multi-token, in the one server with the typed index; the MTP layer (Q2_K/Q3_K) is not served (no MTP in production).
+Against fresh GB10 dumps at fork `189831ec`: 0 of 320 rows differ for 8 real experts of layers 5, 11, 12 and 44 in the
+one-warp MoE order (T = 1 and 4) and the four-warp order, fast, cleaned and scalar rows; 5,120 rows over the wire, 0
+differ; CI now checks GB10 digests of synthetic IQ rows (test_kt Gate E). One box, 12 cpus: 188-202 us per pair at
+8 pairs (Q4_K/Q5_K 204 us in the same run; f53s 227 us), 11,600-12,200 tokens/s/record at T = 64. Evidence:
+[f53q-q2/](evidence/glm-windows-2026-10-30/f53q-q2/).

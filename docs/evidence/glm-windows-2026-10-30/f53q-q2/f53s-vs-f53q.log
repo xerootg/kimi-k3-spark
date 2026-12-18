@@ -1,0 +1,10 @@
+same binary build flags, cpus 0-11, MoE order, recs8-l5
+check fr-l5-moe-t1.bin: 40 cases T=1, 320 rows, 0 rows differ (0 values), 1914.6 us per case
+bench k=8 ntok=1: p50 1817 us p90 1911 us min 1781 us (35.49 GB/s of records)
+bench 17/17/18 moe k=8 ntok=1: p50 1570 us p90 1618 us min 1537 us (196 us per pair, 41.08 GB/s of records, 0 row tasks redone with cleans)
+bench k=1 ntok=1: p50 179 us p90 196 us min 175 us (45.14 GB/s of records)
+bench 17/17/18 moe k=1 ntok=1: p50 176 us p90 185 us min 175 us (176 us per pair, 45.87 GB/s of records, 0 row tasks redone with cleans)
+bench k=8 ntok=1: p50 1806 us p90 1881 us min 1767 us (35.71 GB/s of records)
+bench 17/17/18 moe k=8 ntok=1: p50 1580 us p90 1680 us min 1535 us (197 us per pair, 40.82 GB/s of records, 0 row tasks redone with cleans)
+bench k=1 ntok=1: p50 215 us p90 220 us min 201 us (37.52 GB/s of records)
+bench 17/17/18 moe k=1 ntok=1: p50 176 us p90 206 us min 175 us (176 us per pair, 45.74 GB/s of records, 0 row tasks redone with cleans)
