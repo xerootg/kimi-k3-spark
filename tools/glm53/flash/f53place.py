@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""f53place: routed-expert placement for f53q remote boxes, ranked by real decode traffic.
+"""f53place: routed-expert placement for remote expert boxes (f53q or f53s), ranked by real decode traffic.
 
 Input (one TOML config): the model (GGUF shards, or a K3XS store with its .json index), one or more routing CSVs
 (`layer,expert,decode_selections,prompt_selections`, as written by trace_hist_resync.py --csv), the size of the
-serving host's expert bank, and a list of boxes, each with a byte budget and optionally the type combinations its
-f53q build serves. Any number of boxes; nothing here assumes two.
+serving host's expert bank, and a list of boxes, each with a byte budget, the server it runs (`server = "f53q"`, the
+default, or "f53s") and optionally the type combinations it takes. Any number of boxes; nothing here assumes two.
 
 Output (one directory):
   bank.set           the experts the host bank is predicted to hold ("layer expert"), for the coverage figures only
   <box>.set          the engine's LLAMA_EXPERT_STORE_REMOTE_SET file for the box ("layer expert")
-  <box>.idx          f53q's index: "gid offset gate_type down_type", gid = layer * n_expert + expert
+  <box>.idx          the box's index, gid = layer * n_expert + expert: f53q "gid offset gate_type down_type",
+                     f53s "gid offset" (f53s reads two columns and would misparse f53q's four)
   <box>.bin          (bundle command) the records, gate|up|down raw GGUF block bytes, in .idx order
   <box>.bin.sha256   (bundle command) sha256sum-format digest of <box>.bin
   plan.json          groups, slot counts, per-box totals and the coverage table
 
 Bank model (the fork's expert store, llama-moe-cache.cpp): layers are grouped by record layout; each group gets the
-share of the bank budget its experts' bytes are of all expert bytes, and holds n slots for the largest n with
+share of the bank budget its experts' bytes are of all expert bytes (every routed expert layer the engine banks,
+including layers no box can take and layers outside a `layers` subset), and holds n slots for the largest n with
 pad(stride * (n + 1), align) <= share, stride = pad(record, align), align = 2 MiB with the THP bank. The bank is a
 decaying LFU, so in steady state a group holds its n most selected experts; the prediction takes exactly those.
 
@@ -26,7 +28,7 @@ bank's least selected experts, each group giving up its share of them (bytes in 
 coldest first. That approximates what the memory valve releases when it shrinks the bank (it drops the least
 recently used slots of each group down to a floor share); see overlap_tail. Records
 are written in assignment order, so the hottest records come first and are the ones mlock covers if the limit is
-short. Experts no box can take (budget, type combination) stay with the host's NVMe.
+short. Experts no box can take (budget, type combination, server) stay with the host's NVMe.
 
 usage:
   f53place.py plan     CONFIG OUTDIR                      write the sets, indexes and plan.json
@@ -64,12 +66,17 @@ TYPES = {
     155: (128, 4),   # IQ4_KT (fp32 row scale)
 }
 # (gate/up type, down type) pairs f53q serves today (make_layout: K-quants 12|13 / 13|14, KT 154|155 / 154|155), the
-# default for a box with no `combos`
+# default for an f53q box with no `combos`
 F53Q_COMBOS = [(12, 13), (12, 14), (13, 13), (13, 14), (154, 154), (154, 155), (155, 154), (155, 155)]
-# GLM-5.3-Flash UD-Q2_K_XL's pairs (IQ2_XS/IQ3_XXS, IQ3_XXS/IQ4_XS, IQ2_XS/IQ4_XS): a target, not served yet. f53q
-# needs these kernels, with digests proving them bit-identical to CUDA mmvq, before a box can load such a bundle; a
-# config that plans for them lists them in the box's `combos`, and `plan` names every pair a box lists that f53q does
-# not serve today.
+# f53s (f53s.cpp) serves GLM-5.3-Flash's regular expert layers bit-exact against CUDA: gate/up IQ2_XS, down IQ3_XXS,
+# 4096x2048 / 2048x4096, records of 8,060,928 bytes, 288 experts, layers below 48. Its index is "gid offset".
+F53S_COMBOS = [(17, 18)]
+F53S_RECORD, F53S_NEXP, F53S_NLAYER = 8060928, 288, 48
+SERVERS = {"f53q": F53Q_COMBOS, "f53s": F53S_COMBOS}
+# GLM-5.3-Flash UD-Q2_K_XL's pairs (IQ2_XS/IQ3_XXS: 39 layers, IQ3_XXS/IQ4_XS: layer 11, IQ2_XS/IQ4_XS: layers 12 and
+# 44). 17/18 is served today by f53s (a box with server = "f53s"); f53q serves none of them, and no server takes 18/23
+# or 17/23 yet (they need IQ4_XS down kernels with digests proving them bit-identical to CUDA mmvq). An f53q box that
+# lists them gets a plan that names every pair it lists that f53q does not serve.
 F53Q_Q2_TARGET_COMBOS = [(17, 18), (18, 23), (17, 23)]
 MIB = 1 << 20
 GIB = 1 << 30
@@ -86,10 +93,11 @@ class Layer:
     """One routed-expert layer: per part (gate, up, down) the source file, expert 0's offset, the bytes between two
     experts and the bytes of one expert's slice. record = gate|up|down slices of one expert."""
 
-    def __init__(self, layer, types, part_bytes, sources, n_expert):
+    def __init__(self, layer, types, part_bytes, sources, n_expert, why=None):
         self.layer, self.types, self.part_bytes, self.n_expert = layer, types, part_bytes, n_expert
         self.sources = sources  # [(path, offset of expert 0, stride)] per part
         self.record = sum(part_bytes)
+        self.why = why  # why no box can take the layer (None: placeable); it still counts in the bank model
 
     def combo(self):
         """(gate/up type, down type): f53q applies the gate type to the up part, so the loaders only build layers
@@ -155,8 +163,18 @@ def read_gguf_header(path):
     return kv, {k: (d, t, base + o) for k, (d, t, o) in tensors.items()}
 
 
-def skip_layer(L, why):
-    sys.stderr.write(f"layer {L}: {why}, not an f53q record (its .idx line has one gate/up type); it stays with the host\n")
+def skip_layer(L, why, banked=True):
+    tail = "it stays with the host" if banked else "it stays with the host and is left out of the bank model"
+    sys.stderr.write(f"layer {L}: {why}; {tail}\n")
+
+
+def mismatch(L, types):
+    """the reason a layer whose gate and up types differ is not placed, or None"""
+    if types[0] == types[1]:
+        return None
+    why = f"gate type {types[0]} != up type {types[1]}, which no box server takes (an .idx line has one gate/up type)"
+    skip_layer(L, why)
+    return why
 
 
 def layers_from_gguf(paths):
@@ -176,14 +194,12 @@ def layers_from_gguf(paths):
         if any(len(t[1]) != 3 or t[1][2] != ne for t in parts):
             raise ValueError(f"layer {L}: expert tensors disagree on the expert count")
         types = tuple(t[2] for t in parts)
-        if types[0] != types[1]:
-            skip_layer(L, f"gate type {types[0]} != up type {types[1]}")
-            continue
         try:
             sizes = [slice_bytes(t[2], t[1][0], t[1][1]) for t in parts]
-        except ValueError:
-            continue  # a type this tool cannot size: the layer stays with the host
-        out[L] = Layer(L, types, sizes, [(t[0], t[3], n) for t, n in zip(parts, sizes)], ne)
+        except ValueError as e:
+            skip_layer(L, str(e), banked=False)  # a layer this tool cannot size
+            continue
+        out[L] = Layer(L, types, sizes, [(t[0], t[3], n) for t, n in zip(parts, sizes)], ne, mismatch(L, types))
     return out
 
 
@@ -195,14 +211,11 @@ def layers_from_k3xs(path):
     for l in d["layers"]:
         sizes = [l[f"{p}_size"] for p in PARTS]
         types = tuple(l[p]["type"] for p in PARTS)
-        if types[0] != types[1]:
-            skip_layer(l["layer"], f"gate type {types[0]} != up type {types[1]}")
-            continue
         if sum(sizes) != l["record_size"]:
             raise ValueError(f"layer {l['layer']}: part sizes do not add up to the record size")
         L, R, B = l["layer"], l["record_size"], l["base_offset"]
         out[L] = Layer(L, types, sizes, [(path, B, R), (path, B + sizes[0], R), (path, B + sizes[0] + sizes[1], R)],
-                       l["n_expert"])
+                       l["n_expert"], mismatch(L, types))
     return out
 
 
@@ -281,6 +294,15 @@ def overlap_tail(groups, bank, cnt, overlap_bytes):
     return [k for _, k in sorted(tail)]
 
 
+def eligible(box, lay):
+    """can the box's server compute this layer's records"""
+    if lay.why is not None or lay.combo() not in box["combos"]:
+        return False
+    if box.get("server", "f53q") == "f53s":
+        return lay.record == F53S_RECORD and lay.n_expert == F53S_NEXP and lay.layer < F53S_NLAYER
+    return True
+
+
 def assign(layers, cnt, bank, boxes, tail=()):
     """disjoint box sets: {box name: [(layer, expert), ...] in assignment order}, and the pass each came from. Pass 0:
     every expert outside the bank, hottest (selections per record byte) first; pass 1: `tail`, in its order."""
@@ -296,7 +318,7 @@ def assign(layers, cnt, bank, boxes, tail=()):
             best = None
             for b in boxes:
                 s = state[b["name"]]
-                if lay.combo() not in b["combos"] or s["used"] + lay.record > b["budget"]:
+                if not eligible(b, lay) or s["used"] + lay.record > b["budget"]:
                     continue
                 key = (s["load"][pss] / b["budget"], s["used"] / b["budget"])
                 if best is None or key < best[0]:
@@ -312,8 +334,8 @@ def assign(layers, cnt, bank, boxes, tail=()):
 
 
 def coverage(cnt, layers, bank, sets):
-    """share of decode selections (over the placed layers) served by the bank, each box (only experts outside the
-    bank go remote) and the host's NVMe"""
+    """share of decode selections (over `layers`, the bank model's layers) served by the bank, each box (only experts
+    outside the bank go remote) and the host's NVMe"""
     total = sum(v for k, v in cnt.items() if k[0] in layers) or 1
     b = sum(cnt.get(k, 0) for k in bank)
     per = {n: sum(cnt.get(k, 0) for k in ks if k not in bank) for n, ks in sets.items()}
@@ -328,32 +350,42 @@ def load_config(path):
     m = c["model"]
     if ("gguf" in m) == ("k3xs" in m):
         raise ValueError("model: give exactly one of gguf (shard list) or k3xs (store path)")
-    layers = layers_from_gguf([rel(p) for p in m["gguf"]]) if "gguf" in m else layers_from_k3xs(rel(m["k3xs"]))
+    every = layers_from_gguf([rel(p) for p in m["gguf"]]) if "gguf" in m else layers_from_k3xs(rel(m["k3xs"]))
     cnt = read_routing([rel(p) for p in m["routing"]], m.get("rank", "decode"))
     only = m.get("layers")
     routed = {k[0] for k in cnt}
-    layers = {L: l for L, l in layers.items() if (L in only if only else L in routed)}
+    # the bank model takes every routed expert layer (the engine banks them all); placement only the chosen ones a
+    # box could take
+    banked = {L: l for L, l in every.items() if L in routed or (only and L in only)}
+    layers = {L: l for L, l in banked.items() if l.why is None and (L in only if only else True)}
     bank = c["bank"]
     boxes = []
     for b in c.get("box", []):
         if not b.get("name") or "/" in b["name"] or b["name"] in ("bank", "plan"):
             raise ValueError(f"box name {b.get('name')!r} is not usable as a file name")
         budget = int(b["budget_gib"] * GIB) if "budget_gib" in b else int(b["budget_mib"] * MIB)
-        combos = [tuple(x) for x in b.get("combos", F53Q_COMBOS)]
-        boxes.append({"name": b["name"], "budget": budget, "combos": combos})
+        server = b.get("server", "f53q")
+        if server not in SERVERS:
+            raise ValueError(f"box {b['name']}: server {server!r} is not one of {', '.join(SERVERS)}")
+        combos = [tuple(x) for x in b.get("combos", SERVERS[server])]
+        if server == "f53s" and not set(combos) <= set(F53S_COMBOS):
+            raise ValueError(f"box {b['name']}: f53s serves only {F53S_COMBOS}, not {combos}")
+        boxes.append({"name": b["name"], "budget": budget, "combos": combos, "server": server})
     if len({b["name"] for b in boxes}) != len(boxes):
         raise ValueError("box names must be unique")
-    return {"layers": layers, "cnt": cnt, "bank_bytes": int(bank["mib"] * MIB),
+    return {"layers": layers, "bank_layers": banked, "cnt": cnt, "bank_bytes": int(bank["mib"] * MIB),
             "align": int(bank.get("align_mib", 2) * MIB), "overlap": int(bank.get("overlap_mib", 0) * MIB),
             "boxes": boxes}
 
 
 def make_plan(cfg):
     layers, cnt = cfg["layers"], cfg["cnt"]
-    bank, groups, slots = predict_bank(layers, cnt, cfg["bank_bytes"], cfg["align"])
-    state = assign(layers, cnt, bank, cfg["boxes"], overlap_tail(groups, bank, cnt, cfg["overlap"]))
+    banked = cfg.get("bank_layers", layers)
+    bank, groups, slots = predict_bank(banked, cnt, cfg["bank_bytes"], cfg["align"])
+    tail = [k for k in overlap_tail(groups, bank, cnt, cfg["overlap"]) if k[0] in layers]
+    state = assign(layers, cnt, bank, cfg["boxes"], tail)
     sets = {n: s["keys"] for n, s in state.items()}
-    cov = coverage(cnt, layers, bank, sets)
+    cov = coverage(cnt, banked, bank, sets)
     return bank, groups, slots, state, cov
 
 
@@ -367,23 +399,26 @@ def write_plan(cfg, outdir):
     boxes = {}
     for b in cfg["boxes"]:
         s = state[b["name"]]
+        server = b.get("server", "f53q")
         off = 0
         with open(os.path.join(outdir, b["name"] + ".set"), "w") as fs, \
              open(os.path.join(outdir, b["name"] + ".idx"), "w") as fi:
             for L, x in s["keys"]:
                 lay = layers[L]
                 fs.write(f"{L} {x}\n")
-                fi.write(f"{L * lay.n_expert + x} {off} {lay.types[0]} {lay.types[2]}\n")
+                types = f" {lay.types[0]} {lay.types[2]}" if server == "f53q" else ""
+                fi.write(f"{L * lay.n_expert + x} {off}{types}\n")
                 off += lay.record
         placed = sorted({layers[L].combo() for L, _ in s["keys"]})
-        boxes[b["name"]] = {"budget_bytes": b["budget"], "records": len(s["keys"]), "bytes": off,
-                            "unserved_combos": [list(c) for c in placed if c not in F53Q_COMBOS],
+        boxes[b["name"]] = {"server": server, "budget_bytes": b["budget"], "records": len(s["keys"]), "bytes": off,
+                            "unserved_combos": [list(c) for c in placed if c not in SERVERS[server]],
                             "outside_bank": s["passes"].count(0), "bank_overlap": s["passes"].count(1),
                             "decode_share": cov["boxes"][b["name"]]}
-    total = sum(v for k, v in cnt.items() if k[0] in layers)
+    banked = cfg.get("bank_layers", layers)
+    total = sum(v for k, v in cnt.items() if k[0] in banked)
     down = {n: cov["nvme"] + v for n, v in cov["boxes"].items()}
     plan = {"bank_mib": cfg["bank_bytes"] / MIB, "overlap_mib": cfg["overlap"] / MIB,
-            "decode_selections": total, "layers": sorted(layers),
+            "decode_selections": total, "layers": sorted(layers), "bank_layers": sorted(banked),
             "groups": [{"layers": [l.layer for l in ls], "types": list(g[0]), "record_bytes": ls[0].record,
                         "slots": slots[g], "of": len(ls) * ls[0].n_expert} for g, ls in groups.items()],
             "boxes": boxes, "coverage": cov, "nvme_if_box_down": down}
@@ -462,20 +497,27 @@ def bundle(cfg, outdir, box, to_stdout=False, max_mbps=0.0, require_direct=False
     if len(ne) != 1:
         raise ValueError("layers disagree on the expert count")
     ne = ne.pop()
+    spec = next((b for b in cfg["boxes"] if b["name"] == box), None)
+    if spec is None:
+        raise ValueError(f"box {box!r} is not in the config")
+    cols = 4 if spec.get("server", "f53q") == "f53q" else 2
     idx = read_idx(os.path.join(outdir, box + ".idx"))
     pos = 0
-    for gid, off, gt, dt in idx:  # the whole index is checked before a byte is written
+    for line in idx:  # the whole index is checked before a byte is written
+        if len(line) != cols:
+            raise ValueError(f"{box}.idx: {line} has {len(line)} columns, {spec.get('server', 'f53q')} reads {cols}")
+        gid, off = line[:2]
         lay = layers.get(gid // ne)
-        if lay is None or off != pos or (gt, dt) != lay.combo():
-            raise ValueError(f"{box}.idx: gid {gid} does not match the model (offset {off} vs {pos}, types {gt} {dt})")
+        if lay is None or off != pos or tuple(line[2:]) not in ((), lay.combo()) or not eligible(spec, lay):
+            raise ValueError(f"{box}.idx: {line} does not match the model or the box (offset {off} vs {pos})")
         pos += lay.record
     rd = Reader(require_direct)
     h = hashlib.sha256()
     out = sys.stdout.buffer if to_stdout else open(os.path.join(outdir, box + ".bin"), "wb")
     pos, t0 = 0, time.monotonic()
     try:
-        for gid, _, _, _ in idx:
-            L, x = divmod(gid, ne)
+        for line in idx:
+            L, x = divmod(line[0], ne)
             spans = []
             for p, o, n in layers[L].spans(x):  # one read for parts that sit back to back (a K3XS record)
                 if spans and spans[-1][0] == p and spans[-1][1] + spans[-1][2] == o:
@@ -525,14 +567,22 @@ def main(argv=None):
         print(f"  NVMe: {100 * c['nvme']:.2f} %")
         for n, b in plan["boxes"].items():
             if b["unserved_combos"]:
-                print(f"  {n}: f53q does not serve {', '.join(f'{g}/{d}' for g, d in b['unserved_combos'])} yet; "
-                      f"its bundle cannot be loaded until it does")
+                print(f"  {n}: {b['server']} does not serve {', '.join(f'{g}/{d}' for g, d in b['unserved_combos'])}; "
+                      f"its bundle cannot be loaded by {b['server']}")
+                for srv, served in SERVERS.items():
+                    ok = [c for c in b["unserved_combos"] if tuple(c) in served]
+                    if ok and srv != b["server"]:
+                        print(f"    {srv} serves {', '.join(f'{g}/{d}' for g, d in ok)} today: a box with "
+                              f'server = "{srv}" and combos = {json.dumps(ok)} takes them')
+                none = [c for c in b["unserved_combos"] if not any(tuple(c) in v for v in SERVERS.values())]
+                if none:
+                    print(f"    no server takes {', '.join(f'{g}/{d}' for g, d in none)} yet")
     elif a.cmd == "bundle":
         bundle(cfg, a.outdir, a.box, a.stdout, a.max_mbps, a.require_direct)
     else:
         for mib in a.bank_mib:
-            bank, _, slots = predict_bank(cfg["layers"], cfg["cnt"], int(mib * MIB), cfg["align"])
-            c = coverage(cfg["cnt"], cfg["layers"], bank, {})
+            bank, _, slots = predict_bank(cfg["bank_layers"], cfg["cnt"], int(mib * MIB), cfg["align"])
+            c = coverage(cfg["cnt"], cfg["bank_layers"], bank, {})
             print(f"bank {mib:.0f} MiB: slots {sorted(slots.values(), reverse=True)}, "
                   f"{100 * c['bank']:.2f} % of decode selections, NVMe {100 * c['nvme']:.2f} %")
 

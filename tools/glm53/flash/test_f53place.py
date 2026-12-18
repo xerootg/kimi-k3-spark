@@ -116,7 +116,7 @@ class F53Place(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def config(self, boxes, bank=0, overlap=0, source="gguf", extra=""):
+    def config(self, boxes, bank=0, overlap=0, source="gguf", extra="", servers=None):
         """boxes [(name, budget bytes, combos)], bank and overlap in bytes; combos None = the Q2 target pairs of the
         synthetic model, "default" = no combos key (what f53q serves today)"""
         src = f'gguf = {json.dumps(self.shards)}' if source == "gguf" else f'k3xs = "{self.store}"'
@@ -124,6 +124,8 @@ class F53Place(unittest.TestCase):
         text += f"overlap_mib = {overlap / fp.MIB}\n"
         for name, budget, combos in boxes:
             text += f'[[box]]\nname = "{name}"\nbudget_mib = {budget / fp.MIB}\n'
+            if servers and name in servers:
+                text += f'server = "{servers[name]}"\n'
             if combos != "default":
                 combos = fp.F53Q_Q2_TARGET_COMBOS if combos is None else combos
                 text += f"combos = {json.dumps([list(c) for c in combos])}\n"
@@ -280,13 +282,90 @@ class F53Place(unittest.TestCase):
         wr(path, gguf_bytes(tensors, blobs))
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            self.assertEqual(sorted(fp.layers_from_gguf([path])), [8])
+            got = fp.layers_from_gguf([path])
+        # layer 7 is kept for the bank model but no box can take it
+        self.assertEqual(sorted(got), [7, 8])
+        self.assertIsNotNone(got[7].why)
+        self.assertIsNone(got[8].why)
         self.assertIn("layer 7: gate type 17 != up type 18", err.getvalue())
+        box = {"name": "a", "budget": 1 << 40, "combos": [(17, 18)]}
+        self.assertFalse(fp.eligible(box, got[7]))
+        self.assertTrue(fp.eligible(box, got[8]))
         meta = json.loads(rd(self.store + ".json"))
         meta["layers"][0]["up"]["type"] = 18
         wr(self.store + ".json", json.dumps(meta))
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertNotIn(meta["layers"][0]["layer"], fp.layers_from_k3xs(self.store))
+            self.assertIsNotNone(fp.layers_from_k3xs(self.store)[meta["layers"][0]["layer"]].why)
+            cfg = self.config([("a", 1 << 30, None)], source="k3xs")
+        L = meta["layers"][0]["layer"]
+        self.assertNotIn(L, cfg["layers"])
+        self.assertIn(L, cfg["bank_layers"])
+
+    def test_unsized_layer_is_reported(self):
+        tensors = [(f"blk.9.ffn_{p}_exps.weight", [512, 3, NE], 99) for p in fp.PARTS]
+        path = os.path.join(self.d, "odd.gguf")
+        wr(path, gguf_bytes(tensors, [b"\0" * 64] * 3))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(fp.layers_from_gguf([path]), {})
+        self.assertIn("layer 9: ggml type 99 has no block size here", err.getvalue())
+        self.assertIn("left out of the bank model", err.getvalue())
+
+    def test_bank_model_counts_layers_that_are_not_placed(self):
+        rec = {L: len(self.records[(L, 0)]) for L in LAYERS}
+        bank = 4 * rec[3] * 4
+        full = self.config([("a", 1 << 30, None)], bank=bank)
+        sub = self.config([("a", 1 << 30, None)], bank=bank, extra="layers = [3, 4]")
+        self.assertEqual(sorted(sub["layers"]), [3, 4])
+        self.assertEqual(sorted(sub["bank_layers"]), sorted(LAYERS))
+        b_full, _, s_full, _, c_full = fp.make_plan(full)
+        b_sub, _, s_sub, st, c_sub = fp.make_plan(sub)
+        self.assertEqual(s_full, s_sub, "a layers subset does not change the bank's slots")
+        self.assertEqual(b_full, b_sub)
+        self.assertAlmostEqual(c_full["bank"], c_sub["bank"])
+        self.assertTrue(all(L in (3, 4) for L, _ in st["a"]["keys"]))
+        self.assertAlmostEqual(c_sub["bank"] + sum(c_sub["boxes"].values()) + c_sub["nvme"], 1.0)
+
+    def test_f53s_box(self):
+        rec3 = len(self.records[(3, 0)])
+        boxes = [("s", 1 << 30, "default"), ("q", 1 << 30, [(18, 23), (17, 23)])]
+        # the synthetic 17/18 layers stand in for Flash's (f53s checks the record size and expert count)
+        with mock.patch.object(fp, "F53S_RECORD", rec3), mock.patch.object(fp, "F53S_NEXP", NE):
+            cfg = self.config(boxes, servers={"s": "f53s"})
+            self.assertEqual(cfg["boxes"][0]["combos"], fp.F53S_COMBOS)
+            out = os.path.join(self.d, "out")
+            plan = fp.write_plan(cfg, out)
+            keys = [tuple(map(int, l.split())) for l in rd(os.path.join(out, "s.set")).splitlines()]
+            self.assertEqual(sorted(keys), sorted(k for k in self.cnt if LAYERS[k[0]] == (17, 18)))
+            self.assertEqual(plan["boxes"]["s"]["unserved_combos"], [])
+            # f53s's index: "gid offset", two columns
+            off = 0
+            for (L, x), line in zip(keys, rd(os.path.join(out, "s.idx")).splitlines()):
+                self.assertEqual(line.split(), [str(L * NE + x), str(off)])
+                off += rec3
+            fp.bundle(cfg, out, "s")
+            self.assertEqual(rd(os.path.join(out, "s.bin"), "rb"), b"".join(self.records[k] for k in keys))
+            # a four-column line is refused for an f53s box
+            wr(os.path.join(out, "s.idx"), rd(os.path.join(out, "q.idx")))
+            with self.assertRaises(ValueError):
+                fp.bundle(cfg, out, "s")
+            # for an f53q box listing the Q2 pairs, the plan names f53s as the server for 17/18 and says nothing
+            # takes the IQ4_XS pairs
+            self.config([("q", 1 << 30, None)])
+            cpath = os.path.join(self.d, "c.toml")
+            outp = io.StringIO()
+            with contextlib.redirect_stdout(outp):
+                fp.main(["plan", cpath, os.path.join(self.d, "out2")])
+            self.assertIn('server = "f53s" and combos = [[17, 18]]', outp.getvalue())
+            self.assertIn("no server takes 17/23, 18/23 yet", outp.getvalue())
+        # a record that is not f53s's is not placed on an f53s box
+        cfg = self.config(boxes, servers={"s": "f53s"})
+        st = fp.make_plan(cfg)[3]
+        self.assertEqual(st["s"]["keys"], [])
+        with self.assertRaises(ValueError):
+            self.config([("s", 1 << 30, None)], servers={"s": "f53s"})
+        with self.assertRaises(ValueError):
+            self.config([("s", 1 << 30, None)], servers={"s": "f99"})
 
     def test_idx_that_does_not_match_the_model_raises(self):
         cfg = self.config([("a", 1 << 30, None)])
