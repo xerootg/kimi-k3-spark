@@ -388,3 +388,64 @@ A Q2 pair costs about what a Q4 pair does: the Q4 rows stream at the box's memor
 (grid lookups and the unpack), at half the bytes. On the regular layers f53q is faster than f53s's `fast_row3`, same
 cpus and run (`f53s-vs-f53q.log`): 8 pairs 1.57 ms against 1.81 ms, one pair 176 us against 179-215 us. f53q
 therefore replaces f53s for the Q2 model too.
+
+## f53place: ranked placement and bundles for any number of boxes (2026-12-18)
+
+`f53place.py` replaces the hand-run per-layer rank scripts. One TOML config names the model (GGUF shards, or a K3XS
+store with its `.json`), one or more routing CSVs (`trace_hist_resync.py --csv`), the host bank size and the boxes,
+each with a byte budget and, if its f53q build serves fewer, the `(gate/up type, down type)` pairs it takes:
+
+```toml
+[model]
+gguf = ["model-00001-of-00004.gguf", "model-00002-of-00004.gguf", "model-00003-of-00004.gguf", "model-00004-of-00004.gguf"]
+routing = ["routing.csv"]
+rank = "decode"            # or "decode+prompt"
+
+[bank]
+mib = 45000                # --moe-cache-mib
+align_mib = 2              # THP bank slot alignment
+overlap_mib = 22500        # boxes also take the bank's coldest experts, up to this much
+
+[[box]]
+name = "box-a"
+budget_gib = 49.3
+[[box]]
+name = "box-b"
+budget_gib = 50.0
+combos = [[17, 18], [18, 23], [17, 23]]
+```
+
+```sh
+f53place.py coverage cfg.toml 78000 45000          # decode share of a bank of each size, no boxes
+f53place.py plan     cfg.toml out                  # bank.set, <box>.set, <box>.idx, plan.json
+f53place.py bundle   cfg.toml out box-a [--stdout] [--max-mbps 300]   # <box>.bin in .idx order + .bin.sha256
+```
+
+- **Bank model.** The fork's expert store groups layers by record layout, gives each group the share of the budget its
+  expert bytes are of the total, and fits `n` slots with `pad(stride * (n + 1), 2 MiB) <= share`. `f53place` does the
+  same sums (a unit test reproduces the logged 8,912 / 421 / 204 slots of a 78,000 MiB UD-Q2_K_XL bank) and predicts
+  the decaying-LFU bank as each group's most selected experts.
+- **Box sets are disjoint.** Experts outside the predicted bank go first, hottest (decode selections per record byte)
+  first, each to the eligible box with room whose selections per budget byte are lowest, so load follows budget; then
+  the bank's coldest experts up to `overlap_mib`, the slots the memory valve gives up first. Experts no box can take
+  stay on the host's NVMe. A box of any size is one more `[[box]]`.
+- **Records** are gate|up|down raw GGUF block bytes, in assignment order (the hottest come first, so they are the ones
+  mlock covers if the limit is short); index lines are f53q's `gid offset gate_type down_type`. `bundle` reads with
+  O_DIRECT where the filesystem allows, so building a bundle on the serving host leaves its page cache alone, and
+  `--stdout` streams it to the box without a local copy. GGUF slices are byte-identical to the K3XS store's records
+  (checked on 20 records of every UD-Q2_K_XL layer type).
+- **Tests:** `python3 tools/glm53/flash/test_f53place.py` (synthetic GGUF and K3XS models, three boxes).
+
+UD-Q2_K_XL against the production routing trace (3,002,496 decode selections, layers 3-44), two boxes of 49.3 and
+50.0 GiB, `overlap_mib = 22500` (the valve floor is half the slots):
+
+| host bank | bank | box-a | box-b | host NVMe | NVMe if one box is down |
+|---|---|---|---|---|---|
+| 78,000 MiB, no boxes | 97.76 % | | | 2.24 % | |
+| 74,000 MiB, no boxes | 96.73 % | | | 3.27 % | |
+| 45,000 MiB, no boxes | 81.57 % | | | 18.43 % | |
+| 45,000 MiB, two boxes | 81.57 % | 9.15 % | 9.28 % | 0.00 % | 9.15-9.28 % |
+
+Each box holds 36.2 GiB (about 3,300 experts outside the bank and 1,440 of the bank's coldest). The gate/up/down
+combinations are `17/17/18` (39 layers), `18/18/23` (layer 11) and `17/17/23` (layers 12, 44), so f53q must serve
+IQ2_XS, IQ3_XXS and IQ4_XS for these bundles; a box whose build lacks one lists only the others in `combos`.
