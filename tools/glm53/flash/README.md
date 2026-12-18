@@ -2,7 +2,7 @@
 
 **f53s is retired; `f53q` is the expert server.** f53q serves the same UD-Q2_K_XL records (IQ2_XS / IQ3_XXS / IQ4_XS,
 all 42 Q2 expert layers, see "f53q UD-Q2_K_XL types" below) bit for bit, and is faster (8 pairs 1.57 ms
-against 1.81 ms). `f53s.cpp` is removed; it stays in git history (last in commit 5c5622b), and the
+against 1.81 ms). `f53s.cpp` is removed; it stays in git history (last on main at bbea38d), and the
 f53s sections below are kept as the history of the row kernels f53q builds on, with their evidence directories.
 
 ## f53s (window nd, retired)

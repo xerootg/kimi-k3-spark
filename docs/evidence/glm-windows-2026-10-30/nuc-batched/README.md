@@ -3,6 +3,9 @@
 Ledger: docs/experiments.md, entries "NUC distribution, batched across streams" (two). Patch 0049, NUC server
 tools/glm53/flash/f53s.cpp.
 
+f53s.cpp is retired and no longer in the tree (last on main at bbea38d), so `f53s-fast/rowbench.cpp`, which
+includes it, builds only from that commit. `f53q.cpp` replaces it.
+
 - `exactness.txt`: NUC rows against the GB10 (flashrow cases, over the wire, and 32,768 serving rows replayed).
 - `flashrow.cpp`: GPU reference rows from the production ggml CUDA kernels (8 records, random inputs, T tokens).
 - `flashreplay.cpp`: replays a `LLAMA_EXPERT_STORE_REMOTE_DUMP` file through the GPU kernels, row by row.

@@ -59,7 +59,7 @@ written from `mul_mat_vec_q`) and a certified portable implementation.
 - The remote tier (patches 0003, 0049, 0067): the Spark posts expert ids and the input vector to boxes over TCP,
   gets rows back, merges them in a fixed order after the late matmul; byte-exact at one to five clients
   (window nuc5). Its transport (`remote_client`, pipelined, busy-polled socket) and its server framing
-  are the seed of the row-server protocol. The Flash framing (`tools/glm53/flash/f53s.cpp`): request
+  are the seed of the row-server protocol. The Flash framing (was `tools/glm53/flash/f53s.cpp`, retired; `f53q.cpp` keeps the framing): request
   `int32[4 + 2*KMAX] { magic|k, ntok, seq, 0, (gid, tok) x k }` followed by `ntok x 4096` f32 inputs, reply `k` rows
   of 4096 f32 in request order, NaN rows for pairs the box does not hold; the magic names the arithmetic mode the
   engine's own kernel uses (`0x4E440000` four-warp `ncols_dst=1`, `0x4E450000` the one-warp-per-token
