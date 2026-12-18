@@ -581,8 +581,15 @@ template <int ty> static inline void iq_unpack_sb(const uint8_t * w, __m256i U[8
             const unsigned a = ld16(q), b = ld16(q + 2), c = ld16(q + 4), e = ld16(q + 6);
             const __m256i g = _mm256_setr_epi64x((long long) iq2xs_grid[a & 511], (long long) iq2xs_grid[b & 511],
                                                  (long long) iq2xs_grid[c & 511], (long long) iq2xs_grid[e & 511]);
+#ifdef __GFNI__   // sign masks without the ksigns64 table: bit 7 of byte i of gf2p8affineqb(x, A, 0) is parity(A.byte0 & x_i);
+                  // A.byte0 = the code's high byte (bit 0 the grid index's top bit, bits 1-7 the signs), x_i = its sign bit
+                  // i for i < 7 and all seven for i = 7 (the parity sign of ksigns_iq2xs)
+            const __m256i A = _mm256_srli_epi64(_mm256_cvtepu16_epi64(_mm_loadl_epi64((const __m128i *) q)), 8);
+            const __m256i m = _mm256_gf2p8affine_epi64_epi8(_mm256_set1_epi64x(0xfe80402010080402ll), A, 0);
+#else
             const __m256i m = _mm256_setr_epi64x((long long) ksigns64[a >> 9], (long long) ksigns64[b >> 9],
                                                  (long long) ksigns64[c >> 9], (long long) ksigns64[e >> 9]);
+#endif
             U[s] = _mm256_xor_si256(_mm256_sign_epi8(g, _mm256_or_si256(m, one)), bias);
         }
     } else if constexpr (ty == IQ3XXS) {   // d, qs[64] (grid indices), then per sub-block u32: 4 x 7 sign bits, 4-bit scale
@@ -591,8 +598,13 @@ template <int ty> static inline void iq_unpack_sb(const uint8_t * w, __m256i U[8
             const uint32_t sc = ld32(w + 66 + 4 * s);
             const __m256i g = _mm256_setr_epi32((int) iq3xxs_grid[q[0]], (int) iq3xxs_grid[q[1]], (int) iq3xxs_grid[q[2]], (int) iq3xxs_grid[q[3]],
                                                 (int) iq3xxs_grid[q[4]], (int) iq3xxs_grid[q[5]], (int) iq3xxs_grid[q[6]], (int) iq3xxs_grid[q[7]]);
+#ifdef __GFNI__   // as above, with A.byte0 = sign group g (bits 7g .. 7g+6 of the u32) and x_7 = the seven bits
+            const __m256i A = _mm256_srlv_epi64(_mm256_set1_epi64x((long long) sc), _mm256_setr_epi64x(0, 7, 14, 21));
+            const __m256i m = _mm256_gf2p8affine_epi64_epi8(_mm256_set1_epi64x(0x7f40201008040201ll), A, 0);
+#else
             const __m256i m = _mm256_setr_epi64x((long long) ksigns64[sc & 127], (long long) ksigns64[(sc >> 7) & 127],
                                                  (long long) ksigns64[(sc >> 14) & 127], (long long) ksigns64[(sc >> 21) & 127]);
+#endif
             U[s] = _mm256_xor_si256(_mm256_sign_epi8(g, _mm256_or_si256(m, one)), bias);
         }
     } else {   // IQ4_XS: d, scales_h (u16), scales_l[4], qs[128]; sub-block s: low nibbles = values 0..15, high = 16..31
