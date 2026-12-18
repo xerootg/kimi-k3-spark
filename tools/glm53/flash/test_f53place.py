@@ -116,18 +116,16 @@ class F53Place(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def config(self, boxes, bank=0, overlap=0, source="gguf", extra="", servers=None):
-        """boxes [(name, budget bytes, combos)], bank and overlap in bytes; combos None = the Q2 target pairs of the
-        synthetic model, "default" = no combos key (what f53q serves today)"""
+    def config(self, boxes, bank=0, overlap=0, source="gguf", extra="", box_extra=""):
+        """boxes [(name, budget bytes, combos)], bank and overlap in bytes; combos None = no combos key (what f53q
+        serves); box_extra is appended to every [[box]] table"""
         src = f'gguf = {json.dumps(self.shards)}' if source == "gguf" else f'k3xs = "{self.store}"'
         text = f'[model]\n{src}\nrouting = ["r.csv"]\n{extra}\n[bank]\nmib = {bank / fp.MIB}\nalign_mib = {4096 / fp.MIB}\n'
         text += f"overlap_mib = {overlap / fp.MIB}\n"
         for name, budget, combos in boxes:
             text += f'[[box]]\nname = "{name}"\nbudget_mib = {budget / fp.MIB}\n'
-            if servers and name in servers:
-                text += f'server = "{servers[name]}"\n'
-            if combos != "default":
-                combos = fp.F53Q_Q2_TARGET_COMBOS if combos is None else combos
+            text += box_extra
+            if combos is not None:
                 text += f"combos = {json.dumps([list(c) for c in combos])}\n"
         p = os.path.join(self.d, "c.toml")
         wr(p, text)
@@ -233,8 +231,8 @@ class F53Place(unittest.TestCase):
         rng = random.Random(3)
         cnt = {(3, x): rng.randrange(100, 200) for x in range(2000)}
         lay = {3: fp.Layer(3, (17, 17, 18), [10, 10, 10], [("", 0, 0)] * 3, 2000)}
-        boxes = [{"name": "big", "budget": 30000, "combos": fp.F53Q_Q2_TARGET_COMBOS},
-                 {"name": "small", "budget": 10000, "combos": fp.F53Q_Q2_TARGET_COMBOS}]
+        boxes = [{"name": "big", "budget": 30000, "combos": fp.F53Q_COMBOS},
+                 {"name": "small", "budget": 10000, "combos": fp.F53Q_COMBOS}]
         st = fp.assign(lay, cnt, set(), boxes)
         self.assertEqual(len(st["big"]["keys"]) + len(st["small"]["keys"]), 1333)
         ratio = st["big"]["load"][0] / st["small"]["load"][0]
@@ -253,22 +251,33 @@ class F53Place(unittest.TestCase):
     def test_default_combos_are_what_f53q_serves(self):
         k = {(g, d) for g in (12, 13) for d in (13, 14)}
         kt = {(g, d) for g in (154, 155) for d in (154, 155)}
-        self.assertEqual(set(fp.F53Q_COMBOS), k | kt)
-        self.assertFalse(set(fp.F53Q_Q2_TARGET_COMBOS) & set(fp.F53Q_COMBOS))
-        # the synthetic model is all Q2 pairs: a box with the default combos takes nothing
-        cfg = self.config([("a", 1 << 30, "default")])
-        plan = fp.write_plan(cfg, os.path.join(self.d, "out"))
-        self.assertEqual(plan["boxes"]["a"]["records"], 0)
-        self.assertEqual(plan["boxes"]["a"]["unserved_combos"], [])
-        # one that lists the target pairs gets a plan that names them as unserved
+        q2 = {(17, 18), (17, 23), (18, 23)}
+        self.assertEqual(set(fp.F53Q_COMBOS), k | kt | q2)
+        # the synthetic model is all UD-Q2_K_XL pairs: a box with the default combos takes every record
         cfg = self.config([("a", 1 << 30, None)])
-        plan = fp.write_plan(cfg, os.path.join(self.d, "out2"))
+        plan = fp.write_plan(cfg, os.path.join(self.d, "out"))
         self.assertEqual(plan["boxes"]["a"]["records"], len(self.cnt))
-        self.assertEqual(plan["boxes"]["a"]["unserved_combos"], sorted([list(c) for c in set(LAYERS.values())]))
+        self.assertEqual(plan["boxes"]["a"]["unserved_combos"], [])
         # a K-quant layer is placed with the defaults
         lay = {3: fp.Layer(3, (12, 12, 14), [10, 10, 10], [("", 0, 0)] * 3, 4)}
         st = fp.assign(lay, {(3, x): 1 for x in range(4)}, set(), [{"name": "a", "budget": 1000, "combos": fp.F53Q_COMBOS}])
         self.assertEqual(len(st["a"]["keys"]), 4)
+
+    def test_unserved_combo_is_named(self):
+        # a box that lists a pair f53q does not serve gets a plan (and a plan printout) that names it
+        served = [c for c in fp.F53Q_COMBOS if c != (17, 23)]
+        with mock.patch.object(fp, "F53Q_COMBOS", served):
+            self.config([("a", 1 << 30, [(17, 18), (17, 23)])])
+            outp = io.StringIO()
+            with contextlib.redirect_stdout(outp):
+                fp.main(["plan", os.path.join(self.d, "c.toml"), os.path.join(self.d, "out")])
+            plan = json.loads(rd(os.path.join(self.d, "out", "plan.json")))
+        self.assertEqual(plan["boxes"]["a"]["unserved_combos"], [[17, 23]])
+        self.assertIn("a: f53q does not serve 17/23", outp.getvalue())
+
+    def test_unknown_box_key_raises(self):
+        with self.assertRaises(ValueError):
+            self.config([("a", 1 << 30, None)], box_extra='server = "f53q"\n')
 
     def test_gate_up_type_mismatch_is_skipped(self):
         dims = {"gate": [512, 3, NE], "up": [512, 3, NE], "down": [256, 6, NE]}
@@ -326,47 +335,6 @@ class F53Place(unittest.TestCase):
         self.assertTrue(all(L in (3, 4) for L, _ in st["a"]["keys"]))
         self.assertAlmostEqual(c_sub["bank"] + sum(c_sub["boxes"].values()) + c_sub["nvme"], 1.0)
 
-    def test_f53s_box(self):
-        rec3 = len(self.records[(3, 0)])
-        boxes = [("s", 1 << 30, "default"), ("q", 1 << 30, [(18, 23), (17, 23)])]
-        # the synthetic 17/18 layers stand in for Flash's (f53s checks the record size and expert count)
-        with mock.patch.object(fp, "F53S_RECORD", rec3), mock.patch.object(fp, "F53S_NEXP", NE):
-            cfg = self.config(boxes, servers={"s": "f53s"})
-            self.assertEqual(cfg["boxes"][0]["combos"], fp.F53S_COMBOS)
-            out = os.path.join(self.d, "out")
-            plan = fp.write_plan(cfg, out)
-            keys = [tuple(map(int, l.split())) for l in rd(os.path.join(out, "s.set")).splitlines()]
-            self.assertEqual(sorted(keys), sorted(k for k in self.cnt if LAYERS[k[0]] == (17, 18)))
-            self.assertEqual(plan["boxes"]["s"]["unserved_combos"], [])
-            # f53s's index: "gid offset", two columns
-            off = 0
-            for (L, x), line in zip(keys, rd(os.path.join(out, "s.idx")).splitlines()):
-                self.assertEqual(line.split(), [str(L * NE + x), str(off)])
-                off += rec3
-            fp.bundle(cfg, out, "s")
-            self.assertEqual(rd(os.path.join(out, "s.bin"), "rb"), b"".join(self.records[k] for k in keys))
-            # a four-column line is refused for an f53s box
-            wr(os.path.join(out, "s.idx"), rd(os.path.join(out, "q.idx")))
-            with self.assertRaises(ValueError):
-                fp.bundle(cfg, out, "s")
-            # for an f53q box listing the Q2 pairs, the plan names f53s as the server for 17/18 and says nothing
-            # takes the IQ4_XS pairs
-            self.config([("q", 1 << 30, None)])
-            cpath = os.path.join(self.d, "c.toml")
-            outp = io.StringIO()
-            with contextlib.redirect_stdout(outp):
-                fp.main(["plan", cpath, os.path.join(self.d, "out2")])
-            self.assertIn('server = "f53s" and combos = [[17, 18]]', outp.getvalue())
-            self.assertIn("no server takes 17/23, 18/23 yet", outp.getvalue())
-        # a record that is not f53s's is not placed on an f53s box
-        cfg = self.config(boxes, servers={"s": "f53s"})
-        st = fp.make_plan(cfg)[3]
-        self.assertEqual(st["s"]["keys"], [])
-        with self.assertRaises(ValueError):
-            self.config([("s", 1 << 30, None)], servers={"s": "f53s"})
-        with self.assertRaises(ValueError):
-            self.config([("s", 1 << 30, None)], servers={"s": "f99"})
-
     def test_idx_that_does_not_match_the_model_raises(self):
         cfg = self.config([("a", 1 << 30, None)])
         out = os.path.join(self.d, "out")
@@ -374,7 +342,8 @@ class F53Place(unittest.TestCase):
         idx = os.path.join(out, "a.idx")
         good = rd(idx).splitlines()
         for i, bad in ((1, lambda v: [v[0], str(int(v[1]) + 1), v[2], v[3]]),   # offset
-                       (0, lambda v: [v[0], v[1], v[3], v[3]])):                 # types
+                       (0, lambda v: [v[0], v[1], v[3], v[3]]),                  # types
+                       (0, lambda v: v[:2])):                                    # two columns
             lines = list(good)
             lines[i] = " ".join(bad(lines[i].split()))
             wr(idx, "\n".join(lines) + "\n")

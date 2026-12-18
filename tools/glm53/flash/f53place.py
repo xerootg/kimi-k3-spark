@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""f53place: routed-expert placement for remote expert boxes (f53q or f53s), ranked by real decode traffic.
+"""f53place: routed-expert placement for remote f53q expert boxes, ranked by real decode traffic.
 
 Input (one TOML config): the model (GGUF shards, or a K3XS store with its .json index), one or more routing CSVs
 (`layer,expert,decode_selections,prompt_selections`, as written by trace_hist_resync.py --csv), the size of the
-serving host's expert bank, and a list of boxes, each with a byte budget, the server it runs (`server = "f53q"`, the
-default, or "f53s") and optionally the type combinations it takes. Any number of boxes; nothing here assumes two.
+serving host's expert bank, and a list of boxes, each with a byte budget and optionally the type combinations it
+takes. Any number of boxes; nothing here assumes two.
 
 Output (one directory):
   bank.set           the experts the host bank is predicted to hold ("layer expert"), for the coverage figures only
   <box>.set          the engine's LLAMA_EXPERT_STORE_REMOTE_SET file for the box ("layer expert")
-  <box>.idx          the box's index, gid = layer * n_expert + expert: f53q "gid offset gate_type down_type",
-                     f53s "gid offset" (f53s reads two columns and would misparse f53q's four)
+  <box>.idx          the box's f53q index, "gid offset gate_type down_type", gid = layer * n_expert + expert
   <box>.bin          (bundle command) the records, gate|up|down raw GGUF block bytes, in .idx order
   <box>.bin.sha256   (bundle command) sha256sum-format digest of <box>.bin
   plan.json          groups, slot counts, per-box totals and the coverage table
@@ -28,7 +27,7 @@ bank's least selected experts, each group giving up its share of them (bytes in 
 coldest first. That approximates what the memory valve releases when it shrinks the bank (it drops the least
 recently used slots of each group down to a floor share); see overlap_tail. Records
 are written in assignment order, so the hottest records come first and are the ones mlock covers if the limit is
-short. Experts no box can take (budget, type combination, server) stay with the host's NVMe.
+short. Experts no box can take (budget, type combination) stay with the host's NVMe.
 
 usage:
   f53place.py plan     CONFIG OUTDIR                      write the sets, indexes and plan.json
@@ -65,19 +64,10 @@ TYPES = {
     154: (100, 4),   # IQ3_KT (fp32 row scale)
     155: (128, 4),   # IQ4_KT (fp32 row scale)
 }
-# (gate/up type, down type) pairs f53q serves today (make_layout: K-quants 12|13 / 13|14, KT 154|155 / 154|155), the
-# default for an f53q box with no `combos`
-F53Q_COMBOS = [(12, 13), (12, 14), (13, 13), (13, 14), (154, 154), (154, 155), (155, 154), (155, 155)]
-# f53s (f53s.cpp) serves GLM-5.3-Flash's regular expert layers bit-exact against CUDA: gate/up IQ2_XS, down IQ3_XXS,
-# 4096x2048 / 2048x4096, records of 8,060,928 bytes, 288 experts, layers below 48. Its index is "gid offset".
-F53S_COMBOS = [(17, 18)]
-F53S_RECORD, F53S_NEXP, F53S_NLAYER = 8060928, 288, 48
-SERVERS = {"f53q": F53Q_COMBOS, "f53s": F53S_COMBOS}
-# GLM-5.3-Flash UD-Q2_K_XL's pairs (IQ2_XS/IQ3_XXS: 39 layers, IQ3_XXS/IQ4_XS: layer 11, IQ2_XS/IQ4_XS: layers 12 and
-# 44). 17/18 is served today by f53s (a box with server = "f53s"); f53q serves none of them, and no server takes 18/23
-# or 17/23 yet (they need IQ4_XS down kernels with digests proving them bit-identical to CUDA mmvq). An f53q box that
-# lists them gets a plan that names every pair it lists that f53q does not serve.
-F53Q_Q2_TARGET_COMBOS = [(17, 18), (18, 23), (17, 23)]
+# (gate/up type, down type) pairs f53q serves (make_layout: K-quants 12|13 / 13|14, KT 154|155 / 154|155, and
+# GLM-5.3-Flash UD-Q2_K_XL's IQ2_XS/IQ3_XXS, IQ2_XS/IQ4_XS and IQ3_XXS/IQ4_XS), the default for a box with no `combos`
+F53Q_COMBOS = [(12, 13), (12, 14), (13, 13), (13, 14), (154, 154), (154, 155), (155, 154), (155, 155),
+               (17, 18), (17, 23), (18, 23)]
 MIB = 1 << 20
 GIB = 1 << 30
 PARTS = ("gate", "up", "down")
@@ -172,7 +162,7 @@ def mismatch(L, types):
     """the reason a layer whose gate and up types differ is not placed, or None"""
     if types[0] == types[1]:
         return None
-    why = f"gate type {types[0]} != up type {types[1]}, which no box server takes (an .idx line has one gate/up type)"
+    why = f"gate type {types[0]} != up type {types[1]}, which f53q does not take (an .idx line has one gate/up type)"
     skip_layer(L, why)
     return why
 
@@ -295,12 +285,8 @@ def overlap_tail(groups, bank, cnt, overlap_bytes):
 
 
 def eligible(box, lay):
-    """can the box's server compute this layer's records"""
-    if lay.why is not None or lay.combo() not in box["combos"]:
-        return False
-    if box.get("server", "f53q") == "f53s":
-        return lay.record == F53S_RECORD and lay.n_expert == F53S_NEXP and lay.layer < F53S_NLAYER
-    return True
+    """may the box take this layer's records"""
+    return lay.why is None and lay.combo() in box["combos"]
 
 
 def assign(layers, cnt, bank, boxes, tail=()):
@@ -364,13 +350,11 @@ def load_config(path):
         if not b.get("name") or "/" in b["name"] or b["name"] in ("bank", "plan"):
             raise ValueError(f"box name {b.get('name')!r} is not usable as a file name")
         budget = int(b["budget_gib"] * GIB) if "budget_gib" in b else int(b["budget_mib"] * MIB)
-        server = b.get("server", "f53q")
-        if server not in SERVERS:
-            raise ValueError(f"box {b['name']}: server {server!r} is not one of {', '.join(SERVERS)}")
-        combos = [tuple(x) for x in b.get("combos", SERVERS[server])]
-        if server == "f53s" and not set(combos) <= set(F53S_COMBOS):
-            raise ValueError(f"box {b['name']}: f53s serves only {F53S_COMBOS}, not {combos}")
-        boxes.append({"name": b["name"], "budget": budget, "combos": combos, "server": server})
+        unknown = set(b) - {"name", "budget_gib", "budget_mib", "combos"}
+        if unknown:
+            raise ValueError(f"box {b['name']}: unknown keys {', '.join(sorted(unknown))}")
+        combos = [tuple(x) for x in b.get("combos", F53Q_COMBOS)]
+        boxes.append({"name": b["name"], "budget": budget, "combos": combos})
     if len({b["name"] for b in boxes}) != len(boxes):
         raise ValueError("box names must be unique")
     return {"layers": layers, "bank_layers": banked, "cnt": cnt, "bank_bytes": int(bank["mib"] * MIB),
@@ -399,19 +383,17 @@ def write_plan(cfg, outdir):
     boxes = {}
     for b in cfg["boxes"]:
         s = state[b["name"]]
-        server = b.get("server", "f53q")
         off = 0
         with open(os.path.join(outdir, b["name"] + ".set"), "w") as fs, \
              open(os.path.join(outdir, b["name"] + ".idx"), "w") as fi:
             for L, x in s["keys"]:
                 lay = layers[L]
                 fs.write(f"{L} {x}\n")
-                types = f" {lay.types[0]} {lay.types[2]}" if server == "f53q" else ""
-                fi.write(f"{L * lay.n_expert + x} {off}{types}\n")
+                fi.write(f"{L * lay.n_expert + x} {off} {lay.types[0]} {lay.types[2]}\n")
                 off += lay.record
         placed = sorted({layers[L].combo() for L, _ in s["keys"]})
-        boxes[b["name"]] = {"server": server, "budget_bytes": b["budget"], "records": len(s["keys"]), "bytes": off,
-                            "unserved_combos": [list(c) for c in placed if c not in SERVERS[server]],
+        boxes[b["name"]] = {"budget_bytes": b["budget"], "records": len(s["keys"]), "bytes": off,
+                            "unserved_combos": [list(c) for c in placed if c not in F53Q_COMBOS],
                             "outside_bank": s["passes"].count(0), "bank_overlap": s["passes"].count(1),
                             "decode_share": cov["boxes"][b["name"]]}
     banked = cfg.get("bank_layers", layers)
@@ -500,15 +482,14 @@ def bundle(cfg, outdir, box, to_stdout=False, max_mbps=0.0, require_direct=False
     spec = next((b for b in cfg["boxes"] if b["name"] == box), None)
     if spec is None:
         raise ValueError(f"box {box!r} is not in the config")
-    cols = 4 if spec.get("server", "f53q") == "f53q" else 2
     idx = read_idx(os.path.join(outdir, box + ".idx"))
     pos = 0
     for line in idx:  # the whole index is checked before a byte is written
-        if len(line) != cols:
-            raise ValueError(f"{box}.idx: {line} has {len(line)} columns, {spec.get('server', 'f53q')} reads {cols}")
+        if len(line) != 4:
+            raise ValueError(f"{box}.idx: {line} has {len(line)} columns, f53q reads 4")
         gid, off = line[:2]
         lay = layers.get(gid // ne)
-        if lay is None or off != pos or tuple(line[2:]) not in ((), lay.combo()) or not eligible(spec, lay):
+        if lay is None or off != pos or tuple(line[2:]) != lay.combo() or not eligible(spec, lay):
             raise ValueError(f"{box}.idx: {line} does not match the model or the box (offset {off} vs {pos})")
         pos += lay.record
     rd = Reader(require_direct)
@@ -567,16 +548,8 @@ def main(argv=None):
         print(f"  NVMe: {100 * c['nvme']:.2f} %")
         for n, b in plan["boxes"].items():
             if b["unserved_combos"]:
-                print(f"  {n}: {b['server']} does not serve {', '.join(f'{g}/{d}' for g, d in b['unserved_combos'])}; "
-                      f"its bundle cannot be loaded by {b['server']}")
-                for srv, served in SERVERS.items():
-                    ok = [c for c in b["unserved_combos"] if tuple(c) in served]
-                    if ok and srv != b["server"]:
-                        print(f"    {srv} serves {', '.join(f'{g}/{d}' for g, d in ok)} today: a box with "
-                              f'server = "{srv}" and combos = {json.dumps(ok)} takes them')
-                none = [c for c in b["unserved_combos"] if not any(tuple(c) in v for v in SERVERS.values())]
-                if none:
-                    print(f"    no server takes {', '.join(f'{g}/{d}' for g, d in none)} yet")
+                print(f"  {n}: f53q does not serve {', '.join(f'{g}/{d}' for g, d in b['unserved_combos'])}; "
+                      f"f53q cannot load its bundle")
     elif a.cmd == "bundle":
         bundle(cfg, a.outdir, a.box, a.stdout, a.max_mbps, a.require_direct)
     else:
