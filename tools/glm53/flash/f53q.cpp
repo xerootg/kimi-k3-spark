@@ -1,6 +1,6 @@
-// f53q: CUDA-exact CPU server for GLM-5.3-Flash routed experts, supporting both UD-Q4_K_XL (Q4_K / Q5_K / Q6_K) and
-// KT trellis checkpoints (IQ3_KT 154 / IQ4_KT 155, shared C header ../kt_trellis.h). Same wire protocol, same pool,
-// same SwiGLU; the row kernels and record layouts handle both families.
+// f53q: CUDA-exact CPU server for GLM-5.3-Flash routed experts, supporting UD-Q4_K_XL (Q4_K / Q5_K / Q6_K), UD-Q2_K_XL
+// (IQ2_XS / IQ3_XXS / IQ4_XS) and KT trellis checkpoints (IQ3_KT 154 / IQ4_KT 155, shared C header ../kt_trellis.h).
+// Same wire protocol, same pool, same SwiGLU; the row kernels and record layouts handle all three families.
 //
 // Expert layers of UD-Q4_K_XL (read from the GGUF tensor table): gate/up 4096 -> 2048, down 2048 -> 4096, 288 experts,
 //   layers 3-10, 13-43, 45: gate Q4_K, up Q4_K, down Q5_K   (record 15,204,352 bytes)
@@ -11,6 +11,14 @@
 //   UD-IQ3_4_KT (154/155):  gate IQ3_KT, up IQ3_KT, down IQ4_KT  (record 10,780,672 bytes)
 //   UD-IQ4_KT (155/155):    gate IQ4_KT, up IQ4_KT, down IQ4_KT  (record 12,615,680 bytes)
 // Layers 0-2 are dense; the GGUF has no MTP layer. Every expert layer is covered.
+// Expert layers of UD-Q2_K_XL (46 blocks, block 45 the MTP layer):
+//   layers 3-10, 13-43:     gate IQ2_XS,  up IQ2_XS,  down IQ3_XXS  (record  8,060,928 bytes)
+//   layer 11:               gate IQ3_XXS, up IQ3_XXS, down IQ4_XS   (record 10,878,976 bytes)
+//   layers 12, 44:          gate IQ2_XS,  up IQ2_XS,  down IQ4_XS   (record  9,306,112 bytes)
+//   layer 45 (MTP, Q2_K/Q2_K/Q3_K) is not served: production runs no MTP and the engine never sends its experts.
+// The IQ rows follow vec_dot_iq2_xs_q8_1 / vec_dot_iq3_xxs_q8_1 / vec_dot_iq4_xs_q8_1 (8 virtual threads per block, as
+// KT), checked against the GB10 by test_kt Gate E (flashrow synth digests) and f53q check on real records. They have no
+// MMQ order: an MMQ-order prompt batch gets NaN rows for IQ pairs (the engine sends that order for K-quant experts only).
 //
 // Arithmetic: the production GB10 path. quantize_q8_1(x); mmvq rows with vec_dot_q4_K_q8_1 / vec_dot_q5_K_q8_1 /
 // vec_dot_q6_K_q8_1 (vdr 2, qi 32: 16 virtual threads per 256-value block, slot t = thread % 16 covers sub-blocks
@@ -42,7 +50,8 @@
 // Reply as 0x4E46. Order and wire: README.md "f53q MMQ order"; check: f53q checkmmq.
 //
 // usage: f53q serve <records.bin> <records.idx> <port>   (idx lines: "gid offset gate_type down_type", ggml type numbers
-//                                                          12 Q4_K, 13 Q5_K, 14 Q6_K, 154 IQ3_KT, 155 IQ4_KT;
+//                                                          12 Q4_K, 13 Q5_K, 14 Q6_K, 17 IQ2_XS, 18 IQ3_XXS, 23 IQ4_XS,
+//                                                          154 IQ3_KT, 155 IQ4_KT;
 //                                                          record = gate|up|down)
 //        f53q check <recs8.bin> <gate_type> <down_type> <flashrow.bin>   (8 records, the flashrow_q4 cases)
 //        f53q bench <recs8.bin> <gate_type> <down_type> <k> <ntok> <reps>
@@ -57,6 +66,9 @@
 //      the AVX2/VNNI ones)
 #include "../g53exact.h"
 #include "../kt_trellis.h"
+#define GGML_COMMON_DECL_C
+#define GGML_COMMON_IMPL_SYCL
+#include "../ref/ggml-common.h"   // iq2xs_grid, iq3xxs_grid, ksigns64, kvalues_iq4nl (the tables the CUDA kernels read)
 #include <algorithm>
 #include <arpa/inet.h>
 #include <atomic>
@@ -90,13 +102,15 @@ static constexpr uint32_t MAGIC = 0x4E440000u, MAGIC_MOE = 0x4E450000u;
 static constexpr uint32_t MAGIC_PB = 0x4E460000u;   // prompt batch (one-warp MoE order), header int32[6], see README
 static constexpr uint32_t MAGIC_PBQ = 0x4E470000u;  // prompt batch in the GB10 MMQ order, header int32[8], see README
 static constexpr float LIMIT = 10.0f;
-enum { Q4K = 12, Q5K = 13, Q6K = 14, IQ3KT = KT_IQ3, IQ4KT = KT_IQ4 };
+enum { Q4K = 12, Q5K = 13, Q6K = 14, IQ2XS = 17, IQ3XXS = 18, IQ4XS = 23, IQ3KT = KT_IQ3, IQ4KT = KT_IQ4 };
 static kt_trellis_lut g_kt_lut;
 struct KtLutInit { KtLutInit() { kt_trellis_lut_init(&g_kt_lut); } };
 static KtLutInit g_kt_lut_init;
 static constexpr bool is_kt(int ty) { return ty == IQ3KT || ty == IQ4KT; }
+static constexpr bool is_iq(int ty) { return ty == IQ2XS || ty == IQ3XXS || ty == IQ4XS; }   // UD-Q2_K_XL routed experts
 static constexpr size_t kbytes(int ty) {
-    return ty == Q4K ? 144 : ty == Q5K ? 176 : ty == Q6K ? 210 : ty == IQ3KT ? 100 : ty == IQ4KT ? 128 : 0;
+    return ty == Q4K ? 144 : ty == Q5K ? 176 : ty == Q6K ? 210 : ty == IQ2XS ? 74 : ty == IQ3XXS ? 98 : ty == IQ4XS ? 136
+         : ty == IQ3KT ? 100 : ty == IQ4KT ? 128 : 0;
 }
 static constexpr size_t row_bytes(int ty, int nb) { return (is_kt(ty) ? 4 : 0) + size_t(nb) * kbytes(ty); }
 struct Layout {
@@ -106,7 +120,10 @@ struct Layout {
 static bool make_layout(int gt, int dt, Layout & l) {
     const bool ok_k  = (gt == Q4K || gt == Q5K) && (dt == Q5K || dt == Q6K);
     const bool ok_kt = is_kt(gt) && is_kt(dt);
-    if (!ok_k && !ok_kt) return false;
+    // UD-Q2_K_XL: gate/up IQ2_XS with down IQ3_XXS (regular layers) or IQ4_XS (two layers), gate/up IQ3_XXS with down
+    // IQ4_XS (one layer)
+    const bool ok_iq = (gt == IQ2XS && (dt == IQ3XXS || dt == IQ4XS)) || (gt == IQ3XXS && dt == IQ4XS);
+    if (!ok_k && !ok_kt && !ok_iq) return false;
     l.gt = gt; l.dt = dt;
     l.gsz = size_t(F) * row_bytes(gt, NBG);
     l.dsz = size_t(D) * row_bytes(dt, NBD);
@@ -182,7 +199,31 @@ static inline float kt_row_scale(int ty, const uint8_t * row) {
 // one output row: nwarps 4 (four-warp kernel) or 1 (one-warp MoE kernel)
 // K-quants: 16 virtual threads per block, blocks per iteration = 2 * nwarps.
 // KT trellis: 8 virtual threads per block (32-weight sub-blocks), blocks per iteration = 4 * nwarps.
+// IQ2_XS / IQ3_XXS / IQ4_XS: 8 virtual threads per block too (vdr 2, qi 16; vdr 4, qi 32), slot j = sub-block j; one
+// slot is g53exact::dot (vec_dot_iq2_xs_q8_1 / vec_dot_iq3_xxs_q8_1 / vec_dot_iq4_xs_q8_1), tmp = fma(d, sumi, tmp).
 static float ref_row(int ty, const uint8_t * row, int nb, const Q8 * y, int nwarps) {
+    if (is_iq(ty)) {
+        const int bpi = 4 * nwarps;
+        float lane[32];
+        for (int l = 0; l < 32; l++) {
+            float acc = 0.0f;
+            for (int w = 0; w < nwarps; w++) {
+                const int tid = 32 * w + l;
+                float tmp = 0.0f;
+                for (int kbx = tid / 8; kbx < nb; kbx += bpi) {
+                    const int j = tid % 8;
+                    const Dot dd = dot(ty, row, nb, kbx, j, y[8 * kbx + j], false, (const uint64_t *) iq2xs_grid,
+                                       (const uint32_t *) iq3xxs_grid, kvalues_iq4nl);
+                    tmp = fma(dd.d, float(dd.s), tmp);
+                }
+                acc = w == 0 ? tmp : add(acc, tmp);
+            }
+            lane[l] = acc;
+        }
+        for (int off = 16; off; off >>= 1)
+            for (int l = 0; l < off; l++) lane[l] = add(lane[l], lane[l + off]);
+        return lane[0];
+    }
     if (is_kt(ty)) {
         const float rw = kt_row_scale(ty, row);
         const uint8_t * blks = row + 4;
@@ -243,6 +284,8 @@ struct alignas(64) RowInput {
     __m256i s6[NBG][4];      // Q6: 32 * sum of the lane's 8 y (the -32 of every weight)
     __m256 dkt[NBG];         // KT: half(y[s].d) for sub-blocks s = 0..7
     __m256i c128[NBG];       // KT: 128 * sum(y[s].q[0..31]) for sub-blocks s = 0..7
+    __m256i clo[NBG];        // IQ: 128 * sum(y[s].q[0..15]) for sub-blocks s = 0..7
+    __m256i chi[NBG];        // IQ: 128 * sum(y[s].q[16..31])
 };
 static void prepare(RowInput & dst, const Q8 * src, int nb) {
     static const int pk[4][2] = { { 0, 2 }, { 1, 3 }, { 4, 6 }, { 5, 7 } }, p6[4][2] = { { 0, 1 }, { 2, 3 }, { 4, 5 }, { 6, 7 } };
@@ -273,16 +316,20 @@ static void prepare(RowInput & dst, const Q8 * src, int nb) {
             dst.s6[b][v] = _mm256_load_si256((const __m256i *) s6);
         }
         alignas(32) float dkt[8];
-        alignas(32) int ckt[8];
+        alignas(32) int ckt[8], clo[8], chi[8];
         for (int s = 0; s < 8; ++s) {
             dst.y6[b][s] = _mm256_loadu_si256((const __m256i *) y[s].q);
-            int sum = 0;
-            for (int k = 0; k < 32; ++k) sum += y[s].q[k];
+            int lo = 0, hi = 0;
+            for (int k = 0; k < 16; ++k) { lo += y[s].q[k]; hi += y[s].q[16 + k]; }
             dkt[s] = half(y[s].d);
-            ckt[s] = 128 * sum;
+            ckt[s] = 128 * (lo + hi);
+            clo[s] = 128 * lo;
+            chi[s] = 128 * hi;
         }
         dst.dkt[b] = _mm256_load_ps(dkt);
         dst.c128[b] = _mm256_load_si256((const __m256i *) ckt);
+        dst.clo[b] = _mm256_load_si256((const __m256i *) clo);
+        dst.chi[b] = _mm256_load_si256((const __m256i *) chi);
     }
 }
 static __m256 clean(__m256 x) {
@@ -527,6 +574,108 @@ template <int ty, int nb, int ng, bool C> static float fast_kt(const uint8_t * r
     }
     return reduce_kt<ng, C>(acc);
 }
+// ---- IQ2_XS / IQ3_XXS / IQ4_XS (the UD-Q2_K_XL routed experts). Per 256-value block, the 8 sub-blocks' weights are
+// unpacked to unsigned bytes w + 128 in the CUDA dot's value order (byte i meets y[s].q[i]): IQ2_XS / IQ3_XXS grid rows
+// with the ksigns signs applied (|w| <= 62), IQ4_XS kvalues_iq4nl through pshufb. One dpbusd per sub-block against y
+// as it is, then 128 * sum(y) off again per 16-value half (clo / chi), gives the vec_dot's dp4a half sums a (values
+// 0..15) and c (16..31): integers, so any order is the CUDA's value. The scale formula is the vec_dot's in integers
+// (C truncating divisions); the float part is fast_kt's: d = half(d) * half(d8), tmp = fma(d, float(sumi), tmp), slot
+// j = sub-block j, the same thread loop and reduction (8 virtual threads per block for all three types).
+static inline __m256i idiv2(__m256i x) { return _mm256_srai_epi32(_mm256_add_epi32(x, _mm256_srli_epi32(x, 31)), 1); }   // C x / 2
+template <int ty> static inline void iq_unpack_sb(const uint8_t * w, __m256i U[8]) {
+    const __m256i bias = _mm256_set1_epi8(char(0x80)), one = _mm256_set1_epi8(1);
+    if constexpr (ty == IQ2XS) {   // d, qs[32] (u16: 9-bit grid index, 7 sign bits), scales[8]
+        for (int s = 0; s < 8; ++s) {
+            const uint8_t * q = w + 2 + 8 * s;
+            const unsigned a = ld16(q), b = ld16(q + 2), c = ld16(q + 4), e = ld16(q + 6);
+            const __m256i g = _mm256_setr_epi64x((long long) iq2xs_grid[a & 511], (long long) iq2xs_grid[b & 511],
+                                                 (long long) iq2xs_grid[c & 511], (long long) iq2xs_grid[e & 511]);
+#ifdef __GFNI__   // sign masks without the ksigns64 table: bit 7 of byte i of gf2p8affineqb(x, A, 0) is parity(A.byte0 & x_i);
+                  // A.byte0 = the code's high byte (bit 0 the grid index's top bit, bits 1-7 the signs), x_i = its sign bit
+                  // i for i < 7 and all seven for i = 7 (the parity sign of ksigns_iq2xs)
+            const __m256i A = _mm256_srli_epi64(_mm256_cvtepu16_epi64(_mm_loadl_epi64((const __m128i *) q)), 8);
+            const __m256i m = _mm256_gf2p8affine_epi64_epi8(_mm256_set1_epi64x(0xfe80402010080402ll), A, 0);
+#else
+            const __m256i m = _mm256_setr_epi64x((long long) ksigns64[a >> 9], (long long) ksigns64[b >> 9],
+                                                 (long long) ksigns64[c >> 9], (long long) ksigns64[e >> 9]);
+#endif
+            U[s] = _mm256_xor_si256(_mm256_sign_epi8(g, _mm256_or_si256(m, one)), bias);
+        }
+    } else if constexpr (ty == IQ3XXS) {   // d, qs[64] (grid indices), then per sub-block u32: 4 x 7 sign bits, 4-bit scale
+        for (int s = 0; s < 8; ++s) {
+            const uint8_t * q = w + 2 + 8 * s;
+            const uint32_t sc = ld32(w + 66 + 4 * s);
+            const __m256i g = _mm256_setr_epi32((int) iq3xxs_grid[q[0]], (int) iq3xxs_grid[q[1]], (int) iq3xxs_grid[q[2]], (int) iq3xxs_grid[q[3]],
+                                                (int) iq3xxs_grid[q[4]], (int) iq3xxs_grid[q[5]], (int) iq3xxs_grid[q[6]], (int) iq3xxs_grid[q[7]]);
+#ifdef __GFNI__   // as above, with A.byte0 = sign group g (bits 7g .. 7g+6 of the u32) and x_7 = the seven bits
+            const __m256i A = _mm256_srlv_epi64(_mm256_set1_epi64x((long long) sc), _mm256_setr_epi64x(0, 7, 14, 21));
+            const __m256i m = _mm256_gf2p8affine_epi64_epi8(_mm256_set1_epi64x(0x7f40201008040201ll), A, 0);
+#else
+            const __m256i m = _mm256_setr_epi64x((long long) ksigns64[sc & 127], (long long) ksigns64[(sc >> 7) & 127],
+                                                 (long long) ksigns64[(sc >> 14) & 127], (long long) ksigns64[(sc >> 21) & 127]);
+#endif
+            U[s] = _mm256_xor_si256(_mm256_sign_epi8(g, _mm256_or_si256(m, one)), bias);
+        }
+    } else {   // IQ4_XS: d, scales_h (u16), scales_l[4], qs[128]; sub-block s: low nibbles = values 0..15, high = 16..31
+        const __m256i T = _mm256_broadcastsi128_si256(_mm_xor_si128(_mm_loadu_si128((const __m128i *) kvalues_iq4nl), _mm_set1_epi8(char(0x80))));
+        const __m128i m4 = _mm_set1_epi8(0x0f);
+        for (int s = 0; s < 8; ++s) {
+            const __m128i Q = _mm_loadu_si128((const __m128i *) (w + 8 + 16 * s));
+            U[s] = _mm256_shuffle_epi8(T, _mm256_setr_m128i(_mm_and_si128(Q, m4), _mm_and_si128(_mm_srli_epi16(Q, 4), m4)));
+        }
+    }
+}
+// the scale operands of the 8 sub-blocks: IQ2_XS ls0 / ls1, IQ3_XXS aux32 >> 28, IQ4_XS ls - 32
+template <int ty> static inline void iq_scales(const uint8_t * w, __m256i & S0, __m256i & S1) {
+    if constexpr (ty == IQ2XS) {
+        const __m256i sc = _mm256_cvtepu8_epi32(_mm_loadl_epi64((const __m128i *) (w + 66)));
+        S0 = _mm256_and_si256(sc, _mm256_set1_epi32(15));
+        S1 = _mm256_srli_epi32(sc, 4);
+    } else if constexpr (ty == IQ3XXS) {
+        S0 = _mm256_srli_epi32(_mm256_loadu_si256((const __m256i *) (w + 66)), 28);
+        S1 = S0;
+    } else {   // ls = ((scales_l[j/2] >> 4(j&1)) & 15) | (((scales_h >> 2j) & 3) << 4) = bits 4j.. of scales_l as a u32, 2j.. of scales_h
+        const __m256i lo = _mm256_and_si256(_mm256_srlv_epi32(_mm256_set1_epi32((int) ld32(w + 4)), _mm256_setr_epi32(0, 4, 8, 12, 16, 20, 24, 28)), _mm256_set1_epi32(15));
+        const __m256i hi = _mm256_and_si256(_mm256_srlv_epi32(_mm256_set1_epi32((int) ld16(w + 2)), _mm256_setr_epi32(0, 2, 4, 6, 8, 10, 12, 14)), _mm256_set1_epi32(3));
+        S0 = _mm256_sub_epi32(_mm256_or_si256(lo, _mm256_slli_epi32(hi, 4)), _mm256_set1_epi32(32));
+        S1 = S0;
+    }
+}
+// v[s] = dpbusd(U[s], y[s]) for the 8 sub-blocks -> the vec_dot's sumi per sub-block (8 lanes)
+template <int ty> static inline __m256i iq_sumi(const __m256i v[8], __m256i clo, __m256i chi, __m256i S0, __m256i S1) {
+    const __m256i h01 = _mm256_hadd_epi32(v[0], v[1]), h23 = _mm256_hadd_epi32(v[2], v[3]);
+    const __m256i h45 = _mm256_hadd_epi32(v[4], v[5]), h67 = _mm256_hadd_epi32(v[6], v[7]);
+    const __m256i g0 = _mm256_hadd_epi32(h01, h23), g1 = _mm256_hadd_epi32(h45, h67);   // [a0..3 | c0..3], [a4..7 | c4..7]
+    const __m256i a = _mm256_sub_epi32(_mm256_permute2x128_si256(g0, g1, 0x20), clo);
+    const __m256i c = _mm256_sub_epi32(_mm256_permute2x128_si256(g0, g1, 0x31), chi);
+    if constexpr (ty == IQ2XS) {   // (sumi0*ls0 + sumi1*ls1 + (sumi0 + sumi1)/2)/4
+        const __m256i sum = _mm256_add_epi32(_mm256_add_epi32(_mm256_mullo_epi32(a, S0), _mm256_mullo_epi32(c, S1)), idiv2(_mm256_add_epi32(a, c)));
+        return _mm256_srai_epi32(_mm256_add_epi32(sum, _mm256_and_si256(_mm256_srai_epi32(sum, 31), _mm256_set1_epi32(3))), 2);
+    } else if constexpr (ty == IQ3XXS) {   // (ls*sumi + sumi/2)/2
+        const __m256i t = _mm256_add_epi32(a, c);
+        return idiv2(_mm256_add_epi32(_mm256_mullo_epi32(S0, t), idiv2(t)));
+    } else {   // sumi * (ls - 32)
+        (void) S1;
+        return _mm256_mullo_epi32(_mm256_add_epi32(a, c), S0);
+    }
+}
+template <int ty, int nb, int ng, bool C> static float fast_iq(const uint8_t * r, const RowInput * y) {
+    __m256 acc[ng];
+    for (auto & a : acc) a = _mm256_setzero_ps();
+    const __m256i zero = _mm256_setzero_si256();
+    for (int b = 0; b < nb; ++b) {
+        const uint8_t * w = r + b * kbytes(ty);
+        __m256i U[8], v[8], S0, S1;
+        iq_unpack_sb<ty>(w, U);
+        iq_scales<ty>(w, S0, S1);
+#pragma GCC unroll 8
+        for (int s = 0; s < 8; ++s) v[s] = dpb(zero, U[s], y->y6[b][s]);
+        const __m256i sum = iq_sumi<ty>(v, y->clo[b], y->chi[b], S0, S1);
+        const __m256 d = cl<C>(_mm256_mul_ps(_mm256_set1_ps(half(ld16(w))), y->dkt[b]));
+        acc[b % ng] = cl<C>(_mm256_fmadd_ps(d, _mm256_cvtepi32_ps(sum), acc[b % ng]));
+    }
+    return reduce_kt<ng, C>(acc);
+}
 // ---- multi-token rows: R weight rows against nt tokens. Per block, the R rows' weights are decoded once (nibbles,
 // high bits, scales, mins, d, dmin); then for every token its block inputs are loaded once and, for each of the R
 // rows, the block's integer dot and the float steps run exactly as in fast_k45 / fast_q6, into that (token, row)'s
@@ -692,6 +841,40 @@ template <int ty, int nb, int ng, bool C> static void fast_kt_mt(const uint8_t *
                     const __m256i I = _mm256_mullo_epi32(_mm256_sub_epi32(dot, c128), scv[k]);
                     const __m256 d = cl<C>(_mm256_mul_ps(rw[k], dkt));
                     acc[t][k][b % ng] = cl<C>(_mm256_fmadd_ps(d, _mm256_cvtepi32_ps(I), acc[t][k][b % ng]));
+                }
+            }
+        }
+        for (int t = 0; t < tn; ++t) for (int k = 0; k < MR; ++k) out[32 * (t0 + t) + k] = reduce_kt<ng, C>(acc[t][k]);
+    }
+}
+// fast_iq for R rows and nt tokens: the block's weights and scales of the R rows are unpacked once per TQ tokens; per
+// (token, row) the statements of fast_iq in its order
+template <int ty, int nb, int ng, bool C> static void fast_iq_mt(const uint8_t * r, size_t rb, const RowInput * const * ys, int nt, float * out) {
+    const __m256i zero = _mm256_setzero_si256();
+    for (int t0 = 0; t0 < nt; t0 += TQ) {
+        const int tn = std::min(TQ, nt - t0);
+        __m256 acc[TQ][MR][ng];
+        for (int t = 0; t < tn; ++t) for (int k = 0; k < MR; ++k) for (int g = 0; g < ng; ++g) acc[t][k][g] = _mm256_setzero_ps();
+        for (int b = 0; b < nb; ++b) {
+            __m256i U[MR][8], S0[MR], S1[MR];
+            __m256 dW[MR];
+            for (int k = 0; k < MR; ++k) {
+                const uint8_t * w = r + k * rb + b * kbytes(ty);
+                iq_unpack_sb<ty>(w, U[k]);
+                iq_scales<ty>(w, S0[k], S1[k]);
+                dW[k] = _mm256_set1_ps(half(ld16(w)));
+            }
+            for (int t = 0; t < tn; ++t) {
+                const RowInput * y = ys[t0 + t];
+                const __m256 dkt = y->dkt[b];
+                const __m256i clo = y->clo[b], chi = y->chi[b];
+                for (int k = 0; k < MR; ++k) {
+                    __m256i v[8];
+#pragma GCC unroll 8
+                    for (int s = 0; s < 8; ++s) v[s] = dpb(zero, U[k][s], y->y6[b][s]);
+                    const __m256i sum = iq_sumi<ty>(v, clo, chi, S0[k], S1[k]);
+                    const __m256 d = cl<C>(_mm256_mul_ps(dW[k], dkt));
+                    acc[t][k][b % ng] = cl<C>(_mm256_fmadd_ps(d, _mm256_cvtepi32_ps(sum), acc[t][k][b % ng]));
                 }
             }
         }
@@ -1021,12 +1204,16 @@ template <int ty, int NV> static void mmq_rows(const uint8_t * r, size_t rb, con
     }
     for (int k = 0; k < MR; ++k) for (int v = 0; v < NV; ++v) out[k][v] = _mm256_add_ps(out[k][v], fix[k][v]);
 }
+// The IQ types (UD-Q2_K_XL) have no MMQ-order rows: the engine sends MMQ-order prompt batches only for K-quant and KT
+// experts, and a box answers an IQ pair of one with a NaN row (has_mmq), so these are never reached with them.
+static constexpr bool has_mmq(const Layout & L) { return !is_iq(L.gt) && !is_iq(L.dt); }
 template <int NV> static void mmq_rows_ty(int ty, const uint8_t * r, size_t rb, const MmqIn * in, const MmqPlan & P, __m256 (*out)[2]) {
     if (ty == Q4K) mmq_rows<Q4K, NV>(r, rb, in, P, out);
     else if (ty == Q5K) mmq_rows<Q5K, NV>(r, rb, in, P, out);
     else if (ty == Q6K) mmq_rows<Q6K, NV>(r, rb, in, P, out);
     else if (ty == IQ3KT) mmq_rows<IQ3KT, NV>(r, rb, in, P, out);
-    else mmq_rows<IQ4KT, NV>(r, rb, in, P, out);
+    else if (ty == IQ4KT) mmq_rows<IQ4KT, NV>(r, rb, in, P, out);
+    else { fprintf(stderr, "f53q: no MMQ-order rows for type %d\n", ty); abort(); }
 }
 
 static std::atomic<long> unchecked_redo{ 0 };   // row tasks the check sent back to the cleaned rows
@@ -1038,12 +1225,16 @@ static const bool always_clean = getenv("F53_ROW") && strcmp(getenv("F53_ROW"), 
 template <bool C> static inline float row_gu(int ty, const uint8_t * r, const RowInput * y, bool moe) {
     if (ty == Q4K) return moe ? fast_k45<Q4K, NBG, 2, C>(r, y) : fast_k45<Q4K, NBG, 8, C>(r, y);
     if (ty == Q5K) return moe ? fast_k45<Q5K, NBG, 2, C>(r, y) : fast_k45<Q5K, NBG, 8, C>(r, y);
+    if (ty == IQ2XS) return moe ? fast_iq<IQ2XS, NBG, 4, C>(r, y) : fast_iq<IQ2XS, NBG, 16, C>(r, y);
+    if (ty == IQ3XXS) return moe ? fast_iq<IQ3XXS, NBG, 4, C>(r, y) : fast_iq<IQ3XXS, NBG, 16, C>(r, y);
     if (ty == IQ3KT) return moe ? fast_kt<IQ3KT, NBG, 4, C>(r, y) : fast_kt<IQ3KT, NBG, 16, C>(r, y);
     return moe ? fast_kt<IQ4KT, NBG, 4, C>(r, y) : fast_kt<IQ4KT, NBG, 16, C>(r, y);
 }
 template <bool C> static inline float row_dn(int ty, const uint8_t * r, const RowInput * y, bool moe) {
     if (ty == Q5K) return moe ? fast_k45<Q5K, NBD, 2, C>(r, y) : fast_k45<Q5K, NBD, 8, C>(r, y);
     if (ty == Q6K) return moe ? fast_q6<NBD, 2, C>(r, y) : fast_q6<NBD, 8, C>(r, y);
+    if (ty == IQ3XXS) return moe ? fast_iq<IQ3XXS, NBD, 4, C>(r, y) : fast_iq<IQ3XXS, NBD, 16, C>(r, y);
+    if (ty == IQ4XS) return moe ? fast_iq<IQ4XS, NBD, 4, C>(r, y) : fast_iq<IQ4XS, NBD, 16, C>(r, y);
     if (ty == IQ3KT) return moe ? fast_kt<IQ3KT, NBD, 4, C>(r, y) : fast_kt<IQ3KT, NBD, 16, C>(r, y);
     return moe ? fast_kt<IQ4KT, NBD, 4, C>(r, y) : fast_kt<IQ4KT, NBD, 16, C>(r, y);
 }
@@ -1078,12 +1269,16 @@ static inline void row_task(bool gu, int ty, const uint8_t * r, size_t rb, int n
 template <bool C> static inline void row_gu_mt(int ty, const uint8_t * r, size_t rb, const RowInput * const * ys, int nt, bool moe, float * out) {
     if (ty == Q4K) { if (moe) fast_k45_mt<Q4K, NBG, 2, C>(r, rb, ys, nt, out); else fast_k45_mt<Q4K, NBG, 8, C>(r, rb, ys, nt, out); return; }
     if (ty == Q5K) { if (moe) fast_k45_mt<Q5K, NBG, 2, C>(r, rb, ys, nt, out); else fast_k45_mt<Q5K, NBG, 8, C>(r, rb, ys, nt, out); return; }
+    if (ty == IQ2XS) { if (moe) fast_iq_mt<IQ2XS, NBG, 4, C>(r, rb, ys, nt, out); else fast_iq_mt<IQ2XS, NBG, 16, C>(r, rb, ys, nt, out); return; }
+    if (ty == IQ3XXS) { if (moe) fast_iq_mt<IQ3XXS, NBG, 4, C>(r, rb, ys, nt, out); else fast_iq_mt<IQ3XXS, NBG, 16, C>(r, rb, ys, nt, out); return; }
     if (ty == IQ3KT) { if (moe) fast_kt_mt<IQ3KT, NBG, 4, C>(r, rb, ys, nt, out); else fast_kt_mt<IQ3KT, NBG, 16, C>(r, rb, ys, nt, out); return; }
     if (moe) fast_kt_mt<IQ4KT, NBG, 4, C>(r, rb, ys, nt, out); else fast_kt_mt<IQ4KT, NBG, 16, C>(r, rb, ys, nt, out);
 }
 template <bool C> static inline void row_dn_mt(int ty, const uint8_t * r, size_t rb, const RowInput * const * ys, int nt, bool moe, float * out) {
     if (ty == Q5K) { if (moe) fast_k45_mt<Q5K, NBD, 2, C>(r, rb, ys, nt, out); else fast_k45_mt<Q5K, NBD, 8, C>(r, rb, ys, nt, out); return; }
     if (ty == Q6K) { if (moe) fast_q6_mt<NBD, 2, C>(r, rb, ys, nt, out); else fast_q6_mt<NBD, 8, C>(r, rb, ys, nt, out); return; }
+    if (ty == IQ3XXS) { if (moe) fast_iq_mt<IQ3XXS, NBD, 4, C>(r, rb, ys, nt, out); else fast_iq_mt<IQ3XXS, NBD, 16, C>(r, rb, ys, nt, out); return; }
+    if (ty == IQ4XS) { if (moe) fast_iq_mt<IQ4XS, NBD, 4, C>(r, rb, ys, nt, out); else fast_iq_mt<IQ4XS, NBD, 16, C>(r, rb, ys, nt, out); return; }
     if (ty == IQ3KT) { if (moe) fast_kt_mt<IQ3KT, NBD, 4, C>(r, rb, ys, nt, out); else fast_kt_mt<IQ3KT, NBD, 16, C>(r, rb, ys, nt, out); return; }
     if (moe) fast_kt_mt<IQ4KT, NBD, 4, C>(r, rb, ys, nt, out); else fast_kt_mt<IQ4KT, NBD, 16, C>(r, rb, ys, nt, out);
 }
@@ -1412,12 +1607,12 @@ static Pool * pool_create(const mufu_tables & mt, const std::vector<int> & cpus,
             {   // touch every row kernel once (code pages, before the first request)
                 static RowInput in{}; uint8_t raw[4 + 16 * 210]{};
                 volatile float r = 0;
-                for (int ty : { Q4K, Q5K, IQ3KT, IQ4KT }) for (bool m : { false, true }) { r = row_gu<false>(ty, raw, &in, m); r = row_gu<true>(ty, raw, &in, m); }
-                for (int ty : { Q5K, Q6K, IQ3KT, IQ4KT }) for (bool m : { false, true }) { r = row_dn<false>(ty, raw, &in, m); r = row_dn<true>(ty, raw, &in, m); }
+                for (int ty : { Q4K, Q5K, IQ2XS, IQ3XXS, IQ3KT, IQ4KT }) for (bool m : { false, true }) { r = row_gu<false>(ty, raw, &in, m); r = row_gu<true>(ty, raw, &in, m); }
+                for (int ty : { Q5K, Q6K, IQ3XXS, IQ4XS, IQ3KT, IQ4KT }) for (bool m : { false, true }) { r = row_dn<false>(ty, raw, &in, m); r = row_dn<true>(ty, raw, &in, m); }
                 const RowInput * ys[1] = { &in };
                 float o[32];
-                for (int ty : { Q4K, Q5K, IQ3KT, IQ4KT }) for (bool m : { false, true }) { row_gu_mt<false>(ty, raw, 0, ys, 1, m, o); row_gu_mt<true>(ty, raw, 0, ys, 1, m, o); }
-                for (int ty : { Q5K, Q6K, IQ3KT, IQ4KT }) for (bool m : { false, true }) { row_dn_mt<false>(ty, raw, 0, ys, 1, m, o); row_dn_mt<true>(ty, raw, 0, ys, 1, m, o); }
+                for (int ty : { Q4K, Q5K, IQ2XS, IQ3XXS, IQ3KT, IQ4KT }) for (bool m : { false, true }) { row_gu_mt<false>(ty, raw, 0, ys, 1, m, o); row_gu_mt<true>(ty, raw, 0, ys, 1, m, o); }
+                for (int ty : { Q5K, Q6K, IQ3XXS, IQ4XS, IQ3KT, IQ4KT }) for (bool m : { false, true }) { row_dn_mt<false>(ty, raw, 0, ys, 1, m, o); row_dn_mt<true>(ty, raw, 0, ys, 1, m, o); }
                 (void) r;
             }
             errno = 0;
@@ -1562,7 +1757,7 @@ static uint8_t * read_file(const char * path, size_t & n) {
     return p;
 }
 static bool layout_arg(const char * g, const char * d, Layout & L) {
-    if (!make_layout(atoi(g), atoi(d), L)) { fprintf(stderr, "unsupported types %s/%s (K: 12|13 / 13|14; KT: 154|155 / 154|155)\n", g, d); return false; }
+    if (!make_layout(atoi(g), atoi(d), L)) { fprintf(stderr, "unsupported types %s/%s (K: 12|13 / 13|14; KT: 154|155 / 154|155; IQ: 17/18, 17/23, 18/23)\n", g, d); return false; }
     return true;
 }
 
@@ -1748,6 +1943,7 @@ static int cmd_checkmt(Pool * pool, const char * recs, const Layout & L, int nca
 // (z = record index). Every byte of every row is compared. A launch that splits K and has more than one column tile
 // needs each token's rank in its expert, which the dump does not hold: such a dump is refused, not guessed at.
 static int cmd_checkmmq(Pool * pool, const char * recs, const Layout & L, const char * dump) {
+    if (!has_mmq(L)) { fprintf(stderr, "checkmmq: types %d/%d have no MMQ-order rows\n", L.gt, L.dt); return 1; }
     size_t nr, nf;
     uint8_t * R = read_file(recs, nr);
     uint8_t * B = read_file(dump, nf);
@@ -1823,6 +2019,7 @@ static int cmd_checkmmq(Pool * pool, const char * recs, const Layout & L, const 
 // tokens per second per expert record: 8 records (DRAM, as in service), each with the same T tokens, one request;
 // against the single-token path's p50 per pair (8 pairs of the 8 records, ntok 1)
 static int cmd_benchmt(Pool * pool, const char * recs, const Layout & L, int reps) {
+    if (env_mmq && !has_mmq(L)) { fprintf(stderr, "benchmt: types %d/%d have no MMQ-order rows\n", L.gt, L.dt); return 1; }
     size_t nr;
     uint8_t * R = read_file(recs, nr);
     if (nr < 8 * L.rec || reps < 1) { fprintf(stderr, "recs8 size %zu < %zu or reps < 1\n", nr, 8 * L.rec); return 1; }
@@ -1887,10 +2084,10 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
         const bool ok = want > 0 && mlock(R, want) == 0;
         fprintf(stderr, "f53q: locked %.1f of %.1f GB of records (memlock limit %.1f GB)\n", ok ? want / 1e9 : 0.0, nr / 1e9, lim / 1e9);
     }
-    static Layout lays[7];
-    make_layout(Q4K, Q5K, lays[0]); make_layout(Q5K, Q6K, lays[1]); make_layout(Q4K, Q6K, lays[2]);
-    make_layout(IQ3KT, IQ3KT, lays[3]); make_layout(IQ3KT, IQ4KT, lays[4]);
-    make_layout(IQ4KT, IQ4KT, lays[5]); make_layout(IQ4KT, IQ3KT, lays[6]);
+    static const int pairs_ty[][2] = { { Q4K, Q5K }, { Q5K, Q6K }, { Q4K, Q6K }, { IQ3KT, IQ3KT }, { IQ3KT, IQ4KT }, { IQ4KT, IQ4KT },
+                                       { IQ4KT, IQ3KT }, { IQ2XS, IQ3XXS }, { IQ2XS, IQ4XS }, { IQ3XXS, IQ4XS } };
+    static Layout lays[sizeof pairs_ty / sizeof pairs_ty[0]];
+    for (size_t i = 0; i < sizeof pairs_ty / sizeof pairs_ty[0]; ++i) make_layout(pairs_ty[i][0], pairs_ty[i][1], lays[i]);
     std::vector<const uint8_t *> by_gid(size_t(NLAYER) * NEXP, nullptr);
     std::vector<const Layout *> lay_gid(size_t(NLAYER) * NEXP, nullptr);
     FILE * f = fopen(idx, "r");
@@ -1948,7 +2145,9 @@ static int cmd_serve(Pool * pool, const char * recs, const char * idx, int port,
                     const int jt = rank / lJ;
                     float * o = mout.data() + size_t(i) * D;
                     const bool tile_ok = !q || (z >= 0 && z < lch && rank >= 0 && rank < lT);
-                    if (g >= 0 && g < NLAYER * NEXP && t >= 0 && t < ntok && by_gid[(size_t) g] && tile_ok) { mpr[i] = { by_gid[(size_t) g], lay_gid[(size_t) g], t, o, z, jt }; kk++; }
+                    const bool held = g >= 0 && g < NLAYER * NEXP && by_gid[(size_t) g];
+                    // an MMQ-order pair on a record without MMQ-order rows (IQ types) gets a NaN row, as one not held
+                    if (held && t >= 0 && t < ntok && tile_ok && (!q || has_mmq(*lay_gid[(size_t) g]))) { mpr[i] = { by_gid[(size_t) g], lay_gid[(size_t) g], t, o, z, jt }; kk++; }
                     else { mpr[i] = { nullptr, nullptr, 0, o }; memcpy(o, nanrow.data(), D * 4); nnan++; }
                 }
                 pool->moe = true;

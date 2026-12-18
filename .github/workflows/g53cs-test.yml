@@ -35,8 +35,11 @@ jobs:
         run: |
           G53_VNNI=' ' tools/glm53/cpu/build.sh
           python3 tools/glm53/cpu/test_server.py
-      - name: Flash KT trellis decoder & f53q AVX2 offline tests
+      - name: f53q offline tests, AVX2 (KT, K-quant and UD-Q2_K_XL IQ rows; IQ rows against GB10 digests)
         run: G53_VNNI=' ' tools/glm53/flash/test_kt.sh
-      - name: Flash KT VNNI kernels when supported by runner
+      - name: f53q offline tests, AVX2 + GFNI sign masks when supported by runner (Gate B and Gate E on the GFNI path)
         run: |
-          if lscpu | grep -qw avx_vnni; then tools/glm53/flash/test_kt.sh; fi
+          if lscpu | grep -qw gfni; then G53_VNNI='-mgfni' tools/glm53/flash/test_kt.sh; fi
+      - name: f53q offline tests, AVX-VNNI + GFNI when supported by runner
+        run: |
+          if lscpu | grep -qw avx_vnni && lscpu | grep -qw gfni; then tools/glm53/flash/test_kt.sh; fi

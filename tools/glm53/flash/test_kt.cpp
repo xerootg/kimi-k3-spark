@@ -3,6 +3,7 @@
 #define main f53q_driver_main
 #include "f53q.cpp"
 #undef main
+#include "synth_rows.h"
 
 #include <atomic>
 #include <cmath>
@@ -226,6 +227,10 @@ static void test_row_kernels() {
         { true,  Q5K,   4096 },
         { false, Q5K,   2048 },
         { false, Q6K,   2048 },
+        { true,  IQ2XS,  4096 },
+        { true,  IQ3XXS, 4096 },
+        { false, IQ3XXS, 2048 },
+        { false, IQ4XS,  2048 },
     };
 
     long clean_redos = 0, edge_redos = 0;
@@ -249,7 +254,7 @@ static void test_row_kernels() {
                     const int d_off = (sp.ty == Q6K) ? 208 : 0;
                     const uint16_t val = (r == 0) ? 0x0000u : (r == 1) ? 0x8000u : d0;
                     memcpy(blk + d_off, &val, 2);
-                    if (sp.ty != Q6K) memcpy(blk + 2, &val, 2);
+                    if (sp.ty != Q6K && !is_iq(sp.ty)) memcpy(blk + 2, &val, 2);   // dmin (the IQ types have only d)
                 }
             }
         }
@@ -319,8 +324,10 @@ static void test_row_kernels() {
             }
         }
 
-        // B1 MMQ path: normal clean matrix -> 0 redos in normal builds, proving SIMD mmq_piece == ref_mmq_row
+        // B1 MMQ path: normal clean matrix -> 0 redos in normal builds, proving SIMD mmq_piece == ref_mmq_row (the IQ
+        // types have no MMQ-order rows)
         for (int nt : { 1, 5, 8, 9, 16 }) {
+            if (is_iq(sp.ty)) break;
             MmqIn min_buf[2];
             for (int v = 0; v < 2; ++v) {
                 if (8 * v >= nt) break;
@@ -434,7 +441,7 @@ static void test_row_kernels() {
             }
         }
     }
-    printf("Gate B (KT & K clean SIMD/MMQ + isolated edge triggers): passed (clean_redos=%ld, edge_redos=%ld)\n",
+    printf("Gate B (KT, K & IQ clean SIMD/MMQ + isolated edge triggers): passed (clean_redos=%ld, edge_redos=%ld)\n",
            clean_redos, edge_redos);
 }
 
@@ -462,9 +469,10 @@ static void test_offline_pool() {
     Pool * pool = pool_create(mt, { -1, -1, -1 }, 200);
     uint64_t seed = 0xcafebabe053ULL;
 
-    for (auto [gt, dt] : std::vector<std::pair<int, int>>{ { IQ3KT, IQ3KT }, { IQ3KT, IQ4KT }, { IQ4KT, IQ4KT } }) {
+    for (auto [gt, dt] : std::vector<std::pair<int, int>>{ { IQ3KT, IQ3KT }, { IQ3KT, IQ4KT }, { IQ4KT, IQ4KT },
+                                                           { IQ2XS, IQ3XXS }, { IQ2XS, IQ4XS }, { IQ3XXS, IQ4XS } }) {
         Layout L{};
-        req(make_layout(gt, dt, L), "make_layout KT");
+        req(make_layout(gt, dt, L), "make_layout KT / IQ");
         constexpr int NREC = 4;
         std::vector<uint8_t> recs((size_t)NREC * L.rec);
         for (size_t i = 0; i < recs.size(); i += 8) {
@@ -472,7 +480,12 @@ static void test_offline_pool() {
             memcpy(recs.data() + i, &r, std::min<size_t>(8, recs.size() - i));
         }
         const size_t rbg = row_bytes(L.gt, NBG), rbd = row_bytes(L.dt, NBD);
-        for (int e = 0; e < NREC; ++e) {
+        for (int e = 0; e < NREC && is_iq(gt); ++e) {   // IQ: every block's fp16 d a normal 2^-9 .. 2^-6 (gate/up), 2^-4 .. 2^-1 (down)
+            uint8_t * base = recs.data() + (size_t)e * L.rec;
+            for (size_t o = 0; o < 2 * L.gsz; o += kbytes(gt)) { const uint16_t h = encode_fp16_normal(0, -6 - int(o / kbytes(gt) % 4), 77); memcpy(base + o, &h, 2); }
+            for (size_t o = 0; o < L.dsz; o += kbytes(dt)) { const uint16_t h = encode_fp16_normal(0, -1 - int(o / kbytes(dt) % 4), 77); memcpy(base + 2 * L.gsz + o, &h, 2); }
+        }
+        for (int e = 0; e < NREC && !is_iq(gt); ++e) {
             uint8_t * base = recs.data() + (size_t)e * L.rec;
             for (int i = 0; i < F; ++i) {
                 const float gscale = 0.002f * (float)(1 + (i % 5));
@@ -536,6 +549,21 @@ static void test_offline_pool() {
         bool any_nonzero = false;
         for (float v : out_single) any_nonzero |= (v != 0.0f);
         req(any_nonzero, "offline pool non-zero outputs");
+
+        if (!has_mmq(L)) {   // IQ: no MMQ order; the allocation audit on the single- and multi-token paths
+            allocs = 0;
+            counting = true;
+            {
+                Pair p1 = pr_grouped[0];
+                p1.tok  = 0;
+                p1.out  = out_single.data();
+                pool_run(pool, x.data(), 1, &p1, 1);
+                pool_run_mt(pool, x.data(), T, pr_grouped.data(), (int)np);
+            }
+            counting = false;
+            req(allocs.load() == 0, "steady-state pool allocations == 0 (IQ)");
+            continue;
+        }
 
         // Warm MMQ pool_run_mt with dedicated buffers and compare grouped vs shuffled
         std::vector<float> out_mmq_grp(np * D), out_mmq_shuf(np * D);
@@ -670,12 +698,88 @@ static int cmd_rowdigest(const char * recs_path, int gt, int dt) {
     return 0;
 }
 
+// Gate E: the IQ rows (UD-Q2_K_XL) against the GB10. `flashrow synth <gt> <dt> <T> 6` ran the production ggml CUDA
+// kernels (fork main 189831ec; the one-warp MoE kernel under GGML_CUDA_BATCH_INVARIANT=1 GGML_CUDA_BI_FUSE=1, the
+// four-warp kernel under GGML_CUDA_MMVQ_EXACT_COLS=1 GGML_CUDA_EXACT_COLS=1) on synth_rows.h's records and activations
+// and printed these digests of every gate, up and down row; f53q's rows (fast, then the cleaned redo) must give the
+// same bytes. The activations quantise exactly (d a power of two), so no MUFU table is involved.
+static void test_synth_digest() {
+    struct Golden { int gt, dt, T; bool moe, clean; uint64_t g, u, d; };   // clean: also the cleaned rows (the redo path)
+    static const Golden gold[] = {
+        { IQ2XS,  IQ3XXS, 1, true,  true,  0xbdaa93867c80080dULL, 0xd1c11214ccf8e59bULL, 0x80ee9df13e206a24ULL },
+        { IQ2XS,  IQ3XXS, 4, true,  false, 0xf8a42fa1f0cbbea2ULL, 0x900df075bb01da6dULL, 0xa6194e2579e18a62ULL },
+        { IQ2XS,  IQ3XXS, 1, false, false, 0xec200da9a1eb41baULL, 0xb87a9d6f10d20284ULL, 0x1ed21afcfeb50422ULL },
+        { IQ2XS,  IQ3XXS, 4, false, false, 0x597cd021a334a00aULL, 0x7af8cfe4039f63f5ULL, 0x4465bd3fcdc34824ULL },
+        { IQ3XXS, IQ4XS,  1, true,  true,  0x75a5beb3b946be4cULL, 0x34f9dfb6346e4e07ULL, 0x0bc87f87b04cdfa3ULL },
+        { IQ3XXS, IQ4XS,  4, true,  false, 0x2e566c325dc93594ULL, 0xa5cb1ca05e96265aULL, 0xc8e0c59ad7cbb6c4ULL },
+        { IQ3XXS, IQ4XS,  1, false, false, 0xacb60c9ca49ad832ULL, 0x2fc9ab9e7996891aULL, 0x463d2d1cc1b4f3faULL },
+        { IQ3XXS, IQ4XS,  4, false, false, 0x85ed6f8f603f5f5cULL, 0x2feee7589b43d039ULL, 0x14eeca5e480466afULL },
+        { IQ2XS,  IQ4XS,  1, true,  true,  0x3ed66d9834b97125ULL, 0x5b1f611fb45ea244ULL, 0x80f451ef39fa1ed0ULL },
+        { IQ2XS,  IQ4XS,  4, true,  false, 0xf1eb00fcf3af77e8ULL, 0xa3db4a82102b0382ULL, 0x1c71789dac0b4ddfULL },
+        { IQ2XS,  IQ4XS,  1, false, false, 0xe6f445e7156260feULL, 0xe4cf9870d5d22a8cULL, 0xdc3a950ca2a3c745ULL },
+        { IQ2XS,  IQ4XS,  4, false, false, 0x24d25877d7e56696ULL, 0x91b4110b0cef280bULL, 0xb867cf7e8feb529cULL },
+    };
+    std::vector<uint32_t> rcp_tbl(1u << 23);   // exact 1/x: quant() takes its closed form here (d a power of two)
+    for (uint32_t m = 0; m < (1u << 23); ++m) { const float r = 1.0f / value(0x3f800000u | m); rcp_tbl[m] = bits(r); }
+    mufu_tables mt{};
+    mt.rcp = rcp_tbl.data();
+    std::vector<RowInput> rin(2);
+    std::vector<uint8_t> recs;
+    for (const Golden & G : gold) {
+        Layout L{};
+        req(make_layout(G.gt, G.dt, L) && L.rec == synth::record_bytes(G.gt, G.dt), "Gate E layout");
+        recs.resize(8 * L.rec);
+        synth::records(G.gt, G.dt, recs.data(), synth::SEED ^ (uint64_t(G.gt) << 8) ^ uint64_t(G.dt));
+        const size_t rbg = row_bytes(G.gt, NBG), rbd = row_bytes(G.dt, NBD);
+        for (bool clean : { false, true }) {
+            if (clean && !G.clean) break;
+            uint64_t s = synth::SEED, hg = synth::FNV0, hu = synth::FNV0, hd = synth::FNV0;
+            std::vector<float> x((size_t)G.T * D), xh((size_t)G.T * 8 * F), go((size_t)G.T * 8 * F), uo((size_t)G.T * 8 * F), dout((size_t)G.T * 8 * D);
+            std::vector<int32_t> ids((size_t)G.T * 8);
+            Q8 qx[D / 32], qh[F / 32];
+            for (int c = 0; c < 6; ++c) {
+                synth::acts(x.data(), G.T * D, s);
+                for (int t = 0; t < G.T; ++t) synth::perm8(&ids[(size_t)t * 8], s);
+                synth::acts(xh.data(), G.T * 8 * F, s);
+                for (int t = 0; t < G.T; ++t) {
+                    for (int b = 0; b < D / 32; ++b) { quant(x.data() + (size_t)t * D + 32 * b, qx[b], mt); req((qx[b].d & 0x3ff) == 0, "Gate E exact quantisation"); }
+                    prepare(rin[0], qx, NBG);
+                    for (int k = 0; k < 8; ++k) {
+                        const uint8_t * rec = recs.data() + (size_t)ids[t * 8 + k] * L.rec;
+                        float * g = go.data() + ((size_t)t * 8 + k) * F, * u = uo.data() + ((size_t)t * 8 + k) * F;
+                        if (clean) for (int i = 0; i < F; ++i) { g[i] = row_gu<true>(G.gt, rec + i * rbg, &rin[0], G.moe); u[i] = row_gu<true>(G.gt, rec + L.gsz + i * rbg, &rin[0], G.moe); }
+                        else { row_task(true, G.gt, rec, rbg, F, &rin[0], qx, G.moe, g); row_task(true, G.gt, rec + L.gsz, rbg, F, &rin[0], qx, G.moe, u); }
+                        for (int b = 0; b < F / 32; ++b) quant(xh.data() + ((size_t)t * 8 + k) * F + 32 * b, qh[b], mt);
+                        prepare(rin[1], qh, NBD);
+                        float * o = dout.data() + ((size_t)t * 8 + k) * D;
+                        if (clean) for (int i = 0; i < D; ++i) o[i] = row_dn<true>(G.dt, rec + 2 * L.gsz + i * rbd, &rin[1], G.moe);
+                        else row_task(false, G.dt, rec + 2 * L.gsz, rbd, D, &rin[1], qh, G.moe, o);
+                    }
+                }
+                hg = synth::fnv1a(hg, go.data(), go.size() * 4);
+                hu = synth::fnv1a(hu, uo.data(), uo.size() * 4);
+                hd = synth::fnv1a(hd, dout.data(), dout.size() * 4);
+            }
+            if (hg != G.g || hu != G.u || hd != G.d) {
+                fprintf(stderr, "FAIL Gate E %d/%d T=%d %s %s: gate 0x%016llx up 0x%016llx down 0x%016llx, GB10 0x%016llx 0x%016llx 0x%016llx\n", G.gt, G.dt, G.T,
+                        G.moe ? "moe" : "4w", clean ? "cleaned" : "fast", (unsigned long long)hg, (unsigned long long)hu, (unsigned long long)hd,
+                        (unsigned long long)G.g, (unsigned long long)G.u, (unsigned long long)G.d);
+                exit(2);
+            }
+        }
+        printf("Gate E %d/%d T=%d %s order: gate, up and down rows equal the GB10's (%s)\n", G.gt, G.dt, G.T, G.moe ? "one-warp MoE" : "four-warp",
+               G.clean ? "fast and cleaned" : "fast");
+    }
+    printf("Gate E (IQ rows against GB10 digests): passed\n");
+}
+
 int main(int argc, char ** argv) {
     if (argc >= 5 && strcmp(argv[1], "rowdigest") == 0) {
         return cmd_rowdigest(argv[2], atoi(argv[3]), atoi(argv[4]));
     }
     test_kt_header();
     test_row_kernels();
+    test_synth_digest();
     test_offline_pool();
     printf("ALL test_kt GATES PASSED\n");
     return 0;

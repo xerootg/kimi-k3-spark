@@ -1,0 +1,22 @@
+Fri Dec 18 09:41:14 AM UTC 2026
+check fr-l5-moe-t1.bin (types 17/17/18, one-warp MoE order, AVX2/VNNI rows): 40 cases T=1, 320 rows, 0 rows differ (0 values), 1606.1 us per case, 0 row tasks redone with cleans
+check fr-l5-moe-t4.bin (types 17/17/18, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 6310.4 us per case, 0 row tasks redone with cleans
+check fr-l5-4w-t4.bin (types 17/17/18, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 6386.4 us per case, 0 row tasks redone with cleans
+check fr-l5-moe-t4.bin (types 17/17/18, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 72717.2 us per case, 0 row tasks redone with cleans
+check fr-l5-moe-t1.bin (types 17/17/18, one-warp MoE order, AVX2/VNNI rows): 40 cases T=1, 320 rows, 0 rows differ (0 values), 1900.6 us per case, 0 row tasks redone with cleans
+check fr-l11-moe-t1.bin (types 18/18/23, one-warp MoE order, AVX2/VNNI rows): 40 cases T=1, 320 rows, 0 rows differ (0 values), 1752.6 us per case, 0 row tasks redone with cleans
+check fr-l11-moe-t4.bin (types 18/18/23, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 6347.9 us per case, 0 row tasks redone with cleans
+check fr-l11-4w-t4.bin (types 18/18/23, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 6451.7 us per case, 0 row tasks redone with cleans
+check fr-l11-moe-t4.bin (types 18/18/23, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 61737.3 us per case, 0 row tasks redone with cleans
+check fr-l11-moe-t1.bin (types 18/18/23, one-warp MoE order, AVX2/VNNI rows): 40 cases T=1, 320 rows, 0 rows differ (0 values), 1855.4 us per case, 0 row tasks redone with cleans
+check fr-l12-moe-t1.bin (types 17/17/23, one-warp MoE order, AVX2/VNNI rows): 40 cases T=1, 320 rows, 0 rows differ (0 values), 1503.3 us per case, 0 row tasks redone with cleans
+check fr-l12-moe-t4.bin (types 17/17/23, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 6270.5 us per case, 0 row tasks redone with cleans
+check fr-l12-4w-t4.bin (types 17/17/23, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 5900.0 us per case, 0 row tasks redone with cleans
+check fr-l12-moe-t4.bin (types 17/17/23, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 62616.9 us per case, 0 row tasks redone with cleans
+check fr-l12-moe-t1.bin (types 17/17/23, one-warp MoE order, AVX2/VNNI rows): 40 cases T=1, 320 rows, 0 rows differ (0 values), 1739.8 us per case, 0 row tasks redone with cleans
+check fr-l44-moe-t1.bin (types 17/17/23, one-warp MoE order, AVX2/VNNI rows): 40 cases T=1, 320 rows, 0 rows differ (0 values), 1513.3 us per case, 0 row tasks redone with cleans
+check fr-l44-moe-t4.bin (types 17/17/23, one-warp MoE order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 7033.1 us per case, 0 row tasks redone with cleans
+check fr-l44-4w-t4.bin (types 17/17/23, four-warp order, AVX2/VNNI rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 6044.2 us per case, 0 row tasks redone with cleans
+check fr-l44-moe-t4.bin (types 17/17/23, one-warp MoE order, scalar reference rows): 10 cases T=4, 320 rows, 0 rows differ (0 values), 62882.5 us per case, 0 row tasks redone with cleans
+check fr-l44-moe-t1.bin (types 17/17/23, one-warp MoE order, AVX2/VNNI rows): 40 cases T=1, 320 rows, 0 rows differ (0 values), 1750.3 us per case, 0 row tasks redone with cleans
+Fri Dec 18 09:42:07 AM UTC 2026

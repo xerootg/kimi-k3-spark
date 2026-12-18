@@ -1,6 +1,13 @@
-# f53s: GLM-5.3-Flash expert server for the NUCs (window nd)
+# f53s and f53q: GLM-5.3-Flash expert servers for the remote expert tier
 
-`f53s.cpp` computes GLM-5.3-Flash routed expert rows on a NUC's CPU with the GB10's arithmetic, bit for bit, for
+**f53s is retired; `f53q` is the expert server.** f53q serves the same UD-Q2_K_XL records (IQ2_XS / IQ3_XXS / IQ4_XS,
+all 42 Q2 expert layers, see "f53q UD-Q2_K_XL types" below) bit for bit, and is faster (8 pairs 1.57 ms
+against 1.81 ms). `f53s.cpp` is removed; it stays in git history (last on main at bbea38d), and the
+f53s sections below are kept as the history of the row kernels f53q builds on, with their evidence directories.
+
+## f53s (window nd, retired)
+
+`f53s.cpp` computes GLM-5.3-Flash routed expert rows on a remote box's CPU with the GB10's arithmetic, bit for bit, for
 the batched remote expert tier (`LLAMA_EXPERT_STORE_REMOTE_COLS=1`, see docs/experiments.md "NUC distribution,
 batched across streams"). It covers Flash's 39 regular expert layers (gate/up IQ2_XS 4096x2048, down IQ3_XXS
 2048x4096, SwiGLU clamped at 10); layers 11, 12 and 44 (IQ4_XS down: the GB10 takes its small-K path) and the MTP
@@ -21,7 +28,7 @@ row bit for bit (`F53_MUFU` names the verified GB10 rcp/ex2p/ex2n tables). `ndcl
 over the wire against a running server.
 
 Serve: `f53s serve <records.bin> <records.idx> <port>` with the box's records (gate|up|down, 8,060,928 bytes each)
-and an index of `gid offset` lines (gid = layer * 288 + expert); `mkown.py` writes both from the Spark's store, and
+and an index of `gid offset` lines (gid = layer * 288 + expert); `mkown.py` writes both from the GPU host's store, and
 the engine's `LLAMA_EXPERT_STORE_REMOTE_SET` file. Env: `F53_MUFU` (required), `F53_CPUS` (the caller takes the
 first, workers the rest), `F53_SPIN_US` (idle spin before futex sleep). The tables are read into locked anonymous
 memory (a file mapping is page cache, which loading 30 GB of records evicts, and the first requests then take major
@@ -36,7 +43,7 @@ per block replace the six-`hadd` tree, and the grid rows are scalar loads put to
 selects `fast_row2` (one transposed `hadd` tree per block instead of sixteen horizontal sums), `F53_ROW=1` the
 original `fast_row`. Evidence: `docs/evidence/glm-windows-2026-10-30/nuc-batched/f53s-fast/`.
 
-On nuc2, p50 per pair, deployed `f53s4` (= `fast_row2`) against `fast_row3`, `f53s bench recs8-l5.bin`:
+On one box (box-b), p50 per pair, deployed `f53s4` (= `fast_row2`) against `fast_row3`, `f53s bench recs8-l5.bin`:
 
 | CPUs | 1 pair | 8 pairs (per pair) |
 |---|---|---|
@@ -52,9 +59,9 @@ rest of a pair (MUFU SwiGLU, quantisation, the pool) is about 10 % on one core. 
 one element per cycle on the P-cores, three to four times slower on the E-cores), and a 512 KiB table of signed
 IQ2_XS rows lands in L2 and is slower than the GFNI signs.
 
-State (window nuc5, 2026-11-10): on the production configuration (five batch-invariant slots) the tier is byte-exact
+State (2026-11-10): on the production configuration (five batch-invariant slots) the tier is byte-exact
 with patch 0067 (the engine sends magic `0x4E450000` in batch-invariant mode and the server then sums each row in the
-one-warp MoE order) and adds +2.0-3.3 % at four clients and +3.3-3.5 % at five for about 50-60 W of NUC package power. It
+one-warp MoE order) and adds +2.0-3.3 % at four clients and +3.3-3.5 % at five for about 50-60 W of box package power. It
 stays off in production; see docs/experiments.md "NUC expert tier on five batch-invariant slots". The column split
 the tier is built on (`LLAMA_EXPERT_STORE_SPLIT_COLS=1`, from three columns) is in production without the boxes
 since 2026-11-10 (argo-things #176). The evidence
@@ -81,18 +88,18 @@ f53q serve <records.bin> <records.idx> <port>
 ```
 
 Against the GB10 (`flashrow_q4.cpp`, 8 records each of layers 5, 11, 12, T = 4): 0 of 320 rows differ for every
-type combination in both orders, fast and scalar rows alike. On nuc2 with the deployed cores, eight pairs take
+type combination in both orders, fast and scalar rows alike. On box-b with the deployed cores, eight pairs take
 239-285 us per pair (64-65 GB/s of records, near the box's streaming rate); one P-core 0.87-1.13 ms per pair.
 Evidence and the full table: `docs/evidence/glm-windows-2026-10-30/nuc-q4/`.
 
 ## f53q prompt batches: one record, many tokens (2026-12-03)
 
-For a prompt, one layer gives each NUC expert tens of tokens (a 2048-token batch, 8 of 288 experts: about 57 per
+For a prompt, one layer gives each remote expert tens of tokens (a 2048-token batch, 8 of 288 experts: about 57 per
 expert on average). The single-token path re-reads and re-decodes the record for every token. The prompt-batch path
 decodes each weight block once per 16 tokens, for 4 rows at a time, and then runs every token's integer dot and float
 steps against it. Each token's row is bit-identical to the single-token row: the integer dot is exact, and the float
 sequence of each (token, row) is the same statements in the same order. Only independent statements of other tokens and
-rows are interleaved. Under batch-invariant decode the Spark computes prompt tokens with the same one-warp MoE kernel
+rows are interleaved. Under batch-invariant decode the GPU host computes prompt tokens with the same one-warp MoE kernel
 order as decode tokens, so "equal to the single-token row" is the exactness target.
 
 ### Wire format: prompt batch (magic 0x4E460000)
@@ -131,7 +138,7 @@ Semantics:
 - Memory: the server grows its input, pair and reply buffers to the largest request seen (at the limits about 32 MB
   of inputs, 128 KB of pairs, 256 MB of rows, plus 36 MB of per-token state) and keeps them.
 
-### Gates (nuc2, `docs/evidence/glm-windows-2026-10-30/nuc-q4/multitok/`)
+### Gates (box-b, `docs/evidence/glm-windows-2026-10-30/nuc-q4/multitok/`)
 
 - `f53q check` against the GB10 rows: still 0 of 320 rows differ for all three type mixes, both orders, fast and
   scalar rows (`nuc2-mt.log`).
@@ -172,10 +179,10 @@ huge pages (this also applies to the single-token path, which the GB10 check cov
 layers) keep the simpler token loop. Tile sizes are build options (`-DF53_MT_R=4 -DF53_MT_TQ=16`, the best of R in
 {1, 2, 4, 8} x TQ in {8, 16, 32}).
 
-## f53q MMQ order: the Spark's own prefill (2026-12-04)
+## f53q MMQ order: the GPU host's own prefill (2026-12-04)
 
 Above `MMVQ_MAX_BATCH_SIZE` = 8 tokens a `MUL_MAT_ID` on the GB10 runs the MMQ tile kernels (`ggml_cuda_mul_mat_q`),
-not the decode kernels whose order the prompt-batch path above reproduces, so a prompt batch the Spark computes
+not the decode kernels whose order the prompt-batch path above reproduces, so a prompt batch the GPU host computes
 itself sums each element in another order. The wire magic `0x4E470000` selects that order in `serve`, `F53_ORDER=mmq`
 selects it in `benchmt`, and `checkmmq` compares it byte for byte with the GB10 (`check` and `bench` keep the decode
 orders). Read from `ggml/src/ggml-cuda/mmq.cu`, `mmq.cuh`, `mmq-load-tiles.cuh`, `mmq-vec-dot.cuh`, `quantize.cu`
@@ -255,10 +262,10 @@ whose launch the GPU itself could not run (100 x the down matrix's tiles above 2
 times K blocks at 2^30 or more, its assert) drops the connection. With 17 or more channels the launch is tiled and z
 and rank do not change any row; they are carried so that the small launches are exact too.
 
-### Gates (nuc2, `docs/evidence/glm-windows-2026-10-30/nuc-q4/mmq/`)
+### Gates (box-b, `docs/evidence/glm-windows-2026-10-30/nuc-q4/mmq/`)
 
 GB10 reference: `flashrow_mmq.cpp` (8 records each of layers 5, 11, 12, T in {9, 16, 64, 300, 2048}, K in {2, 3, 4, 8},
-deterministic run to run), 18 dumps on nuc2 in `~/f53q/mmq/` (MD5SUMS). `f53q checkmmq <recs8> <gate_type>
+deterministic run to run), 18 dumps on box-b in `~/f53q/mmq/` (MD5SUMS). `f53q checkmmq <recs8> <gate_type>
 <down_type> <dump>` runs each case's sampled tokens through the multi-token path in the MMQ order (T from the dump, 8
 channels, z = record index) and compares every byte.
 
@@ -286,7 +293,7 @@ The MMQ order is the cheaper one to reproduce: each element is one chain of exac
 tokens and no horizontal reduction or butterfly is emulated. At T = 1 it is about twice as slow as the MoE order
 (one token fills one of eight lanes); the GB10 never takes MMQ below 9 tokens.
 
-Open on the engine side: the Spark does not send 0x4E470000 yet. To use it, it sends the ubatch's token count as T,
+Open on the engine side: the GPU host does not send 0x4E470000 yet. To use it, it sends the ubatch's token count as T,
 its launch's channel count as nch, the expert's channel as z and each token's rank, and computes the remote experts' rows
 for the same launch it would have run.
 
@@ -321,3 +328,63 @@ Pass A weight compiler (`docs/WEIGHT_COMPILER.md`): `UD-IQ3_KT` (`154/154`, `9,8
 - **`154/155` decode-once speedup (`bench` / `benchmt` on 12 AVX-VNNI threads):** `bench moe k=8 ntok=1` `1,196 us/pair`
   (`9.02 GB/s`); `benchmt` at `T = 64` reaches `4,408 tokens/s/record` (`6.25x` speedup over single-token) in MoE order
   and `5,657 tokens/s/record` (`8.16x` speedup) in MMQ order.
+
+## f53q UD-Q2_K_XL types: IQ2_XS, IQ3_XXS and IQ4_XS (2026-12-18)
+
+`f53q.cpp` now serves every routed-expert layer of GLM-5.3-Flash UD-Q2_K_XL that the engine can send, in one server
+with the typed index (the retired f53s covered only the 39 regular layers and has no type column):
+
+| layers | gate / up | down | record |
+|---|---|---|---|
+| 3-10, 13-43 | IQ2_XS (17) | IQ3_XXS (18) | 8,060,928 B |
+| 11 | IQ3_XXS (18) | IQ4_XS (23) | 10,878,976 B |
+| 12, 44 | IQ2_XS (17) | IQ4_XS (23) | 9,306,112 B |
+
+Layer 45 is the MTP layer (Q2_K / Q3_K); production runs no MTP and the routing trace never selects it, so it is not
+served. `mkown_q4.py` writes Q2 sets (it skips layer 45), and weight-link's `supports_f53q_record` accepts the three
+pairs.
+
+- **Rows.** `vec_dot_iq2_xs_q8_1`, `vec_dot_iq3_xxs_q8_1` and `vec_dot_iq4_xs_q8_1` have 8 virtual threads per
+  256-value block (slot j = sub-block j), the same thread loop and reduction as the KT types, in both the four-warp and
+  the one-warp MoE order. Per block the 8 sub-blocks are unpacked to unsigned bytes `w + 128` (grid rows with the
+  ksigns signs, from GFNI `gf2p8affineqb` when built in, else the `ksigns64` table; IQ4_XS through `pshufb` of
+  `kvalues_iq4nl`), one `vpdpbusd` per sub-block meets the activations as they are, and `128 * sum(y)` comes off per
+  16-value half: the integer half sums are the vec_dot's, so the activation value `-128` needs no special path. The
+  scale formulas are the vec_dot's in integers (C truncating division); the float part is `d = half(d) * d8`,
+  `tmp = fma(d, sumi, tmp)`. The scalar reference is `g53exact::dot` per CUDA vec_dot call. The decode-once
+  multi-token rows (`0x4E460000` prompt batches) unpack each block once per 16 tokens and 4 rows. There is no MMQ
+  order for these types: an MMQ-order prompt batch (`0x4E470000`) gets NaN rows for IQ pairs, and the engine sends
+  that order only for K-quant experts.
+- **GPU reference.** `flashrow.cpp` (this directory) is `flashrow_q4.cpp` for any type pair, plus a `synth` mode:
+  synthetic records and activations whose quantisation is exact (each 32-value block's amax is `127 * 2^k`, so
+  `quantize_q8_1` gives `d = 2^k` without a MUFU table), each matrix its own MUL_MAT_ID, FNV-1a digests of every
+  gate, up and down row. `test_kt` Gate E recomputes those digests offline with the same generator (`synth_rows.h`),
+  so CI checks the IQ rows against the GB10 on every push.
+
+### Gates (evidence: `docs/evidence/glm-windows-2026-10-30/f53q-q2/`)
+
+- **CI (`test_kt.sh`, Gate E):** the GB10 digests from fork `189831ec` (one-warp MoE order under
+  `GGML_CUDA_BATCH_INVARIANT=1 GGML_CUDA_BI_FUSE=1`, T = 1 and 4; four-warp order T = 1 and 4) for all three type
+  pairs, fast and cleaned rows, in three builds: AVX2 (the `ksigns64` table), AVX2 + GFNI (the `gf2p8affineqb` sign
+  masks; runs on any runner with GFNI) and AVX-VNNI + GFNI (the production build); Gate B scalar reference against the SIMD rows (single-token and
+  multi-token, `-128` activations included) and Gate C pool exactness with 0 allocations, for the IQ types too.
+- **Real records (8 experts of layers 5, 11, 12 and 44 from the production store, GB10 `flashrow` dumps; `check.log`):**
+  `f53q check`, 0 of 320 rows differ in every file: one-warp MoE order T = 1 (40 cases) and T = 4, four-warp order
+  T = 4, scalar reference rows and always-cleaned rows. `checkmt` (multi-token against single-token, both orders):
+  0 differing bytes of 5,862 rows per type pair.
+- **Over the wire (`wire_q2.py` against `f53q serve`, `wire.log`):** 2,560 single-token rows (magic `0x4E450000`) and
+  2,560 prompt-batch rows (`0x4E460000`) of the four layers' dumps, 0 differ from the GB10; 160 MMQ-order rows all NaN.
+
+### Bench (one box, 12 cpus `F53_CPUS=0-11`, MoE order, `bench.log`)
+
+| records | single token, k = 8, per pair | k = 1 | T = 8 per record | T = 64 per record | tokens/s/record at T = 64 |
+|---|---|---|---|---|---|
+| IQ2_XS / IQ3_XXS (8.06 MB) | 197 us (41 GB/s) | 176 us | 811 us | 5.39 ms | 11,878 (2.35x) |
+| IQ3_XXS / IQ4_XS (10.88 MB) | 202 us (54 GB/s) | 181 us | 766 us | 5.25 ms | 12,181 (2.45x) |
+| IQ2_XS / IQ4_XS (9.31 MB) | 188 us (50 GB/s) | 162 us | 783 us | 5.53 ms | 11,565 (2.15x) |
+| Q4_K / Q5_K (15.20 MB), same binary and run | 204 us (74 GB/s) | 138 us | 720 us | 5.06 ms | 12,660 (2.59x) |
+
+A Q2 pair costs about what a Q4 pair does: the Q4 rows stream at the box's memory rate, the IQ rows are compute-bound
+(grid lookups and the unpack), at half the bytes. On the regular layers f53q is faster than f53s's `fast_row3`, same
+cpus and run (`f53s-vs-f53q.log`): 8 pairs 1.57 ms against 1.81 ms, one pair 176 us against 179-215 us. f53q
+therefore replaces f53s for the Q2 model too.

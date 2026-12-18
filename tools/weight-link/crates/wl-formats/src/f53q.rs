@@ -50,6 +50,9 @@ fn supports_f53q_record(spec: &LayerSpec) -> bool {
             | (QuantType::Iq3Kt, QuantType::Iq4Kt)
             | (QuantType::Iq4Kt, QuantType::Iq4Kt)
             | (QuantType::Iq4Kt, QuantType::Iq3Kt)
+            | (QuantType::Iq2Xs, QuantType::Iq3Xxs)
+            | (QuantType::Iq2Xs, QuantType::Iq4Xs)
+            | (QuantType::Iq3Xxs, QuantType::Iq4Xs)
     )
 }
 
@@ -444,4 +447,32 @@ fn stream_ranges_atomic(
     fs::rename(&tmp, out_path)?;
     guard.disarm();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::supports_f53q_record;
+    use wl_core::{CoreError, LayerSpec, QuantType};
+
+    fn supported(gt: QuantType, dt: QuantType) -> Result<bool, CoreError> {
+        Ok(supports_f53q_record(&LayerSpec::new(
+            5,
+            Some(gt),
+            gt,
+            dt,
+            4096,
+            2048,
+        )?))
+    }
+
+    #[test]
+    fn f53q_records_cover_the_ud_q2_k_xl_type_pairs() -> Result<(), CoreError> {
+        assert!(supported(QuantType::Iq2Xs, QuantType::Iq3Xxs)?);
+        assert!(supported(QuantType::Iq2Xs, QuantType::Iq4Xs)?);
+        assert!(supported(QuantType::Iq3Xxs, QuantType::Iq4Xs)?);
+        assert!(supported(QuantType::Q4K, QuantType::Q5K)?);
+        assert!(!supported(QuantType::Q2K, QuantType::Q3K)?);
+        assert!(!supported(QuantType::Iq4Xs, QuantType::Iq3Xxs)?);
+        Ok(())
+    }
 }

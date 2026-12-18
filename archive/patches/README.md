@@ -1001,7 +1001,7 @@ still reads is evicted). The output never depends on the network. Single-token d
   the GPU by `flashreplay.cpp` in docs/evidence/glm-windows-2026-10-30/nuc-batched/).
 
 Wire: int32 hdr[68] { 0x4E440000|k, ntok, seq, layer, (gid, token) x 32 } + ntok x n_in f32; reply k x n_out f32 in
-request order. The NUC server is tools/glm53/flash/f53s.cpp. Requires `GGML_CUDA_MMVQ_EXACT_COLS=1`: the stock
+request order. The box server was tools/glm53/flash/f53s.cpp (retired; now f53q.cpp). Requires `GGML_CUDA_MMVQ_EXACT_COLS=1`: the stock
 multi-token MoE kernel has another reduction order, so without it the boxes' rows are not the Spark's (a warning is
 logged). Reproducible multi-stream bytes additionally need `LLAMA_PREFILL_ISOLATE=1` (0035), with or without the tier.
 Measured (docs/experiments.md, windows nd0-nd8): byte-identical tier on/off at N=2/4/8, +1.3-2.5 % at N=4, +4.0-4.2 %

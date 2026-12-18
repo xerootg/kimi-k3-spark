@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""f53q ownership for GLM-5.3-Flash (UD-Q4_K_XL and KT trellis stores): the box gets experts [x0, x1) of every
+"""f53q ownership for GLM-5.3-Flash (UD-Q4_K_XL, UD-Q2_K_XL and KT trellis stores): the box gets experts [x0, x1) of every
 covered expert layer of the store. Writes <name>.set (engine: "layer expert"), <name>.idx (f53q:
 "gid offset gate_type down_type" into <name>.bin) and <name>.dd (shell lines that stream the records in that order
 with O_DIRECT). Record sizes:
   Q4_K/Q4_K/Q5_K      15,204,352 B    UD-IQ3_KT    (154/154/154)  9,863,168 B
   Q5_K/Q5_K/Q6_K      18,415,616 B    UD-IQ3_4_KT  (154/154/155) 10,780,672 B
   Q4_K/Q4_K/Q6_K      16,318,464 B    UD-IQ4_KT    (155/155/155) 12,615,680 B
+  UD-Q2_K_XL: IQ2_XS/IQ2_XS/IQ3_XXS 8,060,928 B, IQ3_XXS/IQ3_XXS/IQ4_XS 10,878,976 B, IQ2_XS/IQ2_XS/IQ4_XS 9,306,112 B
+  (its MTP layer, Q2_K/Q2_K/Q3_K, is skipped)
 usage: mkown_q4.py <store.k3xs> <name> <x0> <x1>   (reads <store.k3xs>.json)"""
 import json
 import sys
 
-BLOCK = {12: 144, 13: 176, 14: 210, 154: 100, 155: 128}
-ROW_HDR = {12: 0, 13: 0, 14: 0, 154: 4, 155: 4}
+BLOCK = {12: 144, 13: 176, 14: 210, 17: 74, 18: 98, 23: 136, 154: 100, 155: 128}
+ROW_HDR = {12: 0, 13: 0, 14: 0, 17: 0, 18: 0, 23: 0, 154: 4, 155: 4}
 COMBOS = {
     (12, 12, 13), (13, 13, 14), (12, 12, 14),
+    (17, 17, 18), (18, 18, 23), (17, 17, 23),
     (154, 154, 154), (154, 154, 155), (155, 155, 155), (155, 155, 154),
 }  # gate, up, down types f53q serves
 

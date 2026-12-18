@@ -1,0 +1,38 @@
+Fri Dec 18 09:18:03 AM UTC 2026
+wrote 40 cases, T=1, types iq2_xs/iq3_xxs
+wrote 10 cases, T=4, types iq2_xs/iq3_xxs
+wrote 10 cases, T=4, types iq2_xs/iq3_xxs
+wrote 40 cases, T=1, types iq3_xxs/iq4_xs
+wrote 10 cases, T=4, types iq3_xxs/iq4_xs
+wrote 10 cases, T=4, types iq3_xxs/iq4_xs
+wrote 40 cases, T=1, types iq2_xs/iq4_xs
+wrote 10 cases, T=4, types iq2_xs/iq4_xs
+wrote 10 cases, T=4, types iq2_xs/iq4_xs
+wrote 40 cases, T=1, types iq2_xs/iq4_xs
+wrote 10 cases, T=4, types iq2_xs/iq4_xs
+wrote 10 cases, T=4, types iq2_xs/iq4_xs
+flashrow synth 17/18 T=1 cases=6: gate 0xbdaa93867c80080d up 0xd1c11214ccf8e59b down 0x80ee9df13e206a24
+flashrow synth 17/18 T=4 cases=6: gate 0xf8a42fa1f0cbbea2 up 0x900df075bb01da6d down 0xa6194e2579e18a62
+4w: flashrow synth 17/18 T=4 cases=6: gate 0x597cd021a334a00a up 0x7af8cfe4039f63f5 down 0x4465bd3fcdc34824
+flashrow synth 18/23 T=1 cases=6: gate 0x75a5beb3b946be4c up 0x34f9dfb6346e4e07 down 0x0bc87f87b04cdfa3
+flashrow synth 18/23 T=4 cases=6: gate 0x2e566c325dc93594 up 0xa5cb1ca05e96265a down 0xc8e0c59ad7cbb6c4
+4w: flashrow synth 18/23 T=4 cases=6: gate 0x85ed6f8f603f5f5c up 0x2feee7589b43d039 down 0x14eeca5e480466af
+flashrow synth 17/23 T=1 cases=6: gate 0x3ed66d9834b97125 up 0x5b1f611fb45ea244 down 0x80f451ef39fa1ed0
+flashrow synth 17/23 T=4 cases=6: gate 0xf1eb00fcf3af77e8 up 0xa3db4a82102b0382 down 0x1c71789dac0b4ddf
+4w: flashrow synth 17/23 T=4 cases=6: gate 0x24d25877d7e56696 up 0x91b4110b0cef280b down 0xb867cf7e8feb529c
+57398d7d4b27f896d4c996a9c66f4760  fr-l11-4w-t4.bin
+9077fec5698c2aa9d4f5a12a45b3b00b  fr-l11-moe-t1.bin
+9467e6f3fb3bb8d572c13d4e57943635  fr-l11-moe-t4.bin
+4a047411dc49494388214125052fc71d  fr-l12-4w-t4.bin
+a7785f38102ca15599b7979b2fe55e05  fr-l12-moe-t1.bin
+c10e49b8e0e46946e8f5c72829c53498  fr-l12-moe-t4.bin
+1f35c87131cf77a665edc72a13b1b0b9  fr-l44-4w-t4.bin
+102400c4e6b61c382cb2a5d2ac170720  fr-l44-moe-t1.bin
+952c26b4c871cc4eebdefe2e81a3f4ce  fr-l44-moe-t4.bin
+a416b4451df4e3285b21b4e2df54e1e8  fr-l5-4w-t4.bin
+1f706be69ca644d265a76d1b9e97eb6e  fr-l5-moe-t1.bin
+0d21ce649ce051a124748251974d3b4d  fr-l5-moe-t4.bin
+Fri Dec 18 09:18:20 AM UTC 2026
+4w: flashrow synth 17/18 T=1 cases=6: gate 0xec200da9a1eb41ba up 0xb87a9d6f10d20284 down 0x1ed21afcfeb50422
+4w: flashrow synth 18/23 T=1 cases=6: gate 0xacb60c9ca49ad832 up 0x2fc9ab9e7996891a down 0x463d2d1cc1b4f3fa
+4w: flashrow synth 17/23 T=1 cases=6: gate 0xe6f445e7156260fe up 0xe4cf9870d5d22a8c down 0xdc3a950ca2a3c745
