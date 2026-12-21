@@ -3322,3 +3322,47 @@ one-warp MoE order (T = 1 and 4) and the four-warp order, fast, cleaned and scal
 differ; CI now checks GB10 digests of synthetic IQ rows (test_kt Gate E). One box, 12 cpus: 188-202 us per pair at
 8 pairs (Q4_K/Q5_K 204 us in the same run; f53s 227 us), 11,600-12,200 tokens/s/record at T = 64. Evidence:
 [f53q-q2/](evidence/glm-windows-2026-10-30/f53q-q2/).
+
+**Multi-stream decode: only single-token passes use the split GEMV and the remote tier (2026-12-21, window `msab`, fork
+`028082ef8`).** A read-only audit of 26.5 h of the glm53-spark production log (summarised in the evidence; the raw log
+is not archived) found 159,295 split passes (early lookups / 46) against 566k generated tokens and pass times of
+76 / 185 / 254 / 302 ms with 1-4 streams at 64k-350k context. Cause in the source: `get_split_map()` returns nullptr
+for a 2..8-token pass while the remote tier is on without `LLAMA_EXPERT_STORE_REMOTE_COLS=1`, and a 2-token pass is
+below `LLAMA_EXPERT_STORE_SPLIT_COLS_MIN=3`. The C4 canary sends one prompt to all four streams, so its union of
+experts is one stream's. The window ran the production image (`028082ef8ec5-gf1c047a` in docker, the glm53-spark env
+and args) with distinct prompts: six short coding prompts and four ~19k-token source-code prompts, 1/2/3/4 streams of
+96 tokens, md5 of every stream against its first alone answer and the golds. Legs: P = production (bank 60000 MiB +
+the remote tier), N78 = bank 78000 MiB without the remote tier, R = P + `REMOTE_COLS=1`, then P twice more (within
+1.5 % of the first run on the short prompts; 19k context 2: 133 / 137 ms). Pass time in ms, median; in brackets the
+aggregate tok/s over the round's wall time, prompt-cache restore included:
+
+| streams | P | N78 | R |
+|---|---|---|---|
+| same prompt, 4 | 92 [41.7] | 129 [30.3] | 143 [27.4] |
+| distinct 1 | 63 [14.3] | 67 [14.2] | 79 [12.0] |
+| distinct 2 | 146 [13.0] | 102 [19.0] | 139 [13.9] |
+| distinct 3 | 182 [15.8] | 114 [24.9] | 137 [20.6] |
+| distinct 4 | 213 [17.8] | 134 [28.4] | 160 [23.5] |
+| 19k context 2 | 133 [14.9] | 104 [19.0] | 128 [15.4] |
+| 19k context 4 | 193 [20.1] | 137 [27.8] | 160 [23.8] |
+
+The single stream decodes at 15.8 / 15.0 / 12.7 tok/s on the distinct prompts. Every leg is gold on every round
+(`ce2fc95752`, 16k `145c14aa8b`, all distinct answers), at every bank size and concurrency. **In production shape a
+pass with four distinct streams costs 2.3x the same-prompt pass.** The leg's own counters show the path: P logged
+112,098 early lookups by its last stats print, about 2,437 split passes, against 2,675 single-stream decode passes in
+the leg; its 2,048 multi-column passes (6,656 tokens) made no remote posts (87,646 layers with remote candidates over
+the same span is 36 of the 46 layers per split pass). The cost follows the store's misses, not the context (19k pairs
+133 against 146 ms): with a bank that serves 96 % of the lookups the 2-stream pass, on the plain path in both legs,
+drops from 146 to 102 ms; 3 and 4 streams, which also move to split-columns without the remote tier, take 114 / 134 ms
+there. `REMOTE_COLS=1` serves the 3..8-column passes from the boxes, bit-exact: 137 / 160 ms (60,887 layers with
+remote candidates, about 41 of 46 in each of the leg's 1,472 three- and four-column passes); but the single-token
+passes stay local (pass 63 -> 70 ms, distinct alone 63 -> 79 ms, 19k alone 65 -> 89 ms), 2-token passes are not
+covered, and its posts carry 6.6 rows and take 2.0 ms on the NUCs and 1.45 ms on evo-1 (1,123 and 843 requests short on
+the NUCs, rows read locally, 0 slots lost). The same prompt on four streams fits the layouts of the three paths: 92 ms
+on the plain path production uses for multi-column passes (63 ms plus one stream's misses: a record is shared by its
+columns), 129 ms on split-columns and 143 ms on the batched remote tier (one launch per column). **Next:** let
+2..8-column passes use the single-token remote wire (one pair per expert and column, spread over the boxes) with
+`SPLIT_COLS_MIN=2`, and measure it: the N78 column (102-134 ms) is what a bank with few misses does on the other two
+paths. **Canary rule from this window: a multi-client leg needs distinct prompts.** The four 19k prompts read at
+230-239 tok/s (78-85 s each). glm53-spark was at 0 for 51 min and came back gold (three runs, 15.4-15.9 tok/s).
+Evidence: [msab/](evidence/glm-windows-2026-10-30/msab/).

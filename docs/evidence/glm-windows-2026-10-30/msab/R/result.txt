@@ -1,0 +1,13 @@
+health_after_s=28.500630002 healthy=1 memavail_mib=23748 bank=60000 remote=/srv/glm-5.3-flash/kt/evo-pool-2026-12-19/remote-v3-w2.conf extra='LLAMA_EXPERT_STORE_REMOTE_COLS=1'
+driver rc=0
+SUMMARY {"test": "S1", "rounds": 1, "pass_ms_med": 70.4, "per_stream_tps_med": 14.21, "agg_tps_med": 13.98, "pass_ms_min": 70.4, "pass_ms_max": 70.4, "errors": 0}
+SUMMARY {"test": "S4", "rounds": 1, "pass_ms_med": 142.8, "per_stream_tps_med": 7.0, "agg_tps_med": 27.44, "pass_ms_min": 142.8, "pass_ms_max": 142.8, "errors": 0}
+SUMMARY {"test": "D1", "rounds": 6, "pass_ms_med": 79.0, "per_stream_tps_med": 12.66, "agg_tps_med": 11.96, "pass_ms_min": 73.4, "pass_ms_max": 83.2, "errors": 0}
+SUMMARY {"test": "D2", "rounds": 3, "pass_ms_med": 139.4, "per_stream_tps_med": 7.3, "agg_tps_med": 13.9, "pass_ms_min": 122.3, "pass_ms_max": 140.4, "errors": 0}
+SUMMARY {"test": "D3", "rounds": 2, "pass_ms_med": 137.4, "per_stream_tps_med": 7.25, "agg_tps_med": 20.63, "pass_ms_min": 136.5, "pass_ms_max": 138.4, "errors": 0}
+SUMMARY {"test": "D4", "rounds": 4, "pass_ms_med": 159.5, "per_stream_tps_med": 6.24, "agg_tps_med": 23.5, "pass_ms_min": 158.1, "pass_ms_max": 160.7, "errors": 0}
+SUMMARY {"test": "L1", "rounds": 4, "pass_ms_med": 88.7, "per_stream_tps_med": 11.29, "agg_tps_med": 10.56, "pass_ms_min": 81.2, "pass_ms_max": 113.9, "errors": 0}
+SUMMARY {"test": "L2", "rounds": 3, "pass_ms_med": 128.0, "per_stream_tps_med": 7.81, "agg_tps_med": 15.39, "pass_ms_min": 123.1, "pass_ms_max": 146.2, "errors": 0}
+SUMMARY {"test": "L3", "rounds": 2, "pass_ms_med": 136.0, "per_stream_tps_med": 7.34, "agg_tps_med": 21.34, "pass_ms_min": 135.9, "pass_ms_max": 136.1, "errors": 0}
+SUMMARY {"test": "L4", "rounds": 2, "pass_ms_med": 160.3, "per_stream_tps_med": 6.22, "agg_tps_med": 23.84, "pass_ms_min": 160.1, "pass_ms_max": 160.5, "errors": 0}
+MD5GATE {"leg": "R", "result": "PASS", "vs_reference": [], "vs_gold": []}
