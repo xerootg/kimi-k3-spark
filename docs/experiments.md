@@ -3345,17 +3345,19 @@ golds. Legs: P = production (bank 60000 MiB + the remote tier), N78 = bank 78000
 | 19k context 4 | 193 [20.1] | 137 [27.8] | 160 [23.8] |
 
 Every leg is gold on every round (`ce2fc95752`, 16k `145c14aa8b`, all distinct answers), at every bank size and
-concurrency. **In production shape a pass with four distinct streams costs 2.3x the same-prompt pass**, and the leg's own
-counters show why: 112,098 early lookups = 2,437 split passes for the 2,688 single-stream tokens of that leg; the
-6,656 multi-stream tokens never reach the split or the boxes (R, which serves its 3..8-column passes, counts 146,370). The cost is the multi-column pass's misses waiting on the store,
-not the context (19k pairs 133 against 146 ms): with a bank that serves 96.2 % of the lookups the same passes take
-102 / 114 / 134 ms, the single stream staying at 62-67 ms. `REMOTE_COLS=1` serves the 3..8-column passes from the boxes,
-bit-exact: 137 / 160 ms, but the single-token passes stay local (63 -> 70 ms, distinct alone 63 -> 79 ms), 2-token passes
-are not covered, and its posts carry 6.6 rows and take 2.0 ms on the NUCs and 1.45 ms on evo-1 (1,123 and 843 requests
-short on the NUCs, rows read locally, 0 slots lost). The same prompt on four streams is cheapest on the plain path (92 ms
-in P): it shares a record across its columns, where the split-columns and batched-remote paths launch one column at a
-time. **Next:** let 2..8-column passes use the single-token remote wire (one pair per expert and column, spread over
-the boxes) with `SPLIT_COLS_MIN=2`, and expect 2-4 distinct streams near the N78 numbers at unchanged single-stream
-speed. **Canary rule from this window: a multi-client leg needs distinct prompts.** The four 19k prompts read at
-230-239 tok/s. glm53-spark was at 0 for 51 min and came back gold (three runs, 15.4-15.9 tok/s). Evidence:
+concurrency. **In production shape a pass with four distinct streams costs 2.3x the same-prompt pass.** The leg's own
+counters show the path: 112,098 early lookups = 2,437 split passes, against 2,688 single-stream tokens generated in
+that leg, so its 6,656 multi-stream tokens never reach the split or the boxes (R, which serves its 3..8-column passes,
+counts 146,370). The cost is the multi-column pass's misses waiting on the store, not the context (19k pairs 133 against
+146 ms): with a bank that serves 96.2 % of the lookups the same passes take 102 / 114 / 134 ms and the single stream
+stays at 62-67 ms. `REMOTE_COLS=1` serves the 3..8-column passes from the boxes, bit-exact: 137 / 160 ms; but the
+single-token passes stay local (63 -> 70 ms, distinct alone 63 -> 79 ms), 2-token passes are not covered, and its posts
+carry 6.6 rows and take 2.0 ms on the NUCs and 1.45 ms on evo-1 (1,123 and 843 requests short on the NUCs, rows read
+locally, 0 slots lost). The same prompt on four streams fits the layouts of the three paths: 92 ms on the plain path
+production uses for multi-column passes (63 ms plus one stream's misses: a record is shared by its columns), 129 ms on
+split-columns and 143 ms on the batched remote tier (one launch per column). **Next:** let 2..8-column passes use the
+single-token remote wire (one pair per expert and column, spread over the boxes) with `SPLIT_COLS_MIN=2`, and expect
+2-4 distinct streams near the N78 numbers at unchanged single-stream speed. **Canary rule from this window: a
+multi-client leg needs distinct prompts.** The four 19k prompts read at 230-239 tok/s. glm53-spark was at 0 for 51 min
+and came back gold (three runs, 15.4-15.9 tok/s). Evidence:
 [msab/](evidence/glm-windows-2026-10-30/msab/).

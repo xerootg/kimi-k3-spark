@@ -67,9 +67,9 @@ Aggregate decode tok/s with distinct prompts: 2 streams 13.0 (P) / 19.0 (N78) / 
   96 % of the lookups brings the same passes to 102 / 114 / 134 ms with the single stream where it was.
 - `REMOTE_COLS=1` is exact and covers 3..8 columns, but leaves single-token passes local (63 -> 70 ms, distinct
   alone 63 -> 79 ms) and 2-token passes uncovered, and its posts are slow.
-- Same-prompt passes are cheapest on the path production does not use for them when they are distinct: the
-  plain path shares a record across columns, the split-columns and batched-remote paths launch one column at
-  a time.
+- The same prompt on four streams fits the layouts of the three paths: 92 ms on the plain path production
+  uses for multi-column passes (63 ms plus one stream's misses: a record is shared by its columns), 129 ms on
+  split-columns and 143 ms on the batched remote tier (one launch per column).
 - The 19k pairs end in the same question and answer alike, so they overlap more than real conversations; the
   short distinct prompts are the cleaner measure.
 
