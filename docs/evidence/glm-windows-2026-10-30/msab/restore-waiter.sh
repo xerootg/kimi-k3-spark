@@ -3,7 +3,7 @@
 # Waits for the window's DONE marker (or HARD_MIN minutes), removes any canary container, scales glm53-spark
 # back to 1 and verifies it. Logs to restore.log; prints RESTORE OK or RESTORE FAILED at the end.
 # Usage: restore-waiter.sh HARD_MIN
-LOG=${LOG:-/tmp/opencode/msab/restore.log}
+LOG=${LOG:-./restore.log}
 HARD_MIN=${1:-56}
 SPARK=${SPARK:-<user>@<spark-ip>}
 D=/srv/glm-5.3-flash/kt/msab-2026-12-21
@@ -29,11 +29,11 @@ R=""
 for i in $(seq 1 120); do
   R=$(ready); [ "$R" = "1" ] && break
   if [ "$i" = "30" ] || [ "$i" = "60" ]; then
-    # the token exchange can fail mid-chain: make sure the scale command itself went through, else use the control-plane node
+    # the token exchange can fail mid-chain: make sure the scale command itself went through
     CUR=$(kubectl -n kimi-k3 get deploy glm53-spark -o jsonpath='{.spec.replicas}' 2>/dev/null)
     if [ "$CUR" != "1" ]; then
-      echo "$(date -u +%T) spec.replicas=$CUR, rescaling via the fallback path"
-      kubectl -n kimi-k3 scale deploy/glm53-spark --replicas=1 2>&1 || ssh -o BatchMode=yes -o ConnectTimeout=15 <user>@<control-plane-ip> 'sudo -n /var/lib/rancher/rke2/bin/kubectl --kubeconfig /etc/rancher/rke2/rke2.yaml -n kimi-k3 scale deploy/glm53-spark --replicas=1' 2>&1
+      echo "$(date -u +%T) spec.replicas=$CUR, scaling again"
+      kubectl -n kimi-k3 scale deploy/glm53-spark --replicas=1 2>&1 || echo "$(date -u +%T) SCALE FAILED: scale glm53-spark to 1 by hand"
     fi
   fi
   sleep 5

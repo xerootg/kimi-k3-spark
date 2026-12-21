@@ -72,6 +72,7 @@ class Driver:
         self.ref_path = ref
         self.results = []      # measured rounds
         self.mismatch = []     # (test, prompt id, md5, ref)
+        self.failed = []       # rounds with an errored stream: the md5 gate fails on them
 
     # ---- one round: `prompts` concurrently, same body options
     def round(self, test, prompts, n_predict, cache_prompt, rnd, pid=None, measured=True):
@@ -122,6 +123,8 @@ class Driver:
                "prompt_n": pn, "prompt_ms": [round(x) for x in pms], "md5": md5s, "errors": errs}
         print(json.dumps(rec), file=self.out, flush=True)
         print(json.dumps(rec), flush=True)
+        if errs:
+            self.failed.append(rec)
         if errs or not measured:
             return rec
         self.results.append(rec)
@@ -164,9 +167,11 @@ class Driver:
                 continue
             for rec in by[test]:
                 gold_bad += [f"{test} round {rec['round']}: {m} != {g}" for m in rec["md5"] if m != g]
-        ok = not self.mismatch and not gold_bad
+        errored = sum(len(r["errors"]) for r in self.results) + sum(len(r["errors"]) for r in self.failed)
+        ok = not self.mismatch and not gold_bad and not errored
         print("MD5GATE " + json.dumps({"leg": self.leg, "result": "PASS" if ok else "FAIL",
-                                       "vs_reference": [list(x) for x in self.mismatch], "vs_gold": gold_bad}), flush=True)
+                                       "vs_reference": [list(x) for x in self.mismatch], "vs_gold": gold_bad,
+                                       "errored_streams": errored}), flush=True)
         return rows, ok
 
 
@@ -190,7 +195,7 @@ def main():
         d.test("S1", [["S"]], 1, 256, False)
         d.test("S4", [["S", "S", "S", "S"]], 1, 256, False)
     if "D16" in phases:
-        d.round("D16", [d.P["D16"]], 128, True, "warm", pid=["D16"])   # the 16k prefill, kept in the cache
+        d.round("D16", [d.P["D16"]], 128, True, "warm", pid=["D16"], measured=False)   # the 16k prefill, kept in the cache
         d.round("D16", [d.P["D16"]], 128, True, 1, pid=["D16"])
     if "DS" in phases:
         for i in range(len(SHORT)):
@@ -207,7 +212,7 @@ def main():
             print(json.dumps({"leg": a.leg, "long_prompt": i, "file": f, "tokens": n}), flush=True)
     if "WL" in phases:
         for i in range(len(LONG_FILES)):
-            d.round("L1", [d.P[f"l{i}"]], np_, True, "pre", pid=[f"l{i}"])     # the 20k-token prefill lives here
+            d.round("L1", [d.P[f"l{i}"]], np_, True, "pre", pid=[f"l{i}"], measured=False)   # the 20k-token prefill lives here
     if "LS" in phases:
         for i in range(len(LONG_FILES)):
             d.round("L1", [d.P[f"l{i}"]], np_, True, 1, pid=[f"l{i}"])
