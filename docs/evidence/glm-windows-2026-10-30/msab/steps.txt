@@ -1,0 +1,19 @@
+2026-12-21 17:48:36 pull start
+2026-12-21 17:55:33 production at 0 replicas, chain launched (window start ~now)
+2026-12-21 17:55:33 window start (full legs until +38 min, short repeat until +48 min)
+2026-12-21 17:55:33 leg P start bank=60000 remote=/srv/glm-5.3-flash/kt/evo-pool-2026-12-19/remote-v3-w2.conf extra='' phases=S,D16,DS,WL,LS
+18:11:10 leg P done rc=0; memavail_mib=118707
+18:11:10 P rc=0
+2026-12-21 18:11:10 leg N78 start bank=78000 remote=none extra='' phases=S,DS,LS
+18:21:58 leg N78 done rc=0; memavail_mib=118724
+18:21:58 N78 rc=0
+2026-12-21 18:21:58 leg R start bank=60000 remote=/srv/glm-5.3-flash/kt/evo-pool-2026-12-19/remote-v3-w2.conf extra='LLAMA_EXPERT_STORE_REMOTE_COLS=1' phases=S,DS,LS
+18:30:37 leg R done rc=0; memavail_mib=118696
+18:30:37 R rc=0
+2026-12-21 18:30:37 leg P2L start bank=60000 remote=/srv/glm-5.3-flash/kt/evo-pool-2026-12-19/remote-v3-w2.conf extra='' phases=S,DS,LS
+18:39:02 leg P2L done rc=0; memavail_mib=118704
+18:39:02 P2L rc=0
+2026-12-21 18:39:02 leg P2 start bank=60000 remote=/srv/glm-5.3-flash/kt/evo-pool-2026-12-19/remote-v3-w2.conf extra='' phases=S,DS
+18:45:05 leg P2 done rc=0; memavail_mib=118712
+18:45:05 P2 rc=0
+2026-12-21 18:45:05 window end after 2972 s

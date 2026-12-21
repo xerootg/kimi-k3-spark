@@ -1,0 +1,14 @@
+health_after_s=29.041833043 healthy=1 memavail_mib=23595 bank=60000 remote=/srv/glm-5.3-flash/kt/evo-pool-2026-12-19/remote-v3-w2.conf extra=''
+driver rc=0
+SUMMARY {"test": "S1", "rounds": 1, "pass_ms_med": 63.0, "per_stream_tps_med": 15.87, "agg_tps_med": 15.62, "pass_ms_min": 63.0, "pass_ms_max": 63.0, "errors": 0}
+SUMMARY {"test": "S4", "rounds": 1, "pass_ms_med": 92.3, "per_stream_tps_med": 10.83, "agg_tps_med": 41.69, "pass_ms_min": 92.3, "pass_ms_max": 92.3, "errors": 0}
+SUMMARY {"test": "D1", "rounds": 6, "pass_ms_med": 63.2, "per_stream_tps_med": 15.82, "agg_tps_med": 14.32, "pass_ms_min": 62.2, "pass_ms_max": 66.0, "errors": 0}
+SUMMARY {"test": "D2", "rounds": 3, "pass_ms_med": 145.6, "per_stream_tps_med": 6.79, "agg_tps_med": 13.04, "pass_ms_min": 141.7, "pass_ms_max": 158.2, "errors": 0}
+SUMMARY {"test": "D3", "rounds": 2, "pass_ms_med": 181.8, "per_stream_tps_med": 5.5, "agg_tps_med": 15.75, "pass_ms_min": 177.2, "pass_ms_max": 186.5, "errors": 0}
+SUMMARY {"test": "D4", "rounds": 4, "pass_ms_med": 212.8, "per_stream_tps_med": 4.68, "agg_tps_med": 17.84, "pass_ms_min": 208.4, "pass_ms_max": 222.1, "errors": 0}
+SUMMARY {"test": "D16", "rounds": 2, "pass_ms_med": 67.0, "per_stream_tps_med": 14.95, "agg_tps_med": 8.38, "pass_ms_min": 65.4, "pass_ms_max": 68.5, "errors": 0}
+SUMMARY {"test": "L1", "rounds": 8, "pass_ms_med": 66.9, "per_stream_tps_med": 14.93, "agg_tps_med": 7.52, "pass_ms_min": 64.7, "pass_ms_max": 72.4, "errors": 0}
+SUMMARY {"test": "L2", "rounds": 3, "pass_ms_med": 132.6, "per_stream_tps_med": 7.51, "agg_tps_med": 14.87, "pass_ms_min": 131.9, "pass_ms_max": 165.5, "errors": 0}
+SUMMARY {"test": "L3", "rounds": 2, "pass_ms_med": 156.9, "per_stream_tps_med": 6.38, "agg_tps_med": 18.66, "pass_ms_min": 150.3, "pass_ms_max": 163.4, "errors": 0}
+SUMMARY {"test": "L4", "rounds": 2, "pass_ms_med": 192.8, "per_stream_tps_med": 5.18, "agg_tps_med": 20.07, "pass_ms_min": 191.7, "pass_ms_max": 193.8, "errors": 0}
+MD5GATE {"leg": "P", "result": "PASS", "vs_reference": [], "vs_gold": []}

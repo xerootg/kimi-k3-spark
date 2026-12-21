@@ -1,0 +1,80 @@
+7.22.377.032 I fill_decode: expert store: 938725 lookups, hit rate 96.2%, 296.9 GB read for decode, 0.0 GB for prefill
+7.22.377.040 I fill_decode: expert store: per layer fill: plan 0.00 ms, reads 0.06 ms (0.3 records, 49.19 GB/s), between fills 3.37 ms
+7.22.377.044 I fill_decode: expert store: memory valve: host MemAvailable 7.13 GB (lowest 6.30, reserve 6.44), 209 host slots released (1.75 GB); 1 releases, 0 re-arms, 0 PSI wake-ups
+7.22.377.050 I fill_decode: expert store: split GEMV: 92442 early lookups, 8.0 of 8 experts complete at the early lookup, 0.31 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.007 ms, wait at the real lookup 0.18 ms, 0 early lookups without a real one
+7.33.042.779 I fill_late: expert store: 1012168 lookups, hit rate 96.2%, 317.6 GB read for decode, 0.0 GB for prefill
+7.33.042.783 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.07 ms (0.4 records, 41.07 GB/s), between fills 3.06 ms
+7.33.042.787 I fill_late: expert store: memory valve: host MemAvailable 7.14 GB (lowest 6.30, reserve 6.44), 209 host slots released (1.75 GB); 1 releases, 0 re-arms, 0 PSI wake-ups
+7.33.042.792 I fill_late: expert store: split GEMV: 93812 early lookups, 8.2 of 8 experts complete at the early lookup, 0.32 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.008 ms, wait at the real lookup 0.18 ms, 0 early lookups without a real one
+7.44.491.629 I fill_late: expert store: 1107499 lookups, hit rate 96.2%, 347.9 GB read for decode, 0.0 GB for prefill
+7.44.491.633 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.07 ms (0.4 records, 43.94 GB/s), between fills 3.07 ms
+7.44.491.636 I fill_late: expert store: memory valve: host MemAvailable 7.14 GB (lowest 6.30, reserve 6.44), 209 host slots released (1.75 GB); 1 releases, 0 re-arms, 0 PSI wake-ups
+7.44.491.642 I fill_late: expert store: split GEMV: 97824 early lookups, 8.8 of 8 experts complete at the early lookup, 0.34 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.008 ms, wait at the real lookup 0.18 ms, 0 early lookups without a real one
+7.56.130.938 I fill_late: expert store: 1206306 lookups, hit rate 96.3%, 371.7 GB read for decode, 0.0 GB for prefill
+7.56.130.946 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.07 ms (0.4 records, 45.48 GB/s), between fills 3.08 ms
+7.56.130.950 I fill_late: expert store: memory valve: host MemAvailable 7.11 GB (lowest 6.30, reserve 6.44), 209 host slots released (1.75 GB); 1 releases, 0 re-arms, 0 PSI wake-ups
+7.56.130.957 I fill_late: expert store: split GEMV: 101794 early lookups, 9.3 of 8 experts complete at the early lookup, 0.35 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.008 ms, wait at the real lookup 0.18 ms, 0 early lookups without a real one
+8.09.224.500 I fill_late: expert store: 1325418 lookups, hit rate 96.3%, 405.6 GB read for decode, 0.0 GB for prefill
+8.09.224.504 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.07 ms (0.4 records, 49.13 GB/s), between fills 3.09 ms
+8.09.224.508 I fill_late: expert store: memory valve: host MemAvailable 7.13 GB (lowest 6.30, reserve 6.44), 209 host slots released (1.75 GB); 1 releases, 0 re-arms, 0 PSI wake-ups
+8.09.224.514 I fill_late: expert store: split GEMV: 105848 early lookups, 10.0 of 8 experts complete at the early lookup, 0.37 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.009 ms, wait at the real lookup 0.18 ms, 0 early lookups without a real one
+8.22.123.000 I fill_late: expert store: 1442062 lookups, hit rate 96.4%, 433.2 GB read for decode, 0.0 GB for prefill
+8.22.123.004 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.07 ms (0.4 records, 51.50 GB/s), between fills 3.10 ms
+8.22.123.007 I fill_late: expert store: memory valve: host MemAvailable 7.13 GB (lowest 6.30, reserve 6.44), 209 host slots released (1.75 GB); 1 releases, 0 re-arms, 0 PSI wake-ups
+8.22.123.012 I fill_late: expert store: split GEMV: 109860 early lookups, 10.6 of 8 experts complete at the early lookup, 0.39 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.009 ms, wait at the real lookup 0.17 ms, 0 early lookups without a real one
+8.35.330.636 I fill_late: expert store: 1562304 lookups, hit rate 96.4%, 466.8 GB read for decode, 0.0 GB for prefill
+8.35.330.640 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.07 ms (0.4 records, 54.18 GB/s), between fills 3.11 ms
+8.35.330.643 I fill_late: expert store: memory valve: host MemAvailable 7.14 GB (lowest 6.30, reserve 6.44), 209 host slots released (1.75 GB); 1 releases, 0 re-arms, 0 PSI wake-ups
+8.35.330.648 I fill_late: expert store: split GEMV: 113872 early lookups, 11.3 of 8 experts complete at the early lookup, 0.41 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.010 ms, wait at the real lookup 0.17 ms, 0 early lookups without a real one
+8.46.470.676 W valve_release: expert store: memory valve: host MemAvailable 7.04 GB under the 6.44 GB reserve (elastic KV): released 146 slots (1.22 GB), 2.98 GB of the host cache released in all
+8.46.580.470 W valve_release: expert store: memory valve: host MemAvailable 8.00 GB under the 6.44 GB reserve (elastic KV): released 26 slots (0.22 GB), 3.20 GB of the host cache released in all
+8.48.066.436 I fill_late: expert store: 1670073 lookups, hit rate 96.4%, 496.7 GB read for decode, 0.0 GB for prefill
+8.48.066.440 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.07 ms (0.5 records, 57.65 GB/s), between fills 3.11 ms
+8.48.066.444 I fill_late: expert store: memory valve: host MemAvailable 7.80 GB (lowest 6.30, reserve 6.44), 381 host slots released (3.20 GB); 3 releases, 0 re-arms, 0 PSI wake-ups
+8.48.066.450 I fill_late: expert store: split GEMV: 117968 early lookups, 11.7 of 8 experts complete at the early lookup, 0.43 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.010 ms, wait at the real lookup 0.17 ms, 0 early lookups without a real one
+8.55.226.528 W valve_release: expert store: memory valve: host MemAvailable 7.79 GB under the 6.44 GB reserve (elastic KV): released 59 slots (0.49 GB), 3.69 GB of the host cache released in all
+8.55.336.390 W valve_release: expert store: memory valve: host MemAvailable 8.05 GB under the 6.44 GB reserve (elastic KV): released 21 slots (0.18 GB), 3.87 GB of the host cache released in all
+8.56.969.859 I fill_late: expert store: 1703456 lookups, hit rate 96.3%, 527.6 GB read for decode, 0.0 GB for prefill
+8.56.969.862 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.06 ms (0.5 records, 61.23 GB/s), between fills 3.11 ms
+8.56.969.865 I fill_late: expert store: memory valve: host MemAvailable 7.96 GB (lowest 6.30, reserve 6.44), 461 host slots released (3.87 GB); 5 releases, 0 re-arms, 0 PSI wake-ups
+8.56.969.872 I fill_late: expert store: split GEMV: 122064 early lookups, 11.6 of 8 experts complete at the early lookup, 0.44 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.011 ms, wait at the real lookup 0.19 ms, 0 early lookups without a real one
+9.03.046.726 W valve_release: expert store: memory valve: host MemAvailable 8.00 GB under the 6.44 GB reserve (elastic KV): released 33 slots (0.28 GB), 4.14 GB of the host cache released in all
+9.03.156.900 W valve_release: expert store: memory valve: host MemAvailable 8.04 GB under the 6.44 GB reserve (elastic KV): released 22 slots (0.18 GB), 4.33 GB of the host cache released in all
+9.04.821.419 I fill_late: expert store: 1736837 lookups, hit rate 96.2%, 545.9 GB read for decode, 0.0 GB for prefill
+9.04.821.422 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.06 ms (0.5 records, 63.36 GB/s), between fills 3.11 ms
+9.04.821.426 I fill_late: expert store: memory valve: host MemAvailable 7.93 GB (lowest 6.30, reserve 6.44), 516 host slots released (4.33 GB); 7 releases, 0 re-arms, 0 PSI wake-ups
+9.04.821.432 I fill_late: expert store: split GEMV: 126160 early lookups, 11.5 of 8 experts complete at the early lookup, 0.44 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.011 ms, wait at the real lookup 0.19 ms, 0 early lookups without a real one
+9.10.786.557 W valve_release: expert store: memory valve: host MemAvailable 7.93 GB under the 6.44 GB reserve (elastic KV): released 42 slots (0.35 GB), 4.68 GB of the host cache released in all
+9.10.897.698 W valve_release: expert store: memory valve: host MemAvailable 8.03 GB under the 6.44 GB reserve (elastic KV): released 24 slots (0.20 GB), 4.88 GB of the host cache released in all
+9.12.548.439 I fill_late: expert store: 1770198 lookups, hit rate 96.2%, 562.9 GB read for decode, 0.0 GB for prefill
+9.12.548.443 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.06 ms (0.5 records, 65.33 GB/s), between fills 3.11 ms
+9.12.548.446 I fill_late: expert store: memory valve: host MemAvailable 7.78 GB (lowest 6.30, reserve 6.44), 582 host slots released (4.88 GB); 9 releases, 0 re-arms, 0 PSI wake-ups
+9.12.548.453 I fill_late: expert store: split GEMV: 130256 early lookups, 11.3 of 8 experts complete at the early lookup, 0.45 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.011 ms, wait at the real lookup 0.19 ms, 0 early lookups without a real one
+9.20.652.892 I fill_decode: expert store: 1809446 lookups, hit rate 96.1%, 580.5 GB read for decode, 0.0 GB for prefill
+9.20.652.900 I fill_decode: expert store: per layer fill: plan 0.00 ms, reads 0.06 ms (0.5 records, 63.49 GB/s), between fills 3.05 ms
+9.20.652.904 I fill_decode: expert store: memory valve: host MemAvailable 7.84 GB (lowest 6.30, reserve 6.44), 582 host slots released (4.88 GB); 9 releases, 0 re-arms, 0 PSI wake-ups
+9.20.652.910 I fill_decode: expert store: split GEMV: 133644 early lookups, 11.3 of 8 experts complete at the early lookup, 0.45 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.011 ms, wait at the real lookup 0.20 ms, 0 early lookups without a real one
+9.31.557.364 I fill_decode: expert store: 1873042 lookups, hit rate 96.1%, 606.6 GB read for decode, 0.0 GB for prefill
+9.31.557.369 I fill_decode: expert store: per layer fill: plan 0.00 ms, reads 0.08 ms (0.5 records, 51.13 GB/s), between fills 2.79 ms
+9.31.557.372 I fill_decode: expert store: memory valve: host MemAvailable 7.97 GB (lowest 6.30, reserve 6.44), 582 host slots released (4.88 GB); 9 releases, 0 re-arms, 0 PSI wake-ups
+9.31.557.377 I fill_decode: expert store: split GEMV: 133728 early lookups, 11.3 of 8 experts complete at the early lookup, 0.45 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.011 ms, wait at the real lookup 0.20 ms, 0 early lookups without a real one
+9.41.594.344 I fill_decode: expert store: 1935350 lookups, hit rate 96.1%, 624.5 GB read for decode, 0.0 GB for prefill
+9.41.594.349 I fill_decode: expert store: per layer fill: plan 0.00 ms, reads 0.09 ms (0.5 records, 45.20 GB/s), between fills 2.63 ms
+9.41.594.352 I fill_decode: expert store: memory valve: host MemAvailable 8.01 GB (lowest 6.30, reserve 6.44), 582 host slots released (4.88 GB); 9 releases, 0 re-arms, 0 PSI wake-ups
+9.41.594.360 I fill_decode: expert store: split GEMV: 133812 early lookups, 11.3 of 8 experts complete at the early lookup, 0.45 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.011 ms, wait at the real lookup 0.20 ms, 0 early lookups without a real one
+9.52.034.529 I fill_late: expert store: 2004502 lookups, hit rate 96.1%, 644.2 GB read for decode, 0.0 GB for prefill
+9.52.034.532 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.10 ms (0.5 records, 41.56 GB/s), between fills 2.53 ms
+9.52.034.536 I fill_late: expert store: memory valve: host MemAvailable 8.04 GB (lowest 6.30, reserve 6.44), 582 host slots released (4.88 GB); 9 releases, 0 re-arms, 0 PSI wake-ups
+9.52.034.542 I fill_late: expert store: split GEMV: 134586 early lookups, 11.3 of 8 experts complete at the early lookup, 0.45 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.011 ms, wait at the real lookup 0.19 ms, 0 early lookups without a real one
+10.03.091.004 I fill_late: expert store: 2093768 lookups, hit rate 96.2%, 666.6 GB read for decode, 0.0 GB for prefill
+10.03.091.008 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.09 ms (0.5 records, 42.97 GB/s), between fills 2.53 ms
+10.03.091.012 I fill_late: expert store: memory valve: host MemAvailable 8.02 GB (lowest 6.30, reserve 6.44), 582 host slots released (4.88 GB); 9 releases, 0 re-arms, 0 PSI wake-ups
+10.03.091.016 I fill_late: expert store: split GEMV: 138598 early lookups, 11.6 of 8 experts complete at the early lookup, 0.45 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.011 ms, wait at the real lookup 0.19 ms, 0 early lookups without a real one
+10.14.248.921 I fill_late: expert store: 2182640 lookups, hit rate 96.2%, 684.9 GB read for decode, 0.0 GB for prefill
+10.14.248.926 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.09 ms (0.5 records, 44.13 GB/s), between fills 2.53 ms
+10.14.248.929 I fill_late: expert store: memory valve: host MemAvailable 8.04 GB (lowest 6.30, reserve 6.44), 582 host slots released (4.88 GB); 9 releases, 0 re-arms, 0 PSI wake-ups
+10.14.248.933 I fill_late: expert store: split GEMV: 142610 early lookups, 11.9 of 8 experts complete at the early lookup, 0.46 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.011 ms, wait at the real lookup 0.19 ms, 0 early lookups without a real one
+10.27.494.984 I fill_late: expert store: 2295453 lookups, hit rate 96.3%, 711.0 GB read for decode, 0.0 GB for prefill
+10.27.494.988 I fill_late: expert store: per layer fill: plan 0.00 ms, reads 0.09 ms (0.5 records, 45.57 GB/s), between fills 2.53 ms
+10.27.494.992 I fill_late: expert store: memory valve: host MemAvailable 8.03 GB (lowest 6.30, reserve 6.44), 582 host slots released (4.88 GB); 9 releases, 0 re-arms, 0 PSI wake-ups
+10.27.494.997 I fill_late: expert store: split GEMV: 146538 early lookups, 12.3 of 8 experts complete at the early lookup, 0.46 read under the early matmul (8 rows), 0 lookups with more misses (0.00 records read at the early lookup), plan 0.011 ms, wait at the real lookup 0.19 ms, 0 early lookups without a real one
