@@ -79,7 +79,7 @@ Aggregate tok/s over the round's wall time, prompt-cache restore included: with 
 - The cost follows the store's misses, not the context (19k pairs 133 against 146 ms). With a bank that holds
   96 % of the lookups the 2-stream pass, on the plain path in both legs, drops from 146 to 102 ms. 3 and 4
   streams, which also move to split-columns without the remote tier, take 114 / 134 ms there; the short single
-  stream stays where it was (19k alone: 67 -> 75 ms).
+  stream stays where it was (19k alone, measured rounds: 65 -> 75 ms).
 - `REMOTE_COLS=1` is exact and covers 3..8 columns, but leaves single-token passes local (pass time 63 -> 70 ms,
   distinct alone 63 -> 79 ms, 19k alone 65 -> 89 ms) and 2-token passes uncovered, and its posts are slow.
 - The same prompt on four streams fits the layouts of the three paths: 92 ms on the plain path production
