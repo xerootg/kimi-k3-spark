@@ -3333,15 +3333,18 @@ legs PASS, 0 errored streams). Pass time in ms (median), aggregate tok/s in brac
 | streams | P | M2 | M3 |
 |---|---|---|---|
 | same prompt, 4 | 92 [41.8] | 144 [27.3] | 149 [26.2] |
-| distinct 1 | 62 [14.7] | 63 [14.6] | 62 [14.8] |
-| distinct 2 | 145 [13.2] | **108 [17.5]** | 146 [13.1] |
-| distinct 3 | 182 [15.8] | **143 [19.8]** | 137 [20.7] |
-| distinct 4 | 213 [17.9] | **163 [23.1]** | 166 [22.9] |
+| distinct 1 | 62 [14.6] | 63 [14.2] | 62 [14.8] |
+| distinct 2 | 146 [13.0] | **108 [17.5]** | 146 [13.1] |
+| distinct 3 | 182 [15.7] | 143 [19.8] | 137 [20.7] |
+| distinct 4 | 213 [17.7] | **163 [23.1]** | 166 [22.9] |
 | 19k context 2 | 133 [14.9] | **110 [17.9]** | 131 [15.0] |
-| 19k context 4 | 193 [20.0] | 171 [22.5] | 165 [23.3] |
+| 19k context 4 | 193 [20.1] | 171 [22.5] | 165 [23.3] |
 
-P and P2 agree within 1 %. **The two-tier form takes 21-35 % off the pass time of every multi-stream shape** (with
-`SPLIT_COLS_MIN=2`; without it the 2-token passes stay plain and only 3..8 gain). The single stream is unchanged
+P and P2 agree within 1 %. **The two-tier form takes 21-26 % off the distinct-prompt pass times (2, 3 and 4
+streams: 145 -> 108, 182 -> 143, 213 -> 163 ms) and 11-17 % off the 19k-context ones (L2 133 -> 110 ms; L4
+193 -> 171 ms)**, aggregate tok/s +12-34 %. The same-prompt four-stream pass is 56 % slower on the batched tier
+(92 -> 144 ms): production only sees distinct conversations. The canary ran the branch head `2062ce0c8`; the
+squash merge additionally carries llama.cpp #33 and #34, covered by the image canary below.
 (62-63 ms), the same-prompt four-stream pass is the plain path's win (92 vs 144 ms: production only sees distinct
 conversations), and every md5 matched the golds and the alone answers in all four legs, at bank 60000 MiB with the
 boxes at weight 2. glm53-spark was at 0 for 38 min behind a glm-router maintenance lease (llm-router #5) and came

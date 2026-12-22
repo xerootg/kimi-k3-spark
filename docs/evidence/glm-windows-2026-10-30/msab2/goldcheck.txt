@@ -1,0 +1,5 @@
+python3: can't open file '/srv/glm-5.3-flash/kt/msab2/goldcheck.py': [Errno 2] No such file or directory
+health {"status":"ok"} pod 10.42.10.152
+round 0: md5 ce2fc95752 decode 15.10 tok/s prompt 10 tok in 541 ms, wall 17.4 s
+round 1: md5 ce2fc95752 decode 16.61 tok/s prompt 10 tok in 355 ms, wall 15.7 s
+round 2: md5 ce2fc95752 decode 16.74 tok/s prompt 10 tok in 356 ms, wall 15.6 s
