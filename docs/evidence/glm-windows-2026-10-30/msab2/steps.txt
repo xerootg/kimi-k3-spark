@@ -1,0 +1,15 @@
+ production drained+at 0, msab2 window launching
+2026-12-22 08:28:04 window msab2 start (full legs until +36 min, short control until +47 min)
+2026-12-22 08:28:04 leg P start bank=60000 remote=/srv/glm-5.3-flash/kt/evo-pool-2026-12-19/remote-v3-w2.conf extra='' phases=S,D16,DS,WL,LS bin=<fork-tree>/build/bin/llama-server
+08:43:35 leg P done rc=0; memavail_mib=118596
+08:43:35 P rc=0
+2026-12-22 08:43:35 leg M2 start bank=60000 remote=/srv/glm-5.3-flash/kt/evo-pool-2026-12-19/remote-v3-w2.conf extra='LLAMA_EXPERT_STORE_REMOTE_MULTI=1 LLAMA_EXPERT_STORE_SPLIT_COLS_MIN=2' phases=S,D16,DS,WL,LS bin=<fork-tree>/build/bin/llama-server
+08:52:11 leg M2 done rc=0; memavail_mib=118562
+08:52:11 M2 rc=0
+2026-12-22 08:52:11 leg M3 start bank=60000 remote=/srv/glm-5.3-flash/kt/evo-pool-2026-12-19/remote-v3-w2.conf extra='LLAMA_EXPERT_STORE_REMOTE_MULTI=1' phases=S,DS,LS bin=<fork-tree>/build/bin/llama-server
+09:00:20 leg M3 done rc=0; memavail_mib=118586
+09:00:20 M3 rc=0
+2026-12-22 09:00:20 leg P2 start bank=60000 remote=/srv/glm-5.3-flash/kt/evo-pool-2026-12-19/remote-v3-w2.conf extra='' phases=S,DS bin=<fork-tree>/build/bin/llama-server
+09:06:25 leg P2 done rc=0; memavail_mib=118570
+09:06:25 P2 rc=0
+2026-12-22 09:06:25 window msab2 end after 2301 s

@@ -1,0 +1,9 @@
+health_after_s=28.103990078 healthy=1 memavail_mib=23916 bank=60000 remote=/srv/glm-5.3-flash/kt/evo-pool-2026-12-19/remote-v3-w2.conf extra=''
+driver rc=0
+SUMMARY {"test": "S1", "rounds": 1, "pass_ms_med": 61.7, "per_stream_tps_med": 16.21, "agg_tps_med": 15.97, "pass_ms_min": 61.7, "pass_ms_max": 61.7, "errors": 0}
+SUMMARY {"test": "S4", "rounds": 1, "pass_ms_med": 92.2, "per_stream_tps_med": 10.85, "agg_tps_med": 41.78, "pass_ms_min": 92.2, "pass_ms_max": 92.2, "errors": 0}
+SUMMARY {"test": "D1", "rounds": 6, "pass_ms_med": 62.2, "per_stream_tps_med": 16.06, "agg_tps_med": 14.69, "pass_ms_min": 61.5, "pass_ms_max": 63.5, "errors": 0}
+SUMMARY {"test": "D2", "rounds": 3, "pass_ms_med": 144.4, "per_stream_tps_med": 6.81, "agg_tps_med": 13.15, "pass_ms_min": 142.2, "pass_ms_max": 154.8, "errors": 0}
+SUMMARY {"test": "D3", "rounds": 2, "pass_ms_med": 181.5, "per_stream_tps_med": 5.51, "agg_tps_med": 15.79, "pass_ms_min": 176.7, "pass_ms_max": 186.3, "errors": 0}
+SUMMARY {"test": "D4", "rounds": 4, "pass_ms_med": 212.2, "per_stream_tps_med": 4.7, "agg_tps_med": 17.87, "pass_ms_min": 208.1, "pass_ms_max": 222.4, "errors": 0}
+MD5GATE {"leg": "P2", "result": "PASS", "vs_reference": [], "vs_gold": [], "errored_streams": 0}

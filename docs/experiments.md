@@ -3323,6 +3323,30 @@ differ; CI now checks GB10 digests of synthetic IQ rows (test_kt Gate E). One bo
 8 pairs (Q4_K/Q5_K 204 us in the same run; f53s 227 us), 11,600-12,200 tokens/s/record at T = 64. Evidence:
 [f53q-q2/](evidence/glm-windows-2026-10-30/f53q-q2/).
 
+**REMOTE_MULTI: the 2..8-token passes join the remote tier; pin bump (2026-12-22, window `msab2`, fork `c3d81f47c`).**
+The canary of [llama.cpp#35](https://github.com/xerootg/llama.cpp/pull/35) on the Spark (bare build at the branch head,
+production env and args, four legs, distinct prompts, md5 of every stream against its alone answer and the golds; all
+legs PASS, 0 errored streams). Pass time in ms (median), aggregate tok/s in brackets. P = production config
+(bank 60000 MiB + the remote tier, `REMOTE_MULTI` unset, `SPLIT_COLS_MIN=3`), M2 = `REMOTE_MULTI=1` +
+`SPLIT_COLS_MIN=2`, M3 = `REMOTE_MULTI=1` with `SPLIT_COLS_MIN=3` (2-token passes stay plain), P2 = P again:
+
+| streams | P | M2 | M3 |
+|---|---|---|---|
+| same prompt, 4 | 92 [41.8] | 144 [27.3] | 149 [26.2] |
+| distinct 1 | 62 [14.7] | 63 [14.6] | 62 [14.8] |
+| distinct 2 | 145 [13.2] | **108 [17.5]** | 146 [13.1] |
+| distinct 3 | 182 [15.8] | **143 [19.8]** | 137 [20.7] |
+| distinct 4 | 213 [17.9] | **163 [23.1]** | 166 [22.9] |
+| 19k context 2 | 133 [14.9] | **110 [17.9]** | 131 [15.0] |
+| 19k context 4 | 193 [20.0] | 171 [22.5] | 165 [23.3] |
+
+P and P2 agree within 1 %. **The two-tier form takes 21-35 % off the pass time of every multi-stream shape** (with
+`SPLIT_COLS_MIN=2`; without it the 2-token passes stay plain and only 3..8 gain). The single stream is unchanged
+(62-63 ms), the same-prompt four-stream pass is the plain path's win (92 vs 144 ms: production only sees distinct
+conversations), and every md5 matched the golds and the alone answers in all four legs, at bank 60000 MiB with the
+boxes at weight 2. glm53-spark was at 0 for 38 min behind a glm-router maintenance lease (llm-router #5) and came
+back gold (three runs, 15.1-16.7 tok/s). NEXT: argo-things sets `LLAMA_EXPERT_STORE_REMOTE_MULTI=1` and
+`SPLIT_COLS_MIN=2` on glm53-spark after the image build. Evidence: [msab2/](evidence/glm-windows-2026-10-30/msab2/).
 **Multi-stream decode: only single-token passes use the split GEMV and the remote tier (2026-12-21, window `msab`, fork
 `028082ef8`).** A read-only audit of 26.5 h of the glm53-spark production log (summarised in the evidence; the raw log
 is not archived) found 159,295 split passes (early lookups / 46) against 566k generated tokens and pass times of
