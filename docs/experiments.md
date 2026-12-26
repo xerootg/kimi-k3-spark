@@ -3393,3 +3393,15 @@ columns), 129 ms on split-columns and 143 ms on the batched remote tier (one lau
 paths. **Canary rule from this window: a multi-client leg needs distinct prompts.** The four 19k prompts read at
 230-239 tok/s (78-85 s each). glm53-spark was at 0 for 51 min and came back gold (three runs, 15.4-15.9 tok/s).
 Evidence: [msab/](evidence/glm-windows-2026-10-30/msab/).
+**Image canary at bank 78000: the remote tier re-enable loses to no boxes (2026-12-25, window `msab3`, image `c3d81f47c33c-gb063465`).**
+Production moved after msab2 (bank 60000 -> 78000 and the boxes removed in argo-things #298 on 2026-12-21, `SPLIT_COLS_MIN` 3 -> 2 in #303, 8 checkpoints), so the pin bump's rollout gate re-ran: the built image at exactly the current production env and args, port 18100, four legs, distinct prompts, md5 of every stream against its alone answer and the golds; all legs PASS, 0 errored streams, no watchdog kills, single stream S1 60-65 ms and D1 61-67 ms. Pass time in ms (median), P3 = no tier, M4 = `REMOTE_MULTI=1` + the boxes (configmap conf, weight 2 via evo-1), controls P3b/M4b:
+
+| streams | P3 | P3b | M4 | M4b |
+|---|---|---|---|---|
+| distinct 2 | 93.4 | 89.6 | 115.5 | 108.5 |
+| distinct 3 | 115.2 | 112.0 | 146.2 | 147.4 |
+| distinct 4 | 135.4 | 131.6 | 165.7 | 166.6 |
+| 19k context 2 | 95.2 | - | 111.8 | - |
+| 19k context 4 | 136.1 | - | 170.4 | - |
+
+**The tier re-enable is a regression at bank 78000 on every multi-stream shape (+17-30 % pass time)**: the bigger bank already holds the hot experts locally, so the boxes only add per-pass overhead, and the win msab2 measured at bank 60000 (146 -> 108 ms for distinct 2) does not survive the bank bump. The remote tier stays off; the candidate commit is kept on `glm53-spark/msremote-origin-backup` for when the bank shrinks again. argo-things #304 was restructured to the image bump only (env and args unchanged) and merges on that evidence. glm53-spark was at 0 for 37 min behind a glm-router maintenance lease (llm-router #5) and came back gold (three runs, md5 `d1af6579e8`, 14.0-17.0 tok/s). NEXT: none for the tier; the image bump lands via #304. Evidence: `/srv/glm-5.3-flash/kt/msab3-2026-12-24/` on the Spark (not archived).
