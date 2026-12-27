@@ -3418,3 +3418,37 @@ again. argo-things #304 was restructured to the image bump only (env and args un
 glm53-spark was at 0 for 37 min behind a glm-router maintenance lease (llm-router #5) and came back gold (three runs,
 md5 `d1af6579e8` on the d0 distinct prompt, 14.0-17.0 tok/s). NEXT: none for the tier; the image bump lands via #304.
 Evidence: `/srv/glm-5.3-flash/kt/msab3-2026-12-24/` on the Spark (not archived).
+
+**node-B image canary and rollout: `cd9381599b4e-gf6172a9` (2026-12-27, fork `#37`/`#39`/`#40`/`#42`, pin `#55`).**
+First canary attempt on `61d8f8d7512d-gb4f64bf` (`#52`/`#53`) failed at startup with `cudaMalloc failed: out of memory`
+(`31928.70 MiB` prompt-scheduler compute buffer against live production's `15672.64 MiB`): commit `5cb89cca7` in
+[llama.cpp#24](https://github.com/xerootg/llama.cpp/pull/24) made `llm_graph_input_kpool::stream_maps()` attach
+identity `stream_pad`/`stream_unpad` maps to single-sequence prompt graphs too, upcasting the `[1M, 4096]` F16 selection
+mask through F32 `ggml_get_rows` and doubling the prompt buffer beside the 60000 MiB HBM tier. Fixed in
+[llama.cpp#42](https://github.com/xerootg/llama.cpp/pull/42) (`cd9381599b4e`), pinned in
+[kimi-k3-spark#55](https://github.com/xerootg/kimi-k3-spark/pull/55) (`f6172a99`). Four-leg container canary on node-B
+behind a `glm-router` maintenance lease (exact production env/args for `P0`/`P1`; `HBM_MIB=48000` for MTP legs `K0`/`K1`
+so the 10309.66 MiB draft compute buffer fits beside the vision projector); all gates PASS, 0 CUDA/assert/OOM/`cch`
+errors, 0 memory-valve releases:
+
+| leg | config | `sched_pp` CUDA0 | cold 22k md5 | `conc256` med (tok/s) & md5 | `d16k` pf / dc & md5 | `specbench` solo med / multi agg & md5 |
+|---|---|---|---|---|---|---|
+| `P0` | prod (`SPEC_GRAPHS` off) | `15672.64 MiB` | `ac764a84a9` (1673.4 pf) | `61.94` (`ba66739b06`) | `1737.5 / 48.74` (`145c14aa8b`) | `56.07` / `81.09` (5/5 + 1/1) |
+| `P1` | prod + `SPEC_GRAPHS=1` | `15672.64 MiB` | - | `62.05` (`ba66739b06`) | `1721.24 / 47.63` (`145c14aa8b`) | `56.30` / `81.32` (5/5 + 1/1) |
+| `K0` | MTP k=1 (`SPEC_GRAPHS` off) | `15672.64 MiB` | - | - | - | `46.66` / `64.88` (5/5 + 1/1, 94.3 % acc) |
+| `K1` | MTP k=1 + `SPEC_GRAPHS=1` | `15672.64 MiB` | - | - | - | `49.74` / `68.87` (5/5 + 1/1, 94.3 % acc) |
+
+- Live baseline `b0f4cc06a9c6-gb67f987` verified directly on `conc256` before rollout: md5 `ba66739b06` (`53.72 tok/s`).
+- Per-shape spec CUDA graphs ([llama.cpp#37](https://github.com/xerootg/llama.cpp/pull/37), `GGML_CUDA_SPEC_GRAPHS=1`):
+  plain decode neutral (`61.94 -> 62.05`, `56.07 -> 56.30`, `81.09 -> 81.32 tok/s`), MTP k=1 solo median
+  `46.66 -> 49.74 tok/s` (+6.6 %), 2-stream aggregate `64.88 -> 68.87 tok/s` (+6.1 %), bit-exact across all prompts.
+- Snapshot restore ([llama.cpp#40](https://github.com/xerootg/llama.cpp/pull/40)): warm restore succeeded on all four
+  legs, including MTP (`group 0 had 39 layers, now 40; ... 12096 experts, 185.5 GB`).
+- Anthropic `/v1/messages` smoke ([llama.cpp#39](https://github.com/xerootg/llama.cpp/pull/39)): block separator join
+  (`19 == 19`), `cch=` normalization (`5-char 35 == 35`, `20-char 36 == 36`), and bare adaptive -> explicit
+  `output_config.effort=high` with drifted 20-char `cch=` (`cache_creation_input_tokens=246` ->
+  `cache_read_input_tokens=242`) all PASS.
+- Shipped to `glm53-nodeb` via `argo-things #308` (env/args unchanged, `GGML_CUDA_SPEC_GRAPHS` default off): pod started
+  with `sched_pp` `15672.64 MiB`, snapshot restored (`12096 experts, 185.5 GB` in 20.4 s), live `conc256` x3 rounds
+  gold `ba66739b06` (`60.43 / 62.66 / 63.77 tok/s`).
+
