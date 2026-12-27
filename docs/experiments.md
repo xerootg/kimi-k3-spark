@@ -3452,3 +3452,26 @@ errors, 0 memory-valve releases:
   with `sched_pp` `15672.64 MiB`, snapshot restored (`12096 experts, 185.5 GB` in 20.4 s), live `conc256` x3 rounds
   gold `ba66739b06` (`60.43 / 62.66 / 63.77 tok/s`).
 
+**Spark image canary and rollout: `cd9381599b4e-gf6172a9` (2026-12-27, fork `#37`/`#39`/`#40`/`#42`, pin `#55`).**
+Container canary on the Spark behind a `glm-router` maintenance lease and `window.lock` at exact production env/args
+(bank `78000`, `SPLIT_COLS_MIN=2`, 8 checkpoints, prompt pieces, remote tier off, `GGML_CUDA_SPEC_GRAPHS` default off;
+`CANARY_CD9381599`, phases `S,D16,DS,WL,LS`, `n_predict=96`):
+- **MD5 gate:** `PASS` — all 12 gold md5s (`S` `ce2fc95752`, `D16` `145c14aa8b`, distinct `d0..d5`, long `l0..l3`)
+  matched `ref-md5.json` with 0 errored streams and 0 CUDA errors.
+- **Compute buffer & memory ([llama.cpp#42](https://github.com/xerootg/llama.cpp/pull/42)):** `sched_pp` CUDA0
+  `7980.85 MiB` (pieces of 2 layers) + `646.25 MiB`; startup `MemAvailable` `13,912 MiB`, lowest `MemAvailable`
+  across all phases `10,772 MiB` (vs `7,655 MiB` on `c3d81f47c33c-gb063465`, +3.1 GiB more headroom).
+- **Anthropic `/v1/messages` smoke ([llama.cpp#39](https://github.com/xerootg/llama.cpp/pull/39), `all_pass: true`,
+  0 `cch` errors):** separator join (`system` `19 == 19`, `tool_result` `27 == 27`), 32-char `cch=` normalization
+  (`44 == 44`), adaptive thinking HTTP 200 (`["thinking", "text"]`), and cache usage (fresh `0 read / 844 creation / 0
+  input` -> repeat with different 32-char `cch=` `840 read / 4 creation / 0 input`).
+- **Throughput medians (per-stream / aggregate tok/s):** `S1` `16.19 / 15.89`, `S4` `7.73 / 30.21`; `D1` `15.19 /
+  14.34`, `D2` `10.86 / 20.69`, `D3` `8.85 / 25.16`, `D4` `7.47 / 28.55`, `D16` `15.57 / 15.27`; `L1` `15.26 / 14.95`,
+  `L2` `10.76 / 21.03`, `L3` `8.91 / 25.73`, `L4` `7.37 / 28.15`.
+- **Shipped to `glm53-spark` via `argo-things #309`** behind a `glm-router` maintenance lease (env/args unchanged):
+  snapshot restored (`7911 experts, 64.9 GB` in 5.5 s), `sched_pp` `7980.85 MiB`, Spark `MemAvailable` `13,718 MiB`,
+  0 CUDA / 0 `cch` errors; live `d0` x3 rounds gold `d1af6579e8` (`14.37 / 16.98 / 16.95 tok/s`); live `/v1/messages`
+  PR `#39` smoke PASS (`sep=19`, `cch32=37`, `cache_creation=287` -> `cache_read=283` across different 32-char `cch=`
+  stamps); lease released and all backends healthy. Evidence on the Spark:
+  `/srv/glm-5.3-flash/kt/msab3-2026-12-24/CANARY_CD9381599/` (not archived).
+
