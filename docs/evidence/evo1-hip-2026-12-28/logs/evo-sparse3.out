@@ -1,0 +1,15 @@
+b3dcf6455 ggml-cuda: lower the RDNA sparse flash-attention thresholds for the MLA head sizes
+== build Mon Dec 28 11:47:16 PM UTC 2026
+== built Mon Dec 28 11:47:36 PM UTC 2026
+== tbo perf FLASH_ATTN_EXT v3 Mon Dec 28 11:47:36 PM UTC 2026
+rc=0
+== tbo test FLASH_ATTN_EXT v3 Mon Dec 28 11:57:24 PM UTC 2026
+rc=0
+4520
+== hipsp3-a 23:58:45Z
+rc=0
+== hip3-b 00:06:19Z
+rc=0
+== hipsp3-b 00:09:49Z
+rc=0
+== SPARSE3 DONE Tue Dec 29 12:15:06 AM UTC 2026

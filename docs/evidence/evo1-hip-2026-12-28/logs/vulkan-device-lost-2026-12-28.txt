@@ -1,0 +1,23 @@
+# glm53-evo1 (Vulkan head) device-lost crashes per day, journalctl -u glm53-evo1 --since -10d, taken 2026-12-29
+      3 Dec 19
+      6 Dec 20
+      3 Dec 21
+     41 Dec 22
+      2 Dec 24
+      4 Dec 25
+      1 Dec 26
+      1 Dec 28
+# prompt sizes being processed just before each crash (n_tokens from the preceding print_timing lines)
+      4 n_tokens =  83878
+      4 n_tokens =  81830
+      3 n_tokens =  73895
+      2 n_tokens =  71847
+      2 n_tokens =  59559
+      1 n_tokens =  87937
+      1 n_tokens =  87393
+      1 n_tokens =  78554
+      1 n_tokens =  76506
+      1 n_tokens =  70583
+      1 n_tokens =  69062
+      1 n_tokens =  68736
+# dmesg (current boot)

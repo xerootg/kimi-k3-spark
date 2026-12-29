@@ -1,0 +1,22 @@
+5b45a90eb ggml-cuda: HIP batch-invariant decode takes its parallel-blocks count from fixed inputs
+== build Tue Dec 29 01:05:05 AM UTC 2026
+== built Tue Dec 29 01:07:07 AM UTC 2026
+== tbo test FLASH_ATTN_EXT under batch invariance Tue Dec 29 01:07:07 AM UTC 2026
+rc=0
+4520
+== bank-invariant
+test-moe-bank-invariant: OK, logits bit-identical across bank sizes
+== fuse-v5 01:08:32Z
+rc=0
+== server v5 Tue Dec 29 01:13:06 AM UTC 2026
+{"kind": "depth", "tag": "v5-c1-a", "target": 0, "prompt_n": 10, "prefill_tps": 28.42, "prefill_s": 0.35, "decode_n": 256, "decode_tps": 17.34, "md5": "980acb7d36", "t0": 1798506816.3096614, "t1": 1798506831.3829763}
+{"kind": "conc", "tag": "v5-c4", "n": 4, "round": "warm", "agg_tps": 41.92, "wall_s": 24.43, "gen": 1024, "per_stream_tps": [10.6, 10.92, 10.75, 11.08], "md5": ["980acb7d36", "980acb7d36", "980acb7d36", "980acb7d36"], "t0": 1798506831.4249136, "t1": 1798506855.8520682}
+{"kind": "conc", "tag": "v5-c4", "n": 4, "round": 1, "agg_tps": 41.87, "wall_s": 24.45, "gen": 1024, "per_stream_tps": [10.91, 11.08, 10.75, 10.59], "md5": ["980acb7d36", "980acb7d36", "980acb7d36", "980acb7d36"], "t0": 1798506855.8528214, "t1": 1798506880.3068347}
+{"kind": "conc", "tag": "v5-c4", "n": 4, "round": 2, "agg_tps": 41.84, "wall_s": 24.47, "gen": 1024, "per_stream_tps": [10.74, 11.07, 10.9, 10.58], "md5": ["980acb7d36", "980acb7d36", "980acb7d36", "980acb7d36"], "t0": 1798506880.3075285, "t1": 1798506904.7815897}
+{"kind": "depth", "tag": "v5-c1-b", "target": 0, "prompt_n": 10, "prefill_tps": 27.68, "prefill_s": 0.36, "decode_n": 256, "decode_tps": 17.3, "md5": "980acb7d36", "t0": 1798506904.8535495, "t1": 1798506919.9622495}
+{"kind": "bi", "leg": "A-alone-1", "md5": "ac5ab4829f", "pp": 24520, "tg_tps": 15.89}
+{"kind": "bi", "leg": "A-with-B", "md5": "ac5ab4829f", "md5_B": "dd1449857c", "tg_tps_A": 0.22}
+{"kind": "bi", "leg": "A-alone-2", "md5": "ac5ab4829f"}
+{"kind": "bi", "leg": "VERDICT", "batch_invariant": true}
+server rc=0
+== BI5 DONE Tue Dec 29 01:27:58 AM UTC 2026

@@ -1,0 +1,36 @@
+== bank-invariant test on HIP Mon Dec 28 08:00:42 PM UTC 2026
+  bank 28 slots: digest 9ada29499e9bd62e, 0 of 12 logit vectors differ from 64 slots, small ubatches -> prefill bank
+  bank 12 slots: digest 9ada29499e9bd62e, 0 of 12 logit vectors differ from 64 slots, small ubatches -> prefill bank
+test-moe-bank-invariant: OK, logits bit-identical across bank sizes
+== hip-r1 20:00:46Z
+  File "<string>", line 6
+    print(f"{d[\"backends\"]:8s} pp{d[\"n_prompt\"]:5d} tg{d[\"n_gen\"]:4d} d{d[\"n_depth\"]:6d}  {d[\"avg_ts\"]:7.2f} t/s  +-{d[\"stddev_ts\"]:.2f}")
+                ^
+SyntaxError: unexpected character after line continuation character
+== vk-r1 20:01:37Z
+  File "<string>", line 6
+    print(f"{d[\"backends\"]:8s} pp{d[\"n_prompt\"]:5d} tg{d[\"n_gen\"]:4d} d{d[\"n_depth\"]:6d}  {d[\"avg_ts\"]:7.2f} t/s  +-{d[\"stddev_ts\"]:.2f}")
+                ^
+SyntaxError: unexpected character after line continuation character
+== hip-r2 20:02:25Z
+  File "<string>", line 6
+    print(f"{d[\"backends\"]:8s} pp{d[\"n_prompt\"]:5d} tg{d[\"n_gen\"]:4d} d{d[\"n_depth\"]:6d}  {d[\"avg_ts\"]:7.2f} t/s  +-{d[\"stddev_ts\"]:.2f}")
+                ^
+SyntaxError: unexpected character after line continuation character
+== vk-r2 20:07:22Z
+  File "<string>", line 6
+    print(f"{d[\"backends\"]:8s} pp{d[\"n_prompt\"]:5d} tg{d[\"n_gen\"]:4d} d{d[\"n_depth\"]:6d}  {d[\"avg_ts\"]:7.2f} t/s  +-{d[\"stddev_ts\"]:.2f}")
+                ^
+SyntaxError: unexpected character after line continuation character
+== hip-nofa 20:11:26Z
+  File "<string>", line 6
+    print(f"{d[\"backends\"]:8s} pp{d[\"n_prompt\"]:5d} tg{d[\"n_gen\"]:4d} d{d[\"n_depth\"]:6d}  {d[\"avg_ts\"]:7.2f} t/s  +-{d[\"stddev_ts\"]:.2f}")
+                ^
+SyntaxError: unexpected character after line continuation character
+== test-backend-ops perf FLASH_ATTN_EXT / MUL_MAT_ID (HIP then VK) Mon Dec 28 08:16:27 PM UTC 2026
+hip FLASH_ATTN_EXT rc=0 lines=341
+hip MUL_MAT_ID rc=0 lines=173
+<home>/llm/evo-bench.sh: line 33: 159541 Aborted                    LD_LIBRARY_PATH=$F/build-$b/bin timeout 600 $T $F/build-$b/bin/test-backend-ops perf -o $op > tbo-$b-$op.txt 2>&1
+vk FLASH_ATTN_EXT rc=134 lines=279
+vk MUL_MAT_ID rc=0 lines=172
+== BENCH DONE Mon Dec 28 08:48:24 PM UTC 2026

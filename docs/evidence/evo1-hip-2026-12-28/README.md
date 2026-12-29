@@ -1,10 +1,25 @@
-# evo-1 HIP window, 2026-12-28 (19:40Z to ~01:40Z next day)
+# evo-1 HIP window, 2026-12-28 19:40Z to 2026-12-29 02:00Z (last measurement 01:59Z)
 
-Box: evo-1 (gfx1151, ROCm 7.1.52801, Mesa 26.2.4, kernel 7.0.0-48, performance governor, sclk 3000).
-Model: GLM-5.3-Flash UD-Q2_K_XL. Fork base cd9381599 (production pin). f53q-warm stayed up; glm53-evo1 stopped.
-Raw files: bench/*.jsonl (llama-bench, one json per test), tbo/*.txt (test-backend-ops perf/test), bench/evo-*.out.
+Box: evo-1 (gfx1151 APU). Environment as recorded by the scripts in `logs/` (`evo-bench.out` carries the kernel,
+clock, governor, ROCm and Mesa lines). Model: GLM-5.3-Flash UD-Q2_K_XL. Fork base cd9381599 (production pin).
+`f53q-warm` stayed up; `glm53-evo1` was stopped for the window (owner: "just take evo-1").
 
-## llama-bench, cd9381599, -fa on -b 2048 -ub 2048, interleaved HIP/Vulkan (r1 and r2 agree to 0.1)
+Files: `*.jsonl` = `llama-bench -o jsonl` (one json per test; fields `backends`, `n_depth`, `n_prompt`, `n_gen`, `avg_ts`),
+`server-bench-v*.jsonl` = `bench.py` against a local `llama-server`, `tbo/*.txt` = `test-backend-ops perf|test`,
+`logs/evo-*.out` = the driver scripts' stdout (build hashes, test summaries, timestamps),
+`logs/vulkan-device-lost-2026-12-28.txt` = journal counts of the Vulkan head's crashes.
+
+Builds by leg (all HIP unless named Vulkan):
+- `hip-r1/r2`, `hip-nofa`, `hip-b`, `hip2-b`, `hip3-b`, `plain-a`: fork main cd9381599 (unpatched; dense attention everywhere).
+- `vk-r1/r2`: Vulkan, cd9381599.
+- `hipsp2-a/b`: e1d08aadc (sparse on RDNA with the GCN thresholds).
+- `hipsp3-a/b`, `fuse-a/b`, `bi-only`: b3dcf6455 (sparse from 4k; identical to the GCN rule at depth 0 and 32k).
+- `fuse-v4`, `server-bench-v4`: a9c4a55a5 (one block per tile under batch invariance).
+- `fuse-v5`, `server-bench-v5`: 5b45a90eb (fixed parallel-blocks, cap 64).
+- `fuse-p16`: 5b45a90eb with the cap edited to 16 (uncommitted experiment, `logs/evo-p16.out`).
+- `fuse-v7`, `server-bench-v7`, `tbo/tbo-hipsp7-*`: 566897186 (PR head: cap 16).
+
+## llama-bench, cd9381599, -fa on -b 2048 -ub 2048, HIP and Vulkan interleaved (`hip-r1`, `vk-r1`; `hip-r2`, `vk-r2` repeat tg at d0 and 32k to 0.1)
 
 | depth | HIP pp / tg | Vulkan pp / tg |
 |---|---|---|
@@ -12,35 +27,45 @@ Raw files: bench/*.jsonl (llama-bench, one json per test), tbo/*.txt (test-backe
 | 8192 | 165.0 / 16.21 | 203.0 / 18.30 |
 | 32768 | 84.7 / 14.05 | 104.2 / 17.82 |
 
-HIP -fa off at 32k: 2.45 tg (not viable).
+HIP with `-fa off` at 32k: 2.45 tg (`hip-nofa`).
 
 ## Root cause 1: sparse (top-k) flash attention was GCN-only on HIP
-fattn.cu `tile_shall_use_sparse` gated on GCN; fattn-tile.cuh compiled the sparse variant only under GCN.
-GLM DSA layers (11 of 45; head 512/512, 64 q heads on 1 kv head, top-k 2048) ran the dense kernel over the whole KV.
-Per op (test-backend-ops perf, hsk=512 nb=1 n_kv_max=2048 kv=49152, us): HIP dense 478/886, HIP sparse 114/183, Vulkan 51/74.
-Fix: xerootg/llama.cpp#43. llama-bench: 32k tg 14.05 -> 15.55, 32k pp 84.7 -> 123.6; depth 0 unchanged.
-Lower thresholds (sparse from 4k) measured: 4k 16.67 vs 16.63, 8k 15.79 vs 16.23, 16k 15.71 vs 15.45: crossover near 16k, GCN rule kept.
+`fattn.cu` `tile_shall_use_sparse` was gated on GCN and `fattn-tile.cuh` compiled the sparse variant only under GCN.
+GLM's DSA layers (11 of 45; head 512/512, 64 query heads on one KV head, top-k 2048) ran the dense kernel over the
+whole KV cache. Per op (`tbo/tbo-hip-FLASH_ATTN_EXT.txt`, `tbo/tbo-hipsp3-...`, `tbo/tbo-vk-...`; hsk=512 nb=1
+n_kv_max=2048 kv=49152, us): HIP dense 478 / 886 (1 / 2 heads), HIP sparse 114 / 183, Vulkan 51 / 74 (9-12x -> 2.2-2.5x).
+Fix: xerootg/llama.cpp#43. `hipsp2-a` vs `hip-b`: 32k tg 14.1 -> 15.5, 32k pp 84.7 -> 123.6; depth 0 unchanged (17.3).
+Threshold experiment (`hipsp3-a` sparse from 4k vs `hip3-b` dense, unpatched): 4k 16.67 vs 16.63, 8k 15.79 vs 16.23,
+16k 15.71 vs 15.45. Sparse loses at 8k and wins at 16k, so the GCN rule (sparse from 16k) stays.
 
 ## Root cause 2 (review finding): HIP tile/vec launches were not batch-invariant
-Non-stream-K parallel_blocks search depends on stream count and batch KV length. Fixed in #43 (AMD only):
-fixed block count (selection size / constant). One block per tile first: 32k tg 15.9 -> 13.6; fixed count: 15.89.
-Server (4 slots, production fusion env, batch invariance on): quicksort md5 980acb7d36 at C1 x2 and all 4 C4 streams
-(C4 agg 41.9 tok/s, 10.6-11.1 per stream); 24k-prompt stream ac5ab4829f alone, next to a 40k stream, alone again.
+The non-stream-K parallel-blocks search depends on the stream count and on the batch's KV length. Fixed in #43 (AMD only)
+with a block count from fixed inputs. One block per tile first (`fuse-v4`): 32k tg 13.63. Cap 64 (`fuse-v5`): 16.92 / 15.89.
+Cap 16 (`fuse-p16`, r=2): 17.54 / 15.84. PR head (`fuse-v7`): 17.49 / 15.91.
+Server (`server-bench-v7.jsonl`; 4 slots, production fusion env, batch invariance on, non-unified KV): quicksort 256
+md5 980acb7d36 at C1 twice and on all four C4 streams (C4 aggregate 41.6-41.8 tok/s, 10.5-11.1 per stream);
+`bench.py long_prompt(24576, seed=11)` 64 tokens 29989ff6ab alone, next to a 40k stream, and alone again.
+`tbo/tbo-hipsp7-FLASH_ATTN_EXT-test-bi.txt`: 4520 OK (run with `GGML_CUDA_BATCH_INVARIANT=1`, see `logs/evo-bi7.out`).
+`test-moe-bank-invariant`: OK on every build (`logs/evo-bench.out`, `evo-sparse*.out`, `evo-bi*.out`).
 HIP does not match the Spark CUDA gold ce2fc95752 (different kernels; not claimed).
 
-## Production fusion knobs on HIP (GGML_CUDA_FUSE_KDA/GDN_STATE/HC, Q8_REUSE, BATCH_INVARIANT, BI_FUSE)
-tg: depth 0 17.30 -> 17.49; 32k 15.55 -> 15.84/15.90. pp 32k 124.9.
+## Production fusion knobs on HIP (`fuse-a`, `fuse-b`, `plain-a`, `bi-only`; build b3dcf6455)
+GGML_CUDA_FUSE_KDA / GDN_STATE / GDN_STATE_MULTI / HC / CONV_STATE, Q8_REUSE, BATCH_INVARIANT + BI_FUSE:
+tg depth 0 17.49 / 17.48 (plain leg in the same session 16.54, after a 32k prefill leg); 32k 15.84 / 15.90 (sparse without
+the knobs 15.55); pp 32k 124.9. Batch invariance alone (`bi-only`): 17.10 / 15.57.
 
-## Remaining HIP vs Vulkan per-op gaps (test-backend-ops perf, hip us / vk us)
-- GATED_DELTA_NET (KDA, 34 layers): decode T=1 1.5-1.7x slower; prefill T>=2048 4-5.5x slower (HIP prefill loss).
-- MUL_MAT_ID (MoE): n=1 1.2-1.4x; n=8 3-4x (RDNA3 mmvq cap 4 -> sync fallback); n>=32 1.5-3.8x (MMQ without MFMA).
-- TOP_K k=2048: 3-7x slower (42-130 us vs 6-28 us) for 8k-32k rows; about 50 us per DSA layer.
-- MUL_MAT dense GEMV n=1: iq2_xs/iq3_xxs 1.3x; q5_K/q6_K/q8_0 1.05-1.1x; prefill n=512 q8_0 1.7x, q6_K 1.5x.
-- FLASH_ATTN_EXT sparse gather itself: 2-2.5x of Vulkan per op after the fix (tile config tuning).
-- GET_ROWS 2x, SSM_CONV 1.5x, SOFT_MAX up to 4.7x (small absolute).
-- HIP SOFT_MAX memory-faults in test-backend-ops perf after ne=[65536,16] (HSA_STATUS_ERROR_MEMORY_FAULT). Vulkan
-  test-backend-ops perf FLASH_ATTN_EXT hit vk::DeviceLostError (same class as production crashes).
+## Remaining HIP vs Vulkan per-op gaps (`tbo/`, HIP time / Vulkan time)
+- GATED_DELTA_NET: median 1.70x over 43 shapes; T=1 rows 1.24-1.74x; head_count=16 prefill rows (T >= 2048) 3.2-5.5x,
+  head_count=4 rows about 1.0-1.4x. (GLM's KDA layers are 34 of 45; the perf shapes are generic, not GLM's.)
+- MUL_MAT_ID (MoE): median 1.51x; n=1 1.2-1.4x; n=8 iq2_xs 3.3-4.3x (RDNA3 mmvq cap of 4 -> fallback), other types
+  about 1-2x; n >= 32 1.5-3.8x (MMQ without MFMA).
+- TOP_K: median 5.89x; k=2048 at 8k-32k rows 2.9-7.6x (42-131 us vs 6-28 us).
+- MUL_MAT dense GEMV n=1: iq2_xs 1.34x, iq3_xxs 1.31x, q5_K 1.04x, q6_K 1.11x, q8_0 1.06x; n=512 q8_0 1.72x, q6_K 1.54x.
+- FLASH_ATTN_EXT sparse gather after the fix: 2.2-2.5x of Vulkan (tile config tuning).
+- GET_ROWS median 1.97x, SSM_CONV 1.48x, SOFT_MAX up to 4.70x (small absolute).
+- HIP `perf -o SOFT_MAX` memory-faulted after `ne=[65536,16]` (`tbo/tbo-hip-SOFT_MAX.txt`); Vulkan `perf -o FLASH_ATTN_EXT`
+  died with `vk::DeviceLostError` (`tbo/tbo-vk-FLASH_ATTN_EXT.txt`).
 
-## Production incident found in passing
-glm53-evo1 (Vulkan head) crashed 61 times in 10 days (41 on Dec 22): amdgpu comp ring timeout -> device lost ->
-ABRT -> restart, every time during prompt processing of 60k-88k prompts. One at 11:49 Dec 28 during the lease drain.
+## Production incident found in passing (`logs/vulkan-device-lost-2026-12-28.txt`)
+`glm53-evo1` (Vulkan head) logged 61 "device lost" exits in ten days (41 on Dec 22), each after an amdgpu compute ring
+timeout, every time while processing a 60k-88k token prompt. One at 11:49 local on Dec 28 during the lease drain.
