@@ -3498,6 +3498,6 @@ Container canary on the Spark behind a `glm-router` maintenance lease and `windo
   `ce2fc95752` (different kernels, not claimed).
 - Found in passing (`logs/vulkan-device-lost-2026-12-28.txt`): `glm53-evo1` (Vulkan) exited with "device lost" 61 times in
   ten days (41 on Dec 22); the 22 exits with a timing line before them were all processing a 60k-88k token prompt, and
-  the one in the current boot's dmesg was an amdgpu compute ring timeout and reset.
+  the Dec 28 one is an amdgpu compute ring timeout and reset in dmesg (captured at 19:50Z).
 - Next HIP targets: GATED_DELTA_NET prefill, MoE mmvq cap and MMQ on RDNA3.5, TOP_K, the sparse tile config (still
   2.2-2.5x of Vulkan per op).

@@ -84,3 +84,9 @@ Dec 25 23:38:49
 Dec 26 11:51:23
 Dec 28 11:49:38
 # dmesg of the current boot: amdgpu ring timeouts and resets
+# (the ring buffer had rotated by 02:00Z; these lines were captured from `dmesg -T` at 19:50Z on Dec 28, matching the 11:49 local exit)
+[Mon Dec 28 11:48:55 2026] amdgpu: ring comp_1.1.0 timeout, signaled seq=2751723, emitted seq=2751725
+[Mon Dec 28 11:48:55 2026] amdgpu: Starting comp_1.1.0 ring reset
+[Mon Dec 28 11:48:55 2026] amdgpu: reset compute queue (1:1:0)
+[Mon Dec 28 11:48:55 2026] amdgpu: Ring comp_1.1.0 reset succeeded
+[Mon Dec 28 11:48:55 2026] amdgpu: [drm] device wedged, but recovered through reset

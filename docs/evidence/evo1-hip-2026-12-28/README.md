@@ -67,5 +67,5 @@ the knobs 15.55); pp 32k 124.9. Batch invariance alone (`bi-only`): 17.10 / 15.5
 
 ## Production incident found in passing (`logs/vulkan-device-lost-2026-12-28.txt`)
 `glm53-evo1` (Vulkan head) logged 61 "device lost" exits in ten days (41 on Dec 22). The 22 exits with a timing line
-just before them were all processing a 60k-88k token prompt. The current boot's dmesg shows the Dec 28 exit as an amdgpu
-compute ring timeout and reset (earlier boots' dmesg is gone). The Dec 28 exit happened at 11:49 local, during the lease drain.
+just before them were all processing a 60k-88k token prompt. The dmesg lines captured at 19:50Z (in the crash file) show the Dec 28
+exit as an amdgpu compute ring timeout and reset; the ring buffer had rotated by the end of the window. The Dec 28 exit happened at 11:49 local, during the lease drain.
