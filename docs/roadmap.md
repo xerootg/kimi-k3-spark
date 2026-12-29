@@ -515,3 +515,5 @@ gives `UD-IQ3_4_KT-imat` (`130.6 GiB`, `3.58` bpw, WikiText-2 `Mean KLD 0.1499 +
 (`0.1751 -> 0.1917`) and 3.58 bpw (`0.1499 -> 0.1531`) because `2048`-wide FWHT flattened `ffn_down_exps` post-SwiGLU
 `28.3x` `imatrix` channel selectivity to `1.5x`. Hadamard is dropped from Pass A and runtime tiers; `tools/glm53/kt_trellis.h`,
 `f53q` `154`/`155` support, and `tools/glm53/flash/kt_cuda_harness.cu` pin bit-exact CUDA/x86 KT rows.
+
+- 2026-12-28: evo-1 moves toward HIP (the bit-exact path): fork `#43` enables RDNA sparse attention and a batch-invariant HIP decode launch. Vulkan stays a speed reference only: it exited with device-lost 61 times in ten days, on long prompts where a timing line precedes the exit and the fork's batch-invariance work exists only in ggml-cuda (Vulkan has separate shaders). Whether the served head switches to HIP is an open owner decision. Next HIP kernels in order: GATED_DELTA_NET prefill, MoE mmvq/MMQ on RDNA3.5, TOP_K, sparse tile config.

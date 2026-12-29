@@ -1,0 +1,34 @@
+== hip MUL_MAT 22:50:57Z
+rc=0 lines=275
+== vk MUL_MAT 22:58:42Z
+rc=0 lines=274
+== hip GATED_DELTA_NET 23:06:36Z
+rc=0 lines=57
+== vk GATED_DELTA_NET 23:07:57Z
+rc=0 lines=56
+== hip SSM_CONV 23:08:55Z
+rc=0 lines=17
+== vk SSM_CONV 23:08:58Z
+rc=0 lines=16
+== hip RMS_NORM 23:09:02Z
+rc=0 lines=22
+== vk RMS_NORM 23:09:10Z
+rc=0 lines=21
+== hip TOP_K 23:09:19Z
+rc=0 lines=205
+== vk TOP_K 23:13:41Z
+rc=0 lines=204
+== hip ARGSORT 23:17:07Z
+rc=0 lines=17
+== vk ARGSORT 23:17:07Z
+rc=0 lines=16
+== hip GET_ROWS 23:17:28Z
+rc=0 lines=18
+== vk GET_ROWS 23:17:36Z
+rc=0 lines=17
+== hip SOFT_MAX 23:17:43Z
+<home>/llm/evo-perf2.sh: line 6: 608326 Aborted                    LD_LIBRARY_PATH=$F/build-$b/bin timeout 900 $T2 $F/build-$b/bin/test-backend-ops perf -o $op > tbo-$b-$op.txt 2>&1
+rc=134 lines=43
+== vk SOFT_MAX 23:18:07Z
+rc=0 lines=43
+== PERF2 DONE Mon Dec 28 11:18:39 PM UTC 2026

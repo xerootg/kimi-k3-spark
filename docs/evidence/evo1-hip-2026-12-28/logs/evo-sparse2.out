@@ -1,0 +1,18 @@
+== fetch Mon Dec 28 10:52:17 PM UTC 2026
+e1d08aadc ggml-cuda: compile the sparse tile flash-attention variant for RDNA
+== build Mon Dec 28 10:52:19 PM UTC 2026
+== built Mon Dec 28 10:53:32 PM UTC 2026
+== tbo test FLASH_ATTN_EXT sparse build Mon Dec 28 11:19:02 PM UTC 2026
+rc=0
+4520
+== bank-invariant
+test-moe-bank-invariant: OK, logits bit-identical across bank sizes
+== hipsp2-a 23:20:27Z
+rc=0
+== hip2-b 23:25:40Z
+rc=0
+== hipsp2-b 23:30:36Z
+rc=0
+== tbo perf FLASH_ATTN_EXT sparse build Mon Dec 28 11:34:58 PM UTC 2026
+rc=0
+== SPARSE2 DONE Mon Dec 28 11:44:49 PM UTC 2026

@@ -1,0 +1,21 @@
+ggml_vulkan: Found 1 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon 8065S (RADV STRIX_HALO) (radv) | uma: 1 | rebar: 1 | fp16: dot2 | bf16: 0 | fp4: 0 | warp size: 64 | shared memory: 65536 | int dot: 1 | matrix cores: KHR_coopmat
+Testing 2 devices
+
+Backend 1/2: Vulkan0
+  Device description: AMD Radeon 8065S (RADV STRIX_HALO)
+  Device memory: 167936 MB (167586 MB free)
+
+  RMS_NORM(type=f32,ne=[4096,1,1,1],v=0,eps=0.000001,inplace=0):              360404 runs -     2.81 us/run -       32 kB/run -   10.85 GB/s
+  RMS_NORM(type=f32,ne=[128,32,1,1],v=0,eps=0.000001,inplace=0):              950156 runs -     1.06 us/run -       32 kB/run -   28.86 GB/s
+  RMS_NORM(type=bf16,ne=[4096,1,1,1],v=0,eps=0.000001,inplace=0):             360404 runs -     2.83 us/run -       16 kB/run -    5.39 GB/s
+  RMS_NORM(type=bf16,ne=[128,32,1,1],v=0,eps=0.000001,inplace=0):             958347 runs -     1.05 us/run -       16 kB/run -   14.58 GB/s
+  RMS_NORM(type=f32,ne=[4096,512,1,1],v=0,eps=0.000001,inplace=0):             38931 runs -    26.08 us/run -    16384 kB/run -  599.37 GB/s
+  RMS_NORM(type=f32,ne=[128,16384,1,1],v=0,eps=0.000001,inplace=0):                    49176 runs -    20.67 us/run -    16384 kB/run -  756.12 GB/s
+  RMS_NORM(type=bf16,ne=[4096,512,1,1],v=0,eps=0.000001,inplace=0):                    73746 runs -    13.94 us/run -     8192 kB/run -  560.69 GB/s
+  RMS_NORM(type=bf16,ne=[128,16384,1,1],v=0,eps=0.000001,inplace=0):                   53261 runs -    18.85 us/run -     8192 kB/run -  414.52 GB/s
+  Backend Vulkan0: OK
+Backend 2/2: CPU
+  Skipping CPU backend
+2/2 backends passed
+OK

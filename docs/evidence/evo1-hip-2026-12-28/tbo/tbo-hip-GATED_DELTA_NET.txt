@@ -1,0 +1,57 @@
+ggml_cuda_init: found 1 ROCm devices (Total VRAM: 163840 MiB):
+ggml_cuda_init: device 0: host bank enabled (integrated = 1, host pointer for registered memory = 1, pageable access = 0, host page tables = 0)
+  Device 0: AMD Radeon 8065S, gfx1151 (0x1151), VMM: no, Wave Size: 32, VRAM: 163840 MiB
+Testing 2 devices
+
+Backend 1/2: ROCm0
+  Device description: AMD Radeon 8065S
+  Device memory: 163840 MB (163664 MB free)
+
+  GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=1,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                   88726 runs -    11.64 us/run -     4160 kB/run -  340.96 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=64,n_seq_tokens=1,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                   368550 runs -     2.72 us/run -      528 kB/run -  185.47 GB/s
+  GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=1,n_seqs=1,v_repeat=1,permuted=0,kda=1,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                   96420 runs -    10.86 us/run -     4176 kB/run -  366.82 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=1,n_seqs=1,v_repeat=3,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                   64860 runs -    15.87 us/run -     6208 kB/run -  373.13 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=2,n_seqs=1,v_repeat=3,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                   64200 runs -    15.60 us/run -     6272 kB/run -  383.43 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=4,n_seqs=1,v_repeat=3,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                   62904 runs -    16.81 us/run -     6401 kB/run -  363.25 GB/s
+  GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=64,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  16356 runs -    62.34 us/run -     8208 kB/run -  125.58 GB/s
+  GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=256,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  3268 runs -   334.40 us/run -    20544 kB/run -   58.62 GB/s
+  GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=512,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  1816 runs -   693.68 us/run -    36992 kB/run -   50.91 GB/s
+  GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=1024,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  962 runs -  1614.40 us/run -    69888 kB/run -   41.37 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=64,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  32708 runs -    37.30 us/run -     4104 kB/run -  104.94 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=128,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                 10896 runs -    94.06 us/run -     6160 kB/run -   62.46 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=256,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  6534 runs -   209.80 us/run -    10272 kB/run -   46.70 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=512,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  3630 runs -   466.33 us/run -    18496 kB/run -   37.84 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=1024,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                 1922 runs -   850.47 us/run -    34944 kB/run -   39.22 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=2048,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  495 runs -  4558.14 us/run -    67840 kB/run -   14.22 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=4096,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  252 runs -  8795.52 us/run -   133632 kB/run -   14.55 GB/s
+  GATED_DELTA_NET(type=f32,head_count=4,head_size=128,n_seq_tokens=64,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                   57330 runs -    18.37 us/run -     1026 kB/run -   53.25 GB/s
+  GATED_DELTA_NET(type=f32,head_count=4,head_size=128,n_seq_tokens=256,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  16380 runs -    85.09 us/run -     2568 kB/run -   28.78 GB/s
+  GATED_DELTA_NET(type=f32,head_count=4,head_size=128,n_seq_tokens=512,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                   7257 runs -   160.80 us/run -     4624 kB/run -   27.43 GB/s
+  GATED_DELTA_NET(type=f32,head_count=4,head_size=128,n_seq_tokens=1024,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  3841 runs -   314.50 us/run -     8736 kB/run -   26.50 GB/s
+  GATED_DELTA_NET(type=f32,head_count=32,head_size=128,n_seq_tokens=64,n_seqs=1,v_repeat=1,permuted=0,kda=1,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  10914 runs -   136.90 us/run -     9224 kB/run -   64.26 GB/s
+  GATED_DELTA_NET(type=f32,head_count=4,head_size=128,n_seq_tokens=64,n_seqs=1,v_repeat=1,permuted=0,kda=1,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                   32760 runs -    30.53 us/run -     1153 kB/run -   36.02 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=256,n_seqs=1,v_repeat=1,permuted=0,kda=1,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  2728 runs -   393.98 us/run -    12304 kB/run -   29.79 GB/s
+  GATED_DELTA_NET(type=f32,head_count=4,head_size=128,n_seq_tokens=1024,n_seqs=1,v_repeat=1,permuted=0,kda=1,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  3117 runs -   451.14 us/run -    10768 kB/run -   22.77 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=2048,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  327 runs -  8169.59 us/run -   102912 kB/run -   12.04 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=2048,n_seqs=1,v_repeat=3,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  244 runs - 12082.84 us/run -   137984 kB/run -   10.91 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=4096,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  167 runs - 16285.78 us/run -   201728 kB/run -   11.86 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=4096,n_seqs=1,v_repeat=3,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  125 runs - 24129.51 us/run -   269824 kB/run -   10.71 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=8192,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                   85 runs - 32815.56 us/run -   399360 kB/run -   11.70 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=8192,n_seqs=1,v_repeat=3,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                   63 runs - 48873.49 us/run -   533504 kB/run -   10.49 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=16384,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  43 runs - 67224.12 us/run -   794624 kB/run -   11.45 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=16384,n_seqs=1,v_repeat=3,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  32 runs - 99177.06 us/run -  1060864 kB/run -   10.36 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=32768,n_seqs=1,v_repeat=2,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  22 runs - 140059.41 us/run -  1585152 kB/run -   11.12 GB/s
+  GATED_DELTA_NET(type=f32,head_count=16,head_size=128,n_seq_tokens=32768,n_seqs=1,v_repeat=3,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  16 runs - 204115.94 us/run -  2115584 kB/run -   10.19 GB/s
+  GATED_DELTA_NET(type=f32,head_count=4,head_size=128,n_seq_tokens=2048,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  1979 runs -   630.56 us/run -    16960 kB/run -   25.66 GB/s
+  GATED_DELTA_NET(type=f32,head_count=4,head_size=128,n_seq_tokens=4096,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  1005 runs -  2049.39 us/run -    33408 kB/run -   15.56 GB/s
+  GATED_DELTA_NET(type=f32,head_count=4,head_size=128,n_seq_tokens=8192,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                   507 runs -  5662.95 us/run -    66304 kB/run -   11.19 GB/s
+  GATED_DELTA_NET(type=f32,head_count=20,head_size=128,n_seq_tokens=1536,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                 1046 runs -  1151.04 us/run -    64240 kB/run -   53.32 GB/s
+  GATED_DELTA_NET(type=f32,head_count=20,head_size=128,n_seq_tokens=2048,n_seqs=1,v_repeat=1,permuted=0,kda=0,correlated=0,padded_v=0,padded_q=0,permuted_k=0):                  792 runs -  1477.02 us/run -    84800 kB/run -   54.89 GB/s
+  GATED_DELTA_NET(head_count=16,head_size=128,n_seq_tokens=1,n_seqs=1,v_repeat=3,kda=0,n_pend=4,keep=0):               90015 runs -    11.78 us/run -     6337 kB/run -  513.20 GB/s
+  GATED_DELTA_NET(head_count=16,head_size=128,n_seq_tokens=4,n_seqs=1,v_repeat=3,kda=0,n_pend=4,keep=1):               61656 runs -    17.68 us/run -     6531 kB/run -  352.26 GB/s
+  GATED_DELTA_NET(head_count=16,head_size=128,n_seq_tokens=512,n_seqs=1,v_repeat=3,kda=0,n_pend=4,keep=0):              1712 runs -  1057.33 us/run -    39233 kB/run -   35.40 GB/s
+  Backend ROCm0: OK
+Backend 2/2: CPU
+  Skipping CPU backend
+2/2 backends passed
+OK

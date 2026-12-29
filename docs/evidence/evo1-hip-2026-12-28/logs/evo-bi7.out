@@ -1,0 +1,22 @@
+566897186 ggml-cuda: cap the HIP batch-invariant parallel-blocks count at 16
+== build Tue Dec 29 01:36:32 AM UTC 2026
+== built Tue Dec 29 01:38:31 AM UTC 2026
+== tbo test FLASH_ATTN_EXT under batch invariance Tue Dec 29 01:38:31 AM UTC 2026
+rc=0
+4520
+== bank-invariant
+test-moe-bank-invariant: OK, logits bit-identical across bank sizes
+== fuse-v7 01:39:55Z
+rc=0
+== server v7 Tue Dec 29 01:44:25 AM UTC 2026
+{"kind": "depth", "tag": "v7-c1-a", "target": 0, "prompt_n": 10, "prefill_tps": 28.32, "prefill_s": 0.35, "decode_n": 256, "decode_tps": 17.23, "md5": "980acb7d36", "t0": 1798508695.534756, "t1": 1798508710.6972334}
+{"kind": "conc", "tag": "v7-c4", "n": 4, "round": "warm", "agg_tps": 41.61, "wall_s": 24.61, "gen": 1024, "per_stream_tps": [10.99, 10.67, 10.83, 10.52], "md5": ["980acb7d36", "980acb7d36", "980acb7d36", "980acb7d36"], "t0": 1798508710.7384787, "t1": 1798508735.3489575}
+{"kind": "conc", "tag": "v7-c4", "n": 4, "round": 1, "agg_tps": 41.82, "wall_s": 24.48, "gen": 1024, "per_stream_tps": [10.74, 10.58, 11.07, 10.9], "md5": ["980acb7d36", "980acb7d36", "980acb7d36", "980acb7d36"], "t0": 1798508735.3500001, "t1": 1798508759.8334196}
+{"kind": "conc", "tag": "v7-c4", "n": 4, "round": 2, "agg_tps": 41.77, "wall_s": 24.52, "gen": 1024, "per_stream_tps": [10.89, 11.06, 10.56, 10.72], "md5": ["980acb7d36", "980acb7d36", "980acb7d36", "980acb7d36"], "t0": 1798508759.8343422, "t1": 1798508784.3495364}
+{"kind": "depth", "tag": "v7-c1-b", "target": 0, "prompt_n": 10, "prefill_tps": 27.67, "prefill_s": 0.36, "decode_n": 256, "decode_tps": 17.27, "md5": "980acb7d36", "t0": 1798508784.4224436, "t1": 1798508799.555022}
+{"kind": "bi", "leg": "A-alone-1", "md5": "29989ff6ab", "pp": 24520, "tg_tps": 15.77}
+{"kind": "bi", "leg": "A-with-B", "md5": "29989ff6ab", "md5_B": "dd1449857c", "tg_tps_A": 0.22}
+{"kind": "bi", "leg": "A-alone-2", "md5": "29989ff6ab"}
+{"kind": "bi", "leg": "VERDICT", "batch_invariant": true}
+server rc=0
+== BI7 DONE Tue Dec 29 01:59:25 AM UTC 2026

@@ -1,0 +1,26 @@
+== fetch+worktree Mon Dec 28 10:34:14 PM UTC 2026
+HEAD is now at 0804eed44 ggml-cuda: HIP sparse flash attention on RDNA too (gfx1151 tile gather)
+0804eed44 ggml-cuda: HIP sparse flash attention on RDNA too (gfx1151 tile gather)
+== build Mon Dec 28 10:34:15 PM UTC 2026
+== built Mon Dec 28 10:40:27 PM UTC 2026
+== bank-invariant (sparse build)
+  bank 12 slots: digest 9ada29499e9bd62e, 0 of 12 logit vectors differ from 64 slots, small ubatches -> prefill bank
+test-moe-bank-invariant: OK, logits bit-identical across bank sizes
+== hipsp-a 22:40:30Z
+<home>/llm/evo-sparse.sh: line 19: 274128 Aborted                    LD_LIBRARY_PATH=$(dirname $bin) $T2 $bin -m $M -ngl 999 -fa on -b 2048 -ub 2048 -t 8 -r 1 -o jsonl --progress "$@" > $name.jsonl 2> $name.err
+rc=134
+== hip-b 22:42:27Z
+rc=0
+== hipsp-b 22:47:28Z
+<home>/llm/evo-sparse.sh: line 19: 282856 Aborted                    LD_LIBRARY_PATH=$(dirname $bin) $T2 $bin -m $M -ngl 999 -fa on -b 2048 -ub 2048 -t 8 -r 1 -o jsonl --progress "$@" > $name.jsonl 2> $name.err
+rc=134
+== tbo perf FLASH_ATTN_EXT sparse build Mon Dec 28 10:49:22 PM UTC 2026
+<home>/llm/evo-sparse.sh: line 25: 285322 Aborted                    LD_LIBRARY_PATH=$S timeout 900 $T2 $S/test-backend-ops perf -o FLASH_ATTN_EXT > tbo-hipsp-FLASH_ATTN_EXT.txt 2>&1
+rc=134
+== tbo test FLASH_ATTN_EXT sparse build (correctness vs CPU) Mon Dec 28 10:49:27 PM UTC 2026
+<home>/llm/evo-sparse.sh: line 27: 285744 Aborted                    LD_LIBRARY_PATH=$S timeout 900 $T2 $S/test-backend-ops test -o FLASH_ATTN_EXT > tbo-hipsp-FLASH_ATTN_EXT-test.txt 2>&1
+rc=134
+/usr/lib/x86_64-linux-gnu/libc.so.6(+0x2a601) [0x7d2e1ca2a601]
+/usr/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x88) [0x7d2e1ca2a718]
+<home>/llm/fork-hipsparse/build-hip/bin/test-backend-ops(+0x35a45) [0x5a34cdf8ea45]
+== SPARSE DONE Mon Dec 28 10:50:29 PM UTC 2026
