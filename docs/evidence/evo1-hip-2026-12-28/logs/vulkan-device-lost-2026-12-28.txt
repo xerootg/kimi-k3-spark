@@ -21,3 +21,66 @@
       1 n_tokens =  69062
       1 n_tokens =  68736
 # dmesg (current boot)
+# device-lost exits with timestamps (local time), journalctl -u glm53-evo1 since 2026-12-19
+Dec 19 20:48:51
+Dec 19 20:58:52
+Dec 19 23:04:48
+Dec 20 00:12:53
+Dec 20 00:48:27
+Dec 20 01:04:34
+Dec 20 01:17:58
+Dec 20 01:40:18
+Dec 20 22:33:48
+Dec 21 00:11:18
+Dec 21 00:28:59
+Dec 21 02:01:01
+Dec 22 15:41:56
+Dec 22 16:04:05
+Dec 22 16:22:29
+Dec 22 16:22:30
+Dec 22 16:22:30
+Dec 22 16:22:31
+Dec 22 16:22:31
+Dec 22 16:22:32
+Dec 22 16:22:32
+Dec 22 16:22:35
+Dec 22 16:22:35
+Dec 22 16:22:40
+Dec 22 16:22:40
+Dec 22 16:22:48
+Dec 22 16:22:48
+Dec 22 16:23:08
+Dec 22 16:23:08
+Dec 22 16:23:46
+Dec 22 16:23:46
+Dec 22 16:24:24
+Dec 22 16:24:24
+Dec 22 16:25:05
+Dec 22 16:25:05
+Dec 22 16:25:05
+Dec 22 16:25:05
+Dec 22 16:25:06
+Dec 22 16:25:06
+Dec 22 16:25:08
+Dec 22 16:25:08
+Dec 22 16:25:10
+Dec 22 16:25:10
+Dec 22 16:25:16
+Dec 22 16:25:16
+Dec 22 16:25:26
+Dec 22 16:25:26
+Dec 22 16:25:44
+Dec 22 16:25:44
+Dec 22 16:26:23
+Dec 22 16:26:23
+Dec 22 16:26:29
+Dec 22 16:26:29
+Dec 24 14:03:26
+Dec 24 23:07:22
+Dec 25 11:15:31
+Dec 25 11:38:13
+Dec 25 11:49:39
+Dec 25 23:38:49
+Dec 26 11:51:23
+Dec 28 11:49:38
+# dmesg of the current boot: amdgpu ring timeouts and resets
