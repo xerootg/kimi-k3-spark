@@ -1,0 +1,43 @@
+ggml_vulkan: Found 1 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon 8065S (RADV STRIX_HALO) (radv) | uma: 1 | rebar: 1 | fp16: dot2 | bf16: 0 | fp4: 0 | warp size: 64 | shared memory: 65536 | int dot: 1 | matrix cores: KHR_coopmat
+Testing 2 devices
+
+Backend 1/2: Vulkan0
+  Device description: AMD Radeon 8065S (RADV STRIX_HALO)
+  Device memory: 167936 MB (167586 MB free)
+
+  SOFT_MAX(type=f32,ne=[4096,4096,5,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 364 runs -  2907.18 us/run -   655360 kB/run -  217.05 GB/s
+  SOFT_MAX(type=f32,ne=[12888,256,5,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                1566 runs -   641.92 us/run -   128880 kB/run -  191.84 GB/s
+  SOFT_MAX(type=f32,ne=[77,4096,5,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 46308 runs -    22.72 us/run -    12320 kB/run -  517.25 GB/s
+  SOFT_MAX(type=f32,ne=[1024,1024,10,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):               2050 runs -   505.55 us/run -    81920 kB/run -  154.72 GB/s
+  SOFT_MAX(type=f32,ne=[77,1024,10,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                87168 runs -    12.10 us/run -     6160 kB/run -  485.70 GB/s
+  SOFT_MAX(type=f32,ne=[256,256,20,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                68817 runs -    15.17 us/run -    10240 kB/run -  643.72 GB/s
+  SOFT_MAX(type=f32,ne=[64,64,20,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 384977 runs -     2.64 us/run -      640 kB/run -  231.05 GB/s
+  SOFT_MAX(type=f32,ne=[77,64,20,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 335831 runs -     3.04 us/run -      770 kB/run -  241.18 GB/s
+  SOFT_MAX(type=f32,ne=[16,65537,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                20480 runs -    51.56 us/run -     8192 kB/run -  151.55 GB/s
+  SOFT_MAX(type=f32,ne=[8192,1,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 196584 runs -     5.30 us/run -       64 kB/run -   11.51 GB/s
+  SOFT_MAX(type=f32,ne=[8192,4,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 188393 runs -     5.44 us/run -      256 kB/run -   44.86 GB/s
+  SOFT_MAX(type=f32,ne=[8192,16,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                163820 runs -     6.19 us/run -     1024 kB/run -  157.74 GB/s
+  SOFT_MAX(type=f32,ne=[16384,1,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 90101 runs -    11.71 us/run -      128 kB/run -   10.42 GB/s
+  SOFT_MAX(type=f32,ne=[16384,4,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 81910 runs -    12.33 us/run -      512 kB/run -   39.61 GB/s
+  SOFT_MAX(type=f32,ne=[16384,16,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                73719 runs -    14.42 us/run -     2048 kB/run -  135.42 GB/s
+  SOFT_MAX(type=f32,ne=[32768,1,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                147438 runs -     6.84 us/run -      256 kB/run -   35.69 GB/s
+  SOFT_MAX(type=f32,ne=[32768,4,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                106483 runs -     9.43 us/run -     1024 kB/run -  103.56 GB/s
+  SOFT_MAX(type=f32,ne=[32768,16,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                40955 runs -    26.13 us/run -     4096 kB/run -  149.50 GB/s
+  SOFT_MAX(type=f32,ne=[65536,1,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                139247 runs -     7.57 us/run -      512 kB/run -   64.50 GB/s
+  SOFT_MAX(type=f32,ne=[65536,4,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 65528 runs -    15.32 us/run -     2048 kB/run -  127.46 GB/s
+  SOFT_MAX(type=f32,ne=[65536,16,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                24582 runs -    42.72 us/run -     8192 kB/run -  182.89 GB/s
+  SOFT_MAX(type=f32,ne=[131072,1,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):               106483 runs -     9.67 us/run -     1024 kB/run -  100.98 GB/s
+  SOFT_MAX(type=f32,ne=[131072,4,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                40955 runs -    26.82 us/run -     4096 kB/run -  145.68 GB/s
+  SOFT_MAX(type=f32,ne=[131072,16,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):               14343 runs -    70.25 us/run -    16384 kB/run -  222.47 GB/s
+  SOFT_MAX(type=f32,ne=[262144,1,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                65528 runs -    16.27 us/run -     2048 kB/run -  120.04 GB/s
+  SOFT_MAX(type=f32,ne=[262144,4,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                24582 runs -    45.06 us/run -     8192 kB/run -  173.40 GB/s
+  SOFT_MAX(type=f32,ne=[262144,16,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                8200 runs -   126.30 us/run -    32768 kB/run -  247.54 GB/s
+  SOFT_MAX(type=f32,ne=[524288,1,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                40955 runs -    30.26 us/run -     4096 kB/run -  129.09 GB/s
+  SOFT_MAX(type=f32,ne=[524288,4,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                14343 runs -    76.67 us/run -    16384 kB/run -  203.85 GB/s
+  SOFT_MAX(type=f32,ne=[524288,16,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                1539 runs -   832.09 us/run -    65536 kB/run -   75.19 GB/s
+  Backend Vulkan0: OK
+Backend 2/2: CPU
+  Skipping CPU backend
+2/2 backends passed
+OK

@@ -1,0 +1,9 @@
+{"kind": "depth", "tag": "v4-c1-a", "target": 0, "prompt_n": 10, "prefill_tps": 28.5, "prefill_s": 0.35, "decode_n": 256, "decode_tps": 17.26, "md5": "9e74b77caf", "t0": 1798505311.0576868, "t1": 1798505326.199379}
+{"kind": "conc", "tag": "v4-c4", "n": 4, "round": "warm", "agg_tps": 42.27, "wall_s": 24.23, "gen": 1024, "per_stream_tps": [11.01, 10.69, 11.17, 10.84], "md5": ["9e74b77caf", "9e74b77caf", "9e74b77caf", "9e74b77caf"], "t0": 1798505326.2413137, "t1": 1798505350.4672675}
+{"kind": "conc", "tag": "v4-c4", "n": 4, "round": 1, "agg_tps": 42.16, "wall_s": 24.29, "gen": 1024, "per_stream_tps": [10.99, 10.66, 11.16, 10.82], "md5": ["9e74b77caf", "9e74b77caf", "9e74b77caf", "9e74b77caf"], "t0": 1798505350.4682493, "t1": 1798505374.7594001}
+{"kind": "conc", "tag": "v4-c4", "n": 4, "round": 2, "agg_tps": 42.11, "wall_s": 24.32, "gen": 1024, "per_stream_tps": [10.81, 10.98, 10.65, 11.15], "md5": ["9e74b77caf", "9e74b77caf", "9e74b77caf", "9e74b77caf"], "t0": 1798505374.7602484, "t1": 1798505399.0776937}
+{"kind": "depth", "tag": "v4-c1-b", "target": 0, "prompt_n": 10, "prefill_tps": 27.95, "prefill_s": 0.36, "decode_n": 256, "decode_tps": 17.24, "md5": "9e74b77caf", "t0": 1798505399.1514206, "t1": 1798505414.3062613}
+{"kind": "bi", "leg": "A-alone-1", "md5": "1a864866cf", "pp": 24520, "tg_tps": 13.58}
+{"kind": "bi", "leg": "A-with-B", "md5": "1a864866cf", "md5_B": "dd1449857c", "tg_tps_A": 0.22}
+{"kind": "bi", "leg": "A-alone-2", "md5": "1a864866cf"}
+{"kind": "bi", "leg": "VERDICT", "batch_invariant": true}

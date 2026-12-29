@@ -1,0 +1,43 @@
+ggml_cuda_init: found 1 ROCm devices (Total VRAM: 163840 MiB):
+ggml_cuda_init: device 0: host bank enabled (integrated = 1, host pointer for registered memory = 1, pageable access = 0, host page tables = 0)
+  Device 0: AMD Radeon 8065S, gfx1151 (0x1151), VMM: no, Wave Size: 32, VRAM: 163840 MiB
+Testing 2 devices
+
+Backend 1/2: ROCm0
+  Device description: AMD Radeon 8065S
+  Device memory: 163840 MB (163664 MB free)
+
+  SOFT_MAX(type=f32,ne=[4096,4096,5,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 364 runs -  2957.12 us/run -   655360 kB/run -  213.39 GB/s
+  SOFT_MAX(type=f32,ne=[12888,256,5,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                1827 runs -   633.85 us/run -   128880 kB/run -  194.28 GB/s
+  SOFT_MAX(type=f32,ne=[77,4096,5,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 10896 runs -   106.72 us/run -    12320 kB/run -  110.11 GB/s
+  SOFT_MAX(type=f32,ne=[1024,1024,10,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):               2050 runs -   537.58 us/run -    81920 kB/run -  145.50 GB/s
+  SOFT_MAX(type=f32,ne=[77,1024,10,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                21792 runs -    52.02 us/run -     6160 kB/run -  112.95 GB/s
+  SOFT_MAX(type=f32,ne=[256,256,20,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                26216 runs -    42.91 us/run -    10240 kB/run -  227.61 GB/s
+  SOFT_MAX(type=f32,ne=[64,64,20,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 212966 runs -     4.74 us/run -      640 kB/run -  128.71 GB/s
+  SOFT_MAX(type=f32,ne=[77,64,20,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 114674 runs -     8.84 us/run -      770 kB/run -   83.03 GB/s
+  SOFT_MAX(type=f32,ne=[16,65537,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                16384 runs -    65.61 us/run -     8192 kB/run -  119.10 GB/s
+  SOFT_MAX(type=f32,ne=[8192,1,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 212966 runs -     4.85 us/run -       64 kB/run -   12.58 GB/s
+  SOFT_MAX(type=f32,ne=[8192,4,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 204775 runs -     4.97 us/run -      256 kB/run -   49.16 GB/s
+  SOFT_MAX(type=f32,ne=[8192,16,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                196584 runs -     5.30 us/run -     1024 kB/run -  184.20 GB/s
+  SOFT_MAX(type=f32,ne=[16384,1,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 98292 runs -    10.60 us/run -      128 kB/run -   11.51 GB/s
+  SOFT_MAX(type=f32,ne=[16384,4,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 98292 runs -    10.25 us/run -      512 kB/run -   47.66 GB/s
+  SOFT_MAX(type=f32,ne=[16384,16,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                81910 runs -    12.72 us/run -     2048 kB/run -  153.57 GB/s
+  SOFT_MAX(type=f32,ne=[32768,1,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 98292 runs -    10.93 us/run -      256 kB/run -   22.33 GB/s
+  SOFT_MAX(type=f32,ne=[32768,4,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 57337 runs -    17.72 us/run -     1024 kB/run -   55.11 GB/s
+  SOFT_MAX(type=f32,ne=[32768,16,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                49146 runs -    22.54 us/run -     4096 kB/run -  173.33 GB/s
+  SOFT_MAX(type=f32,ne=[65536,1,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 90101 runs -    11.60 us/run -      512 kB/run -   42.11 GB/s
+  SOFT_MAX(type=f32,ne=[65536,4,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                 57337 runs -    20.30 us/run -     2048 kB/run -   96.24 GB/s
+  SOFT_MAX(type=f32,ne=[65536,16,1,1],mask=0,sinks=0,m_prec=f32,nr23=[1,1],scale=1.000000,max_bias=0.000000,inplace=0):                24582 runs -    44.16 us/run -     8192 kB/run -  176.92 GB/s
+<home>/llm/fork-cd93/ggml/src/ggml-cuda/ggml-cuda.cu:4946: GGML_ASSERT(stat == cudaSuccess) failed
+Queue error - HSA_STATUS_ERROR_MEMORY_FAULT
+<home>/llm/fork-cd93/build-hip/bin/libggml-base.so.1(+0x193a6) [0x7ab9441be3a6]
+<home>/llm/fork-cd93/build-hip/bin/libggml-base.so.1(+0x1982d) [0x7ab9441be82d]
+<home>/llm/fork-cd93/build-hip/bin/libggml-base.so.1(ggml_abort+0x166) [0x7ab9441bea16]
+<home>/llm/fork-cd93/build-hip/bin/libggml-hip.so.1(+0x1dab23) [0x7ab93cddab23]
+<home>/llm/fork-cd93/build-hip/bin/libggml-hip.so.1(+0x1d75c4) [0x7ab93cdd75c4]
+<home>/llm/fork-cd93/build-hip/bin/libggml-hip.so.1(+0x1d3bf5) [0x7ab93cdd3bf5]
+<home>/llm/fork-cd93/build-hip/bin/libggml-base.so.1(ggml_backend_graph_compute+0x12) [0x7ab9441d9972]
+<home>/llm/fork-cd93/build-hip/bin/test-backend-ops(+0x34790) [0x5947012af790]
+/usr/lib/x86_64-linux-gnu/libc.so.6(+0x2a601) [0x7ab943a2a601]
+/usr/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x88) [0x7ab943a2a718]
+<home>/llm/fork-cd93/build-hip/bin/test-backend-ops(+0x35a45) [0x5947012b0a45]

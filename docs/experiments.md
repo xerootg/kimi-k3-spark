@@ -3475,3 +3475,25 @@ Container canary on the Spark behind a `glm-router` maintenance lease and `windo
   stamps); lease released and all backends healthy. Evidence on the Spark:
   `/srv/glm-5.3-flash/kt/msab3-2026-12-24/CANARY_CD9381599/` (not archived).
 
+
+**evo-1 HIP vs Vulkan window and the RDNA sparse-attention fix (2026-12-28, fork `#43`).** Owner: "just take evo-1";
+`glm53-evo1` stopped 19:40Z to 02:00Z, `f53q-warm` up throughout. Evidence: `docs/evidence/evo1-hip-2026-12-28/`.
+- `llama-bench` on `cd9381599` (`-fa on -b 2048 -ub 2048`, HIP and Vulkan interleaved, two rounds agree to 0.1):
+  HIP pp/tg `224 / 17.30` (d0), `165 / 16.21` (8k), `85 / 14.05` (32k); Vulkan `278 / 18.91`, `203 / 18.30`, `104 / 17.82`.
+- Per op (`test-backend-ops perf`, HIP/Vulkan time): FLASH_ATTN_EXT median 1.6x, top-k shapes (`n_kv_max=2048`,
+  head 512/512) 9-33x; MUL_MAT_ID median 1.5x (n=8 3-4x, the RDNA3 mmvq cap); GATED_DELTA_NET 1.7x (prefill 4-5.5x);
+  TOP_K 5.9x; dense GEMV 1.05-1.3x. Vulkan `perf FLASH_ATTN_EXT` died with `vk::DeviceLostError`; HIP `perf SOFT_MAX`
+  memory-faulted after `ne=[65536,16]`.
+- Root cause of HIP's long-context collapse: the sparse (top-k) tile flash attention was GCN-only on HIP, host gate and
+  device code. Fork `#43` enables it on RDNA (GCN thresholds kept: sparse from 4k measured 16.67/15.79/15.71 vs
+  16.63/16.23/15.45 at 4k/8k/16k) and makes the HIP non-stream-K decode launch batch-invariant with a fixed
+  parallel-blocks count (one block per tile cost 32k decode 15.9 -> 13.6; cap 64: 16.92 d0; cap 16: 17.54 d0 / 15.84 32k).
+- Final at `566897186`, production fusion env + `GGML_CUDA_BATCH_INVARIANT=1`: tg `17.49` (d0) / `15.91` (32k); pp 32k
+  `124.9` (was `84.7`). `test-backend-ops test -o FLASH_ATTN_EXT` under batch invariance 4520 OK; `test-moe-bank-invariant` OK.
+  `llama-server` 4 slots: quicksort 256 md5 **`980acb7d36`** at C1 (x2) and on all four C4 streams (C4 agg `41.8`
+  tok/s, `10.5-11.1` per stream); `bench.py long_prompt(24576, seed=11)` 64 tokens **`29989ff6ab`** alone, next to a
+  40k stream, and alone again. HIP bytes differ from the Spark CUDA gold `ce2fc95752` (different kernels, not claimed).
+- Found in passing: `glm53-evo1` (Vulkan) crashed 61 times in 10 days (`amdgpu` comp ring timeout, device lost, ABRT,
+  restart), every time during prompt processing of 60k-88k prompts.
+- Next HIP targets: GATED_DELTA_NET prefill, MoE mmvq cap and MMQ on RDNA3.5, TOP_K, the sparse tile config (still
+  2-2.5x of Vulkan per op).

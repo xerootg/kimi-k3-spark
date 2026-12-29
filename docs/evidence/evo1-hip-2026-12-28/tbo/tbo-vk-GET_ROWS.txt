@@ -1,0 +1,17 @@
+ggml_vulkan: Found 1 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon 8065S (RADV STRIX_HALO) (radv) | uma: 1 | rebar: 1 | fp16: dot2 | bf16: 0 | fp4: 0 | warp size: 64 | shared memory: 65536 | int dot: 1 | matrix cores: KHR_coopmat
+Testing 2 devices
+
+Backend 1/2: Vulkan0
+  Device description: AMD Radeon 8065S (RADV STRIX_HALO)
+  Device memory: 167936 MB (167586 MB free)
+
+  GET_ROWS(type=f8_e4m3,n=160,m=2000000,r=16,be1=1,be2=1,v=0,vs0=0,offset_cols=0):            544644 runs -     1.84 us/run -   312510 kB/run - 163805.23 GB/s
+  GET_ROWS(type=f8_e4m3,n=160,m=2000000,r=32768,be1=1,be2=1,v=0,vs0=0,offset_cols=0):                  10605 runs -    94.73 us/run -   333108 kB/run - 3384.57 GB/s
+  GET_ROWS(type=f16,n=2560,m=65536,r=1,be1=1,be2=1,v=0,vs0=0,offset_cols=0):                  562895 runs -     1.78 us/run -   327690 kB/run - 177588.92 GB/s
+  GET_ROWS(type=f16,n=2560,m=65536,r=2048,be1=1,be2=1,v=0,vs0=0,offset_cols=0):                17945 runs -    56.01 us/run -   348168 kB/run - 5985.65 GB/s
+  Backend Vulkan0: OK
+Backend 2/2: CPU
+  Skipping CPU backend
+2/2 backends passed
+OK
